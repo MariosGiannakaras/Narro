@@ -5,7 +5,7 @@ import ts from "typescript";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import * as jsxRuntime from "react/jsx-runtime";
-let state = { snapshot: null, monitors: [], loading: true, error: null, save() {}, refreshMonitors() {}, retryInitialLoad() {} };
+let state = { snapshot: null, monitors: [], loading: true, error: null, save() {}, retryInitialLoad() {} };
 const source = readFileSync(new URL("../src/ThemeSettingsPanel.tsx", import.meta.url), "utf8");
 const compiled = ts.transpileModule(source, { compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
 const module = { exports: {} };

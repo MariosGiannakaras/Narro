@@ -254,6 +254,31 @@ fn blit(
     if alpha <= 0.0 {
         return;
     }
+    blit_rect(
+        frame,
+        visible,
+        source,
+        source_rect,
+        destination_rect,
+        |dst, at| {
+            for (channel, value) in dst.iter_mut().take(3).enumerate() {
+                let original = f64::from(*value);
+                let replacement = f64::from(source.bgra[at + channel]);
+                *value = (original + (replacement - original) * alpha).round() as u8;
+            }
+            dst[3] = 255;
+        },
+    );
+}
+
+fn blit_rect(
+    frame: &mut [u8],
+    visible: tauri::PhysicalSize<u32>,
+    source: &Image,
+    source_rect: &Rect,
+    destination_rect: &Rect,
+    mut composite: impl FnMut(&mut [u8], usize),
+) {
     let Some(src) = pixels(source_rect, source) else {
         return;
     };
@@ -285,13 +310,7 @@ fn blit(
             let sx = src.x + (px * src.w / dw).min(src.w - 1);
             let source_at = (sy * source.size.width as usize + sx) * 4;
             let target_at = (y as usize * width + x as usize) * 4;
-            for channel in 0..3 {
-                let original = f64::from(frame[target_at + channel]);
-                let replacement = f64::from(source.bgra[source_at + channel]);
-                frame[target_at + channel] =
-                    (original + (replacement - original) * alpha).round() as u8;
-            }
-            frame[target_at + 3] = 255;
+            composite(&mut frame[target_at..target_at + 4], source_at);
         }
     }
 }
@@ -396,6 +415,49 @@ pub(crate) fn compose(
     Ok(frame)
 }
 
+/// Transfer only the signal added by the text to the clean source plate.
+fn blit_panel_glyphs(
+    frame: &mut [u8],
+    visible: tauri::PhysicalSize<u32>,
+    source: &Image,
+    clean: &Image,
+    source_rect: &Rect,
+    slot: &Rect,
+    align_right: bool,
+) {
+    // Keep the moving text's proportions when the source and target slots
+    // have very different widths (e.g. a compact clock and a Panel clock).
+    let scale = (slot.width / source_rect.width)
+        .min(slot.height / source_rect.height)
+        .min(1.0);
+    let width = source_rect.width * scale;
+    let height = source_rect.height * scale;
+    let destination = Rect {
+        x: if align_right {
+            slot.x + slot.width - width
+        } else {
+            slot.x
+        },
+        y: slot.y + (slot.height - height) / 2.0,
+        width,
+        height,
+    };
+    blit_rect(
+        frame,
+        visible,
+        source,
+        source_rect,
+        &destination,
+        |dst, at| {
+            for (channel, value) in dst.iter_mut().take(3).enumerate() {
+                let index = at + channel;
+                let delta = i16::from(source.bgra[index]) - i16::from(clean.bgra[index]);
+                *value = (i16::from(*value) + delta).clamp(0, 255) as u8;
+            }
+        },
+    );
+}
+
 /// Panel↔Timer stages native-captured *clean backgrounds*, not a blend
 /// of two full screenshots containing duplicate title/time glyphs. During
 /// motion exactly one outgoing title and one clock sprite traverse the
@@ -481,21 +543,23 @@ pub(crate) fn compose_panel(
         &short_rect,
         opacity,
     );
-    blit(
+    blit_panel_glyphs(
         &mut frame,
         visible,
         outgoing,
+        from_plate,
         &layout.title.from,
         &layout.title.from.interpolate(&layout.title.to, eased),
-        1.0,
+        false,
     );
-    blit(
+    blit_panel_glyphs(
         &mut frame,
         visible,
         outgoing,
+        from_plate,
         &layout.timer.from,
         &layout.timer.from.interpolate(&layout.timer.to, eased),
-        1.0,
+        true,
     );
     Ok(frame)
 }
@@ -540,10 +604,18 @@ mod tests {
     }
     #[test]
     fn panel_shared_pixels_use_one_semantic_source_and_exact_endpoints() {
-        let panel = image(700, 11);
-        let compact = image(110, 22);
         let panel_plate = image(700, 33);
         let compact_plate = image(110, 44);
+        let mut panel = image(700, 33);
+        let mut compact = image(110, 44);
+        for y in 76..96 {
+            let pixel = (y * 340 + 15) * 4;
+            panel.bgra[pixel..pixel + 3].fill(180);
+        }
+        for y in 10..30 {
+            let pixel = (y * 340 + 15) * 4;
+            compact.bgra[pixel..pixel + 3].fill(210);
+        }
         let l = PanelLayout {
             title: SharedRect {
                 from: rect(10.0, 76.0, 120.0, 20.0),
@@ -620,7 +692,7 @@ mod tests {
         let channel = |x: usize, y: usize| frame[(y * 340 + x) * 4];
         assert_eq!(
             channel(15, 43),
-            11,
+            186,
             "one outgoing title is at its measured interpolated anchor"
         );
         assert_eq!(
@@ -632,6 +704,11 @@ mod tests {
             channel(15, 11),
             39,
             "the target Timer title does not exist as a duplicate sprite"
+        );
+        assert_eq!(
+            channel(16, 43),
+            39,
+            "the clean Plate shows through the empty part of the title slot"
         );
         // Reverse direction: a short source cannot leak its text-free
         // pixels into the newly exposed Panel region below 110px either.
@@ -659,6 +736,16 @@ mod tests {
             expanding_frame[(130 * 340 + 15) * 4],
             33,
             "the short Compact cleanplate never bleeds below 110px into the Panel",
+        );
+        assert_eq!(
+            expanding_frame[(43 * 340 + 15) * 4],
+            205,
+            "reverse motion carries only the Compact title signal"
+        );
+        assert_eq!(
+            expanding_frame[(43 * 340 + 16) * 4],
+            39,
+            "reverse motion preserves the destination behind the title"
         );
         let mut invalid_layout = l;
         invalid_layout.timer.to.x = 40.0;

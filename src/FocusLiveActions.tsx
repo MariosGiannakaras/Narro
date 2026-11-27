@@ -621,7 +621,15 @@ export function FocusLiveActions({
             onTimerPayload={applyPayload}
           />
 
-          <FocusLiveSubtasks task={task} target={target} fixtureMode={fixtureMode} />
+          {/* Keep the draft with its work task while Break owns the card. */}
+          <div hidden={timerState === "break"} inert={timerState === "break"}>
+            <FocusLiveSubtasks
+              task={task}
+              target={target}
+              fixtureMode={fixtureMode}
+              interactionPending={timerState === "break"}
+            />
+          </div>
 
           <div className="focus-panel__live-actions" role="group" aria-label="Live task actions">
             <button

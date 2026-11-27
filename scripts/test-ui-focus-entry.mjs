@@ -285,8 +285,19 @@ if (
 }
 
 const rasterBegin = hiddenBranch.indexOf("main_focus_raster::Raster::begin(&main, main_snapshot, visible, &frame)");
-const successHide = hiddenBranch.indexOf("if let Err(error) = main.hide()", rasterBegin);
-const morphStart = hiddenBranch.indexOf("animate_main_focus_rect(", successHide);
+const morphStart = hiddenBranch.indexOf("animate_main_focus_rect(", rasterBegin);
+const handoff = pixels.slice(pixels.indexOf("fn handoff_main_to_popup("), pixels.indexOf("pub(crate) struct Raster"));
+const batch = handoff.indexOf("EndDeferWindowPos(batch)");
+const flush = handoff.indexOf("DwmFlush()", batch);
+if (!handoff.includes("disable_fade(1)?")
+  || !handoff.includes("SWP_NOACTIVATE | SWP_HIDEWINDOW")
+  || batch < 0 || flush < batch
+  || handoff.indexOf("IsWindowVisible(main)", flush) < flush
+  || !handoff.includes("disable_fade(0)")
+  || !pixels.includes("handoff_main_to_popup(main as Handle, hwnd)?")
+) {
+  throw new Error("Board morph must submit the popup and opaque Main hide together and flush before motion.");
+}
 const successFocusReveal = hiddenBranch.indexOf("main_focus_morph::reveal_opaque(&focus)");
 const successRelease = hiddenBranch.indexOf(".release()\n        .map_err(|error| recover_main_after_blitz_reveal_failure(&main, &focus, error))?", successFocusReveal);
 const successPanelRequest = hiddenBranch.indexOf(
@@ -299,8 +310,7 @@ const successRevealRecovery = hiddenBranch.indexOf(
 );
 if (
   rasterBegin < 0
-  || successHide < rasterBegin
-  || morphStart < successHide
+  || morphStart < rasterBegin
   || successFocusReveal < 0
   || successFocusReveal < morphStart
   || successRelease < successFocusReveal

@@ -24,7 +24,6 @@ type CommonProps = {
     patch: PreferenceSettingsPatch,
     key: PreferencePendingKey,
   ) => void | Promise<boolean>;
-  onRefreshMonitors: () => void;
 };
 
 const MINUTE_OPTIONS = [5, 10, 15, 20, 25, 30, 45, 60] as const;
@@ -122,7 +121,6 @@ export function BlitzPanelPreferenceSection({
   monitors,
   pendingKey,
   onSave,
-  onRefreshMonitors,
 }: CommonProps) {
   const selected = snapshot.general.selectedMonitorKey ?? "";
   const resolvedSelectedMonitor = selected ? findSelectedMonitor(selected, monitors) : null;
@@ -135,9 +133,6 @@ export function BlitzPanelPreferenceSection({
           <p className="theme-settings__section-kicker type-metadata">Window placement</p>
           <h2 id="preferences-blitz-panel-title" className="type-section-title">Blitz Panel</h2>
         </div>
-        <button type="button" className="preference-settings__refresh motion-interactive" onClick={onRefreshMonitors}>
-          Refresh displays
-        </button>
       </div>
       <Row
         title="Monitor"

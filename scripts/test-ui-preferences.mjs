@@ -64,6 +64,12 @@ const [
   read("package.json"),
 ]);
 
+invariant(
+  !sections.includes("Refresh displays") && !themePanel.includes("onRefreshMonitors")
+    && runtime.includes("Promise.all([getPreferenceSettings(), listPreferenceMonitors()])"),
+  "U-R05 must load monitor previews with Preferences and keep the existing cards without an extra Refresh control",
+);
+
 for (const needle of [
   "pub struct PreferenceSettingsSnapshot",
   "pub struct PreferenceSettingsPatch",

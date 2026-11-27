@@ -130,7 +130,6 @@ function ThemeSettingsPanelContent({ onOpenShortcuts }: { onOpenShortcuts?: () =
         monitors={preferences.monitors}
         pendingKey={preferences.pendingKey}
         onSave={save}
-        onRefreshMonitors={() => void preferences.refreshMonitors()}
       />
     </>
   ) : null;

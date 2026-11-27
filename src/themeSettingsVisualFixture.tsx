@@ -178,7 +178,6 @@ flushSync(() => {
           monitors={preferenceMonitors}
           pendingKey={null}
           onSave={() => undefined}
-          onRefreshMonitors={() => undefined}
         />
       )}
       generalChildren={(

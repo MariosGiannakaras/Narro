@@ -101,6 +101,19 @@ mod native {
         fn DefWindowProcW(hwnd: Handle, message: u32, w: usize, l: isize) -> isize;
         fn DestroyWindow(hwnd: Handle) -> i32;
         fn IsWindow(hwnd: Handle) -> i32;
+        fn IsWindowVisible(hwnd: Handle) -> i32;
+        fn BeginDeferWindowPos(count: i32) -> Handle;
+        fn DeferWindowPos(
+            batch: Handle,
+            hwnd: Handle,
+            after: Handle,
+            x: i32,
+            y: i32,
+            width: i32,
+            height: i32,
+            flags: u32,
+        ) -> Handle;
+        fn EndDeferWindowPos(batch: Handle) -> i32;
         fn SetWindowLongPtrW(hwnd: Handle, index: i32, value: isize) -> isize;
         fn GetWindowLongPtrW(hwnd: Handle, index: i32) -> isize;
         fn SetWindowPos(
@@ -151,6 +164,12 @@ mod native {
     #[link(name = "dwmapi")]
     unsafe extern "system" {
         fn DwmFlush() -> i32;
+        fn DwmSetWindowAttribute(
+            hwnd: Handle,
+            attribute: u32,
+            value: *const c_void,
+            size: u32,
+        ) -> i32;
     }
 
     fn wide(value: &str) -> Vec<u16> {
@@ -294,6 +313,101 @@ mod native {
         }
     }
 
+    fn handoff_main_to_popup(main: Handle, popup: Handle) -> CommandResult<()> {
+        const TRANSITIONS_FORCEDISABLED: u32 = 3;
+        const SWP_NOSIZE: u32 = 0x0001;
+        const SWP_NOMOVE: u32 = 0x0002;
+        const SWP_NOZORDER: u32 = 0x0004;
+        const SWP_NOACTIVATE: u32 = 0x0010;
+        const SWP_SHOWWINDOW: u32 = 0x0040;
+        const SWP_HIDEWINDOW: u32 = 0x0080;
+        let disable_fade = |disabled: i32| {
+            let result = unsafe {
+                DwmSetWindowAttribute(
+                    main,
+                    TRANSITIONS_FORCEDISABLED,
+                    (&disabled as *const i32).cast(),
+                    4,
+                )
+            };
+            if result < 0 {
+                return Err(CommandError::new(
+                    "FOCUS_ENTRY_RASTER_FAILED",
+                    format!("set Main transitions disabled={disabled}: HRESULT {result:#x}"),
+                ));
+            }
+            Ok(())
+        };
+
+        #[cfg(feature = "physical-observability")]
+        crate::physical_trace::record(
+            "main-focus-raster-handoff",
+            serde_json::json!({"stage":"before-swap","mainHwnd":main as usize,"popupHwnd":popup as usize}),
+        );
+        disable_fade(1)?;
+        let swapped = (|| {
+            let batch = unsafe { BeginDeferWindowPos(2) };
+            if batch.is_null() {
+                return Err(failure("begin Main-to-popup handoff"));
+            }
+            let batch = unsafe {
+                DeferWindowPos(
+                    batch,
+                    popup,
+                    ptr::null_mut(),
+                    0,
+                    0,
+                    0,
+                    0,
+                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW,
+                )
+            };
+            if batch.is_null() {
+                return Err(failure("defer showing Board popup"));
+            }
+            let batch = unsafe {
+                DeferWindowPos(
+                    batch,
+                    main,
+                    ptr::null_mut(),
+                    0,
+                    0,
+                    0,
+                    0,
+                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_HIDEWINDOW,
+                )
+            };
+            if batch.is_null() || unsafe { EndDeferWindowPos(batch) } == 0 {
+                return Err(failure("swap Main and Board popup visibility"));
+            }
+            let painted = unsafe {
+                InvalidateRect(popup, ptr::null(), 0);
+                UpdateWindow(popup);
+                DwmFlush()
+            };
+            if painted < 0 || unsafe { IsWindowVisible(main) } != 0 {
+                return Err(CommandError::new(
+                    "FOCUS_ENTRY_RASTER_FAILED",
+                    "Main hide did not reach the compositor before the Board morph",
+                ));
+            }
+            Ok(())
+        })();
+        // Restore the ordinary Main window policy even when the swap fails.
+        let restored = disable_fade(0);
+        let result = swapped.and(restored);
+        #[cfg(feature = "physical-observability")]
+        crate::physical_trace::record(
+            "main-focus-raster-handoff",
+            serde_json::json!({
+                "stage":"after-flush","ok":result.is_ok(),"mainHwnd":main as usize,"popupHwnd":popup as usize,
+                "mainVisible":unsafe { IsWindowVisible(main) } != 0,
+                "popupVisible":unsafe { IsWindowVisible(popup) } != 0
+            }),
+        );
+        result
+    }
+
     pub(crate) struct Raster {
         owner: tauri::WebviewWindow,
         hwnd: usize,
@@ -311,6 +425,10 @@ mod native {
                 crate::focus_frame_capture::compact_bgra(png, visible.width, visible.height)?;
             let source_width = visible.width as i32;
             let source_height = visible.height as i32;
+            let main = owner
+                .hwnd()
+                .map_err(|e| CommandError::new("FOCUS_ENTRY_RASTER_FAILED", e.to_string()))?
+                .0 as usize;
             let hwnd = on_window_thread(owner, move || {
                 let class_name = wide(CLASS);
                 let instance = unsafe { GetModuleHandleW(ptr::null()) };
@@ -368,25 +486,9 @@ mod native {
                     if unsafe { SetTimer(hwnd, 1, 8_000, ptr::null_mut()) } == 0 {
                         return Err(failure("arm raster watchdog"));
                     }
-                    if unsafe {
-                        SetWindowPos(
-                            hwnd,
-                            ptr::null_mut(),
-                            rect.position.x,
-                            rect.position.y,
-                            width,
-                            height,
-                            0x50,
-                        )
-                    } == 0
-                    {
-                        return Err(failure("show pixel popup"));
-                    }
-                    unsafe {
-                        InvalidateRect(hwnd, ptr::null(), 0);
-                        UpdateWindow(hwnd);
-                        DwmFlush();
-                    }
+                    // Submit both visibility changes on the GUI thread and wait
+                    // for the compositor before the popup can leave Main's rect.
+                    handoff_main_to_popup(main as Handle, hwnd)?;
                     if !unsafe { (&*(GetWindowLongPtrW(hwnd, USER_DATA) as *const Pixels)).painted }
                     {
                         return Err(CommandError::new(

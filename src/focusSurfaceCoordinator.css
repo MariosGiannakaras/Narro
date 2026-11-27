@@ -101,9 +101,8 @@
   transition: none !important;
 }
 
-/* During a native-protected Panel↔Timer transition only the shared
-   title/clock pixels are hidden from the *background* CapturePreview.
-   This never hides the protected owned raster displayed to the user. */
+/* Capture shared glyphs separately from their backing pixels. Auxiliary
+   Timer controls also stay out of the shell that blends over the Panel. */
 .focus-surface-coordinator[data-focus-v4-panel-plate="source"]
   .focus-surface-coordinator__presentation[data-focus-visibility="active"] .focus-panel__live-title,
 .focus-surface-coordinator[data-focus-v4-panel-plate="source"]
@@ -120,6 +119,16 @@
   .focus-surface-coordinator__presentation[data-focus-visibility="preparing"] .floating-timer-foundation__title,
 .focus-surface-coordinator[data-focus-v4-panel-plate="target"]
   .focus-surface-coordinator__presentation[data-focus-visibility="preparing"] .floating-timer-foundation__timer {
+  visibility: hidden !important;
+  transition: none !important;
+}
+
+.focus-surface-coordinator[data-focus-v4-panel-plate="source"]
+  .focus-surface-coordinator__presentation[data-focus-visibility="active"] .floating-timer-foundation
+  :is(.floating-timer-foundation__actions-wrap, .floating-timer-foundation__subtask-toolbar, .floating-timer-foundation__subtask-panel),
+.focus-surface-coordinator[data-focus-v4-panel-plate="target"]
+  .focus-surface-coordinator__presentation[data-focus-visibility="preparing"] .floating-timer-foundation
+  :is(.floating-timer-foundation__actions-wrap, .floating-timer-foundation__subtask-toolbar, .floating-timer-foundation__subtask-panel) {
   visibility: hidden !important;
   transition: none !important;
 }

@@ -46,7 +46,6 @@ type PreferenceSettingsRuntimeValue = {
   pendingKey: PreferencePendingKey | null;
   error: string | null;
   save: (patch: PreferenceSettingsPatch, key: PreferencePendingKey) => Promise<boolean>;
-  refreshMonitors: () => Promise<void>;
   retryInitialLoad: () => void;
 };
 
@@ -81,16 +80,6 @@ export function PreferenceSettingsRuntimeProvider({ children }: { children: Reac
     snapshotRevisionRef.current += 1;
     setSnapshot(next);
     return true;
-  };
-
-  const refreshMonitors = async () => {
-    try {
-      const next = await listPreferenceMonitors();
-      setMonitors(next);
-      setError(null);
-    } catch (failure: unknown) {
-      setError(formatInvokeError(failure));
-    }
   };
 
   useEffect(() => {
@@ -203,7 +192,7 @@ export function PreferenceSettingsRuntimeProvider({ children }: { children: Reac
 
   return (
     <PreferenceSettingsRuntimeContext.Provider
-      value={{ snapshot, monitors, loading, pendingKey, error, save, refreshMonitors, retryInitialLoad }}
+      value={{ snapshot, monitors, loading, pendingKey, error, save, retryInitialLoad }}
     >
       {children}
     </PreferenceSettingsRuntimeContext.Provider>

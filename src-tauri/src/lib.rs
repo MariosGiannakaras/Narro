@@ -1807,6 +1807,22 @@ fn animate_focus_surface_presentation_internal(
         planned_focus_presentation_position(app_handle, &window, target)?
     };
     let start = lease.snapshot.position;
+    let panel_staging = lease.v4_panel_from_plate.is_some()
+        && lease.v4_panel_to_plate.is_some()
+        && lease.v4_panel_layout.is_some();
+    let timer_staging = lease.v4_plate.is_some() && lease.v4_layout.is_some();
+    #[cfg(feature = "physical-observability")]
+    physical_trace::record(
+        "focus-raster-motion-begin",
+        serde_json::json!({
+            "rasterToken": raster_token,
+            "from": lease.snapshot.presentation.event_name(),
+            "to": target.event_name(),
+            "durationMs": duration_ms,
+            "panelStaging": panel_staging,
+            "timerStaging": timer_staging
+        }),
+    );
     let started = std::time::Instant::now();
     let steps = duration_ms.div_ceil(FOCUS_POSITION_MOTION_STEP_MS).max(1);
     for step in 0..=steps {
@@ -1817,11 +1833,7 @@ fn animate_focus_surface_presentation_internal(
         // One measured timeline owns position, visible envelope and complete
         // raster content. Work spent presenting a frame is not added as sleep.
         let elapsed = (started.elapsed().as_secs_f64() / (duration_ms as f64 / 1000.0)).min(1.0);
-        let progress = if (lease.v4_panel_from_plate.is_some()
-            && lease.v4_panel_to_plate.is_some()
-            && lease.v4_panel_layout.is_some())
-            || (lease.v4_plate.is_some() && lease.v4_layout.is_some())
-        {
+        let progress = if panel_staging || timer_staging {
             focus_motion_v4_easing(elapsed)
         } else {
             fluent_point_to_point_easing(elapsed)
@@ -2610,16 +2622,8 @@ async fn present_focus_for_blitz(
         }
     };
 
-    // The outgoing pixels are a separate finite native popup. Main itself is
-    // never resized, so WebView2 cannot recompose a clipped sidebar during the
-    // move. The popup is unowned so hiding Main does not hide the pixels.
-    if let Err(error) = main.hide() {
-        drop(raster);
-        let error = map_window_error(MAIN_WINDOW_LABEL, "hide for Blitz pixel morph", error);
-        return Err(recover_main_after_blitz_reveal_failure(
-            &main, &focus, error,
-        ));
-    }
+    // Raster::begin has already swapped Main for the painted raster and
+    // flushed the visibility handoff. Moving now cannot animate a live Main.
     let transition = match tauri::async_runtime::spawn_blocking(move || {
         let result =
             animate_main_focus_rect(&raster, main_snapshot, focus_target, BLITZ_MAIN_MORPH_MS);
