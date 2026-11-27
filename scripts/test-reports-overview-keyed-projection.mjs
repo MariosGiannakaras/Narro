@@ -17,11 +17,12 @@ function visit(node) {
   ts.forEachChild(node, visit);
 }
 visit(file);
-const names = ["overviewForCurrentRequest", "overviewCurrent", "currentReportError", "blockingError"];
+const names = ["timeZone", "preferenceError", "preferenceReady", "overviewForCurrentRequest",
+  "overviewCurrent", "currentReportError", "blockingError"];
 for (const name of names) assert.ok(declarations.has(name), "Missing real keyed Reports projection: " + name);
 const js = ts.transpileModule(
   names.map(name => "const " + name + " = " + declarations.get(name) + ";").join("\n")
-    + "\n({ overviewForCurrentRequest, overviewCurrent, currentReportError, blockingError });",
+    + "\n({ timeZone, preferenceReady, overviewForCurrentRequest, overviewCurrent, currentReportError, blockingError });",
   { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None } },
 ).outputText;
 const key = (ids, zone = "Europe/Athens") => JSON.stringify({listIds: ids, displayTimezone: zone});
@@ -29,7 +30,8 @@ const a = key([]), b = key(["list-b"]), anotherZone = key(["list-b"], "UTC");
 const prior = { summary: { totalTasksDone: "A" }, dailySeries: [{ localDate: "2026-10-21" }], doneTasks: [{taskId:"A"}] };
 const fresh = { summary: { totalTasksDone: "B" }, dailySeries: [{ localDate: "2026-10-22" }], doneTasks: [{taskId:"B"}] };
 function projection({selected = b, saved = a, overview = prior, pending = false,
-  error = null, errorKey = null, preferencesError = null, homeError = null} = {}) {
+  error = null, errorKey = null, preferencesError = null, homeError = null,
+  exportTimeZone = null, preferencesSettled = true} = {}) {
   return vm.runInNewContext(js, {
     reportRequestKey: selected,
     overviewRequestKey: saved,
@@ -37,7 +39,10 @@ function projection({selected = b, saved = a, overview = prior, pending = false,
     reportPending: pending,
     reportError: error,
     reportErrorKey: errorKey,
-    preferences: {error: preferencesError},
+    preferences: {
+      error: preferencesError, settled: preferencesSettled, snapshot: {general: {timezone: "UTC"}},
+    },
+    exportTimeZone, resolvedSystemTimeZone: () => "Europe/Athens",
     homeError,
   });
 }
@@ -64,6 +69,14 @@ assert.equal(failed.overviewForCurrentRequest,null);
 assert.equal(failed.currentReportError,"B failed");
 assert.equal(failed.blockingError,"B failed");
 assert.equal(projection({selected:null,error:"old",errorKey:null}).blockingError,null);
+const whilePrinting = projection({
+  selected: b, saved: b, exportTimeZone: "Europe/Athens",
+  preferencesError: "Later timezone failed", preferencesSettled: false,
+});
+assert.equal(whilePrinting.timeZone, "Europe/Athens", "printing keeps the admitted report timezone");
+assert.equal(whilePrinting.preferenceReady, true);
+assert.equal(whilePrinting.blockingError, null);
+assert.equal(projection().timeZone, "UTC", "after printing, the newest Preferences timezone is active");
 // Verify all user-visible consumers use the keyed payload after the source
 // guard, not the retained raw overview that could belong to another filter.
 for(const needle of [

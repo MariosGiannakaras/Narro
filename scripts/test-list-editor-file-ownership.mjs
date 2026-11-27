@@ -78,6 +78,10 @@ function mountEditor() {
     },
     HTMLElement: class {},
     TextDecoder,
+    createImageBitmap: async (file) => {
+      if (file.name === "broken-raster.png") throw Error("image could not be decoded");
+      return { close() {} };
+    },
     document: {
       activeElement: null,
       addEventListener() {},
@@ -242,3 +246,16 @@ function mountEditor() {
 }
 
 console.log("Actual List editor callbacks: validation/save, latest selection, invalid correction, blob release and disposal PASS");
+
+{
+  const h = mountEditor();
+  const unreadable = deferred();
+  h.fileChange(uploaded("broken-raster.png", unreadable));
+  unreadable.resolve(png); // The signature matches. WebView rejects the pixel data.
+  await flush();
+  h.render();
+  assert.match(h.text, /not a valid PNG/);
+  await h.save();
+  assert.equal(h.saved.length, 0, "a PNG the renderer cannot decode must not persist");
+  assert.equal(h.created.length, 0, "a PNG the renderer cannot decode must not replace the preview");
+}

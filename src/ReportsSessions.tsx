@@ -202,14 +202,14 @@ export function ReportsSessions({ onBack, onOpenOverview }: ReportsSessionsProps
   }, [initialReadAttempt]);
 
   useEffect(() => {
-    if (!preferences.settled || appliedRange !== null) return;
+    if (!preferences.settled || preferences.error || appliedRange !== null) return;
     const todayKey = reportDateKeyInTimeZone(new Date(), timeZone);
     const initial = defaultReportDateRange(todayKey);
     setAppliedRange(initial);
     setDraftRange({ range: initial, waitingForEnd: false });
     setCalendarAnchor(reportMonthStart(initial.startDateKey));
     setAddDraft(makeAddDraft(timeZone));
-  }, [appliedRange, preferences.settled, timeZone]);
+  }, [appliedRange, preferences.error, preferences.settled, timeZone]);
 
   const currentRequest = useCallback(() => {
     if (!appliedRange) return null;
@@ -588,9 +588,10 @@ export function ReportsSessions({ onBack, onOpenOverview }: ReportsSessionsProps
         <h1>Reports</h1>
         <p>Sessions could not be loaded from local data.</p>
         <code>{blockingError}</code>
-        {(readError || (sessionsForCurrentRequest === null && refreshError)) ? (
+        {(preferences.error || readError || (sessionsForCurrentRequest === null && refreshError)) ? (
           <button type="button" className="motion-interactive" data-reports-sessions-retry="true"
             onClick={() => {
+              if (preferences.error) preferences.retry();
               if (readError) {
                 setReadError(null);
                 setHome(null);

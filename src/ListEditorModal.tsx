@@ -55,6 +55,17 @@ async function validateIconFile(file: File): Promise<string | null> {
     && (bytes.length < 3 || bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff)) {
     return "The selected file is not a valid JPG image.";
   }
+  if (extension !== "svg") {
+    // A matching file signature alone does not mean WebView can show an icon.
+    try {
+      const decoded = await createImageBitmap(file);
+      decoded.close();
+    } catch {
+      return extension === "png"
+        ? "The selected file is not a valid PNG image."
+        : "The selected file is not a valid JPG image.";
+    }
+  }
   if (extension === "svg") {
     const text = new TextDecoder().decode(bytes).trimStart().toLowerCase();
     const hasSvgRoot = text.startsWith("<svg") || (text.startsWith("<?xml") && text.includes("<svg"));

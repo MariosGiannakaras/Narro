@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { formatInvokeError } from "./diagnosticApi";
 import type { HomeSnapshot } from "./HomeDashboard";
 import {
@@ -147,6 +148,7 @@ export function ReportsOverview({ onBack, onOpenSessions }: ReportsOverviewProps
   const [reportErrorKey, setReportErrorKey] = useState<string | null>(null);
   const [reportReadAttempt, setReportReadAttempt] = useState(0);
   const [exportPending, setExportPending] = useState(false);
+  const [exportTimeZone, setExportTimeZone] = useState<string | null>(null);
   // A single Export can create a distinct PDF and temporarily lock body interaction.
   const exportInFlightRef = useRef(false);
   const [exportStatus, setExportStatus] = useState<string | null>(null);
@@ -163,16 +165,18 @@ export function ReportsOverview({ onBack, onOpenSessions }: ReportsOverviewProps
     total: true,
   });
 
-  const timeZone = preferences.snapshot?.general.timezone || resolvedSystemTimeZone();
+  const timeZone = exportTimeZone ?? (preferences.snapshot?.general.timezone || resolvedSystemTimeZone());
+  const preferenceError = exportTimeZone === null ? preferences.error : null;
+  const preferenceReady = exportTimeZone !== null || preferences.settled;
   const reportRequest = useMemo(() => {
-    if (!appliedRange || !preferences.settled || preferences.error) return null;
+    if (!appliedRange || !preferenceReady || preferenceError) return null;
     const bounds = reportRangeRequestBounds(appliedRange, timeZone);
     return {
       ...bounds,
       listIds: [...selectedListIds].sort(),
       displayTimezone: timeZone,
     };
-  }, [appliedRange, preferences.error, preferences.settled, selectedListIds, timeZone]);
+  }, [appliedRange, preferenceError, preferenceReady, selectedListIds, timeZone]);
   const reportRequestKey = useMemo(
     () => reportRequest === null ? null : JSON.stringify(reportRequest),
     [reportRequest],
@@ -201,13 +205,13 @@ export function ReportsOverview({ onBack, onOpenSessions }: ReportsOverviewProps
   }, [homeReadAttempt]);
 
   useEffect(() => {
-    if (!preferences.settled || appliedRange !== null) return;
+    if (!preferenceReady || preferenceError || appliedRange !== null) return;
     const todayKey = reportDateKeyInTimeZone(new Date(), timeZone);
     const initial = defaultReportDateRange(todayKey);
     setAppliedRange(initial);
     setDraftRange({ range: initial, waitingForEnd: false });
     setCalendarAnchor(reportMonthStart(initial.startDateKey));
-  }, [appliedRange, preferences.settled, timeZone]);
+  }, [appliedRange, preferenceError, preferenceReady, timeZone]);
 
   useEffect(() => {
     if (reportRequest === null || reportRequestKey === null) return;
@@ -348,6 +352,9 @@ export function ReportsOverview({ onBack, onOpenSessions }: ReportsOverviewProps
     document.documentElement.dataset.reportPdfExport = "true";
 
     try {
+      // The native command prints this live WebView. Keep its report and the
+      // filename bound to the same timezone while an external commit arrives.
+      flushSync(() => setExportTimeZone(reportRequest.displayTimezone));
       await waitForReportPrintLayout();
       const result = await exportReportOverviewPdf({
         startAt: reportRequest.startAt,
@@ -361,20 +368,22 @@ export function ReportsOverview({ onBack, onOpenSessions }: ReportsOverviewProps
       delete document.documentElement.dataset.reportPdfExport;
       document.body.inert = bodyWasInert;
       exportInFlightRef.current = false;
+      setExportTimeZone(null);
       setExportPending(false);
     }
   };
 
-  const blockingError = preferences.error || homeError || (overviewForCurrentRequest === null ? currentReportError : null);
+  const blockingError = preferenceError || homeError || (overviewForCurrentRequest === null ? currentReportError : null);
   if (blockingError) {
     return (
       <section className="reports-overview reports-overview--state" data-reports-overview-state="error" role="alert">
         <h1>Reports</h1>
         <p>Reports could not be loaded from local data.</p>
         <code>{blockingError}</code>
-        {(homeError || (overviewForCurrentRequest === null && currentReportError)) ? (
+        {(preferenceError || homeError || (overviewForCurrentRequest === null && currentReportError)) ? (
           <button type="button" className="motion-interactive" data-reports-overview-retry="true"
             onClick={() => {
+              if (preferenceError) preferences.retry();
               if (homeError) {
                 setHomeError(null);
                 setHome(null);
@@ -394,7 +403,7 @@ export function ReportsOverview({ onBack, onOpenSessions }: ReportsOverviewProps
     );
   }
 
-  if (!preferences.settled || home === null || appliedRange === null || overviewForCurrentRequest === null) {
+  if (!preferenceReady || home === null || appliedRange === null || overviewForCurrentRequest === null) {
     return (
       <section className="reports-overview reports-overview--state" data-reports-overview-state="loading" aria-live="polite">
         <h1>Reports</h1>

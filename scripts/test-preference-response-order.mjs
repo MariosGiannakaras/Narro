@@ -183,3 +183,122 @@ function mountedProvider() {
 }
 
 console.log("Actual Preferences provider: cross-window order, own-later commit, failed recovery, initial read and disposal PASS");
+
+// Exercise the separate production read-only hook used by Reports, Focus,
+// Search and alerts. It has independent listener and initial-read lifetimes.
+const projectionJs = ts.transpileModule(
+  readFileSync(new URL("../src/usePreferenceSettingsProjection.ts", import.meta.url), "utf8"),
+  { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } },
+).outputText;
+function mountProjection() {
+  const module = { exports: {} };
+  const states = [], reads = [], listeners = [];
+  let slot = 0, effect;
+  const react = {
+    useCallback: (fn) => fn,
+    useEffect: (fn) => { effect = fn; },
+    useState(initial) {
+      const index = slot++;
+      if (!(index in states)) states[index] = initial;
+      return [states[index], next => {
+        states[index] = typeof next === "function" ? next(states[index]) : next;
+      }];
+    },
+  };
+  vm.runInNewContext(projectionJs, {
+    module, exports: module.exports,
+    require(id) {
+      if (id === "react") return react;
+      if (id === "@tauri-apps/api/event") return {
+        listen(_name, receive) {
+          const open = deferred();
+          const listener = { ...open, receive, removed: false };
+          listeners.push(listener);
+          return open.promise.then(() => () => { listener.removed = true; });
+        },
+      };
+      if (id === "./diagnosticApi") return { formatInvokeError: (error) => error.message };
+      if (id === "./preferencesApi") return {
+        PREFERENCES_CHANGED_EVENT: "preferences-changed",
+        getPreferenceSettings() {
+          const read = deferred();
+          reads.push(read);
+          return read.promise;
+        },
+      };
+      throw Error("Unexpected dependency " + id);
+    },
+  });
+  const render = () => {
+    slot = 0;
+    return module.exports.usePreferenceSettingsProjection();
+  };
+  render();
+  let cleanup = effect();
+  return {
+    reads, listeners, render,
+    restart() { cleanup(); render(); cleanup = effect(); },
+    dispose() { cleanup(); },
+  };
+}
+const revision = (number, timezone) => ({ ...snapshot(timezone), commitRevision: String(number) });
+
+{
+  const h = mountProjection();
+  assert.equal(h.reads.length, 0, "the baseline read starts only after subscribing");
+  h.listeners[0].resolve();
+  await flush();
+  h.listeners[0].receive({ payload: revision(5, "UTC") });
+  h.listeners[0].receive({ payload: revision(4, "Asia/Tokyo") });
+  h.listeners[0].receive({ payload: snapshot("Europe/Athens") });
+  assert.equal(h.render().snapshot.general.timezone, "UTC");
+  h.reads[0].reject(Error("outdated initial read failure"));
+  await flush();
+  assert.equal(h.render().error, null, "late initial failure cannot block already current report or timer settings");
+  assert.equal(h.render().settled, true);
+  h.dispose();
+}
+{
+  const h = mountProjection();
+  h.listeners[0].resolve();
+  await flush();
+  h.listeners[0].receive({ payload: revision(4, "Asia/Tokyo") });
+  h.reads[0].resolve(revision(5, "UTC"));
+  await flush();
+  assert.equal(h.render().snapshot.general.timezone, "UTC", "a newer baseline supersedes an earlier event");
+  h.dispose();
+}
+{
+  const h = mountProjection();
+  h.listeners[0].resolve();
+  await flush();
+  h.reads[0].reject(Error("temporary database read failure"));
+  await flush();
+  assert.match(h.render().error, /temporary database/);
+  h.render().retry();
+  assert.equal(h.render().settled, false);
+  h.restart();
+  assert.equal(h.listeners[0].removed, true);
+  h.listeners[0].receive({ payload: revision(19, "stale subscription") });
+  assert.equal(h.render().snapshot, null);
+  h.listeners[1].resolve();
+  await flush();
+  h.reads[1].resolve(revision(20, "Europe/Athens"));
+  await flush();
+  assert.equal(h.render().snapshot.general.timezone, "Europe/Athens");
+  assert.equal(h.render().error, null);
+  h.dispose();
+}
+{
+  const h = mountProjection();
+  h.listeners[0].reject(Error("subscription unavailable"));
+  await flush();
+  assert.equal(h.reads.length, 1);
+  h.reads[0].resolve(snapshot("legacy UTC"));
+  await flush();
+  assert.equal(h.render().snapshot.general.timezone, "legacy UTC",
+    "a one-time authoritative read remains available after subscription failure");
+  h.dispose();
+}
+
+console.log("Actual Preferences projection: subscribe-before-read, revision ordering, Retry and disposal PASS");
