@@ -125,6 +125,12 @@ function retryHandlerByValue(path, marker, value) {
   const oldOverview = { doneTasks: [{ id: "old" }] };
   for (const scenario of [
     {
+      preferenceError: "Preferences temporarily unavailable",
+      homeError: null, overview: null, overviewRequestKey: null,
+      reportError: null, reportErrorKey: null, reportRequestKey: null,
+      expected: [["preferencesRetry", true]],
+    },
+    {
       homeError: "disk busy", overview: null, overviewRequestKey: null,
       reportError: null, reportErrorKey: null, reportRequestKey: keyB,
       expected: [["homeError", null], ["home", null], ["homeAttempt", 4]],
@@ -158,7 +164,8 @@ function retryHandlerByValue(path, marker, value) {
     const { expected, ...vars } = scenario;
     const projection = vm.runInNewContext(script, vars);
     const r = recorder();
-    run(click, { ...vars, ...projection,
+    run(click, { preferenceError: null, ...vars, ...projection,
+      preferences: { retry: () => r.set("preferencesRetry")(true) },
       setHomeError: r.set("homeError"), setHome: r.set("home"),
       setHomeReadAttempt: r.set("homeAttempt"), setReportError: r.set("reportError"),
       setReportPending: r.set("reportPending"), setReportReadAttempt: r.set("reportAttempt") });
@@ -175,7 +182,8 @@ function retryHandlerByValue(path, marker, value) {
   has(s, "sessionsForCurrentRequest === null && refreshError",
     "Sessions retry must use the committed request's projection, not any retained previous filter");
   const obsolete = { rows: ["previous filter"] };
-  for (const [readError, sessions, sessionsForCurrentRequest, refreshError, expected] of [
+  for (const [readError, sessions, sessionsForCurrentRequest, refreshError, expected, preferenceError = null] of [
+    [null, null, null, null, [["preferencesRetry", true]], "Preferences temporarily unavailable"],
     ["database busy", null, null, null,
       [["readError", null], ["home", null], ["search", null], ["initialAttempt", 4]]],
     [null, null, null, "session read failed",
@@ -186,6 +194,7 @@ function retryHandlerByValue(path, marker, value) {
   ]) {
     const r = recorder();
     run(click, { readError, sessions, sessionsForCurrentRequest, refreshError,
+      preferences: { error: preferenceError, retry: () => r.set("preferencesRetry")(true) },
       setReadError: r.set("readError"), setHome: r.set("home"),
       setSearchData: r.set("search"), setInitialReadAttempt: r.set("initialAttempt"),
       setRefreshError: r.set("refreshError"), setSessionsReadAttempt: r.set("sessionsAttempt") });
