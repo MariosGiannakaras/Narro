@@ -22,6 +22,20 @@ function requireText(haystack, needle, label) {
   if (!haystack.includes(needle)) throw new Error(`Missing ${label}: ${needle}`);
 }
 
+// Stage timings must be correlated per capture and compiled out of quiet builds.
+for (const stage of [
+  "requested", "gui-entered", "preview-requested", "callback-entered",
+  "stream-read-finished", "preview-submit-failed", "dispatch-failed", "worker-returned",
+]) {
+  const call = new RegExp('\\[cfg\\(feature = "physical-observability"\\)\\]\\s+'
+    + '(?:if dispatched\\.is_err\\(\\) \\{\\s+)?(?:timing|gui_timing|callback_timing)\\.mark\\("' + stage + '"');
+  if (!call.test(capture)) throw new Error("Missing observer-only capture timing stage: " + stage);
+}
+requireText(capture, '"captureId": self.id', "per-capture timing identity");
+requireText(capture, '"elapsedUs": self.started.elapsed().as_micros()', "monotonic capture timing");
+requireText(capture, '"focus-frame-decode-timing"', "separate decode timing");
+requireText(capture, 'recv_timeout(Duration::from_secs(3))', "unchanged bounded capture wait");
+
 requireText(morph, "run_on_main_thread", "opaque reveal executes on the HWND owner");
 requireText(morph, "recv_timeout(Duration::from_secs(2))", "native reveal acknowledgement is bounded");
 requireText(morph, "reveal_opaque_on_window_thread(&target)", "acknowledgement follows the actual reveal");
