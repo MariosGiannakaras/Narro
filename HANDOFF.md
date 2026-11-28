@@ -1,4 +1,12 @@
-# Current pre-physical checkpoint · 2026-11-28
+# Current Windows retest · 2026-11-28
+
+The first on-host PR499 run at `8391c7f85952480c20aca2e3e37b483662cdb869` passed exact-EXE admission, four of four normal Panel/Timer endpoints, the one-display Preferences selector, native valid/truncated PNG handling, and native PDF creation/readback. **Focus Home → Main failed:** IPC succeeded while both trusted HWNDs were hidden. The discontinued raw Win32 hide bypassed Tao's internal visible flag. The corrective [draft PR499](https://github.com/MariosGiannakaras/Narro/pull/499) head `ce28afc1f06a688bb44794feb7eda57e9b337583` uses Tauri hide inside the GUI handoff and verifies Main visibility before hiding Focus. Automated [run 46119116891](https://github.com/MariosGiannakaras/Narro/actions/runs/46119116891) is in progress. Three of three closed evidence packets have a verified private draft asset.
+
+**Next.** Verify run 46119116891 and admit the physical and quiet archives from the exact head. Launch the admitted physical EXE and record Main → Focus → Home → Main → Focus with the paused task, then record both motion modes and check all four Panel/Timer directions. Keep PR437 `004465a1197ca1fce9c1ba185898f83b91d67237` drag coverage inconclusive: the compact and expanded synthetic attempts entered the move loop after the pointer reached its destination, so neither moved the HWND. Quiet transition latency and real tray Quit still need physical evidence. All compositor holds and the open M5–M9 acceptance criteria remain active.
+
+---
+
+# Previous pre-physical checkpoint · 2026-11-28
 
 [Draft PR499](https://github.com/MariosGiannakaras/Narro/pull/499) at `8391c7f85952480c20aca2e3e37b483662cdb869` implements the recorded M5 list icon decode validation, revision-ordered M8 Preferences consumers, and M9 Preferences Retry and PDF timezone consistency fixes. It also includes the previous M6/M7 handoff corrections. [Exact-head Windows CI 46085176319](https://github.com/MariosGiannakaras/Narro/actions/runs/46085176319) passed all three jobs. Physical artifact **15239224792** and quiet artifact **15239249802** passed whole ZIP SHA-256, CRC, source/run/attempt, and all **12/12** embedded manifest member checks. The CI Focus runtime sampled reduced motion. On-host Q0 and corrected-build native checks are NOT RUN.
 
