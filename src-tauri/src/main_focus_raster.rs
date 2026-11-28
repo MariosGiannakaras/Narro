@@ -122,6 +122,7 @@ mod native {
     }
     #[link(name = "gdi32")]
     unsafe extern "system" {
+        fn GdiFlush() -> i32;
         fn StretchDIBits(
             dc: Handle,
             x: i32,
@@ -364,6 +365,29 @@ mod native {
                 return Err(CommandError::new(
                     "FOCUS_ENTRY_RASTER_FAILED",
                     "initial pixel popup frame did not paint",
+                ));
+            }
+            // WM_PAINT success is not a compositor present. Submit the GDI
+            // batch and wait for a DWM barrier while Main is still visible
+            // and the popup remains stationary over its original rectangle.
+            if unsafe { GdiFlush() } == 0 {
+                return Err(failure("submit stationary Board popup GDI batch"));
+            }
+            let presented = unsafe { DwmFlush() };
+            let popup_visible = unsafe { IsWindowVisible(popup) } != 0;
+            let main_visible = unsafe { IsWindowVisible(main) } != 0;
+            #[cfg(feature = "physical-observability")]
+            crate::physical_trace::record(
+                "main-focus-raster-handoff",
+                serde_json::json!({
+                    "stage":"popup-present-barrier","mainHwnd":main as usize,"popupHwnd":popup as usize,
+                    "dwmHresult":presented,"mainVisible":main_visible,"popupVisible":popup_visible
+                }),
+            );
+            if presented < 0 || !popup_visible || !main_visible {
+                return Err(CommandError::new(
+                    "FOCUS_ENTRY_RASTER_FAILED",
+                    "stationary Board popup submission barrier failed",
                 ));
             }
             owner.hide().map_err(|error| {

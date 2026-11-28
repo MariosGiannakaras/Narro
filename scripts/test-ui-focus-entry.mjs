@@ -305,17 +305,25 @@ const popupShown = handoff.indexOf("SWP_NOACTIVATE | SWP_SHOWWINDOW");
 const popupPaint = handoff.indexOf("UpdateWindow(popup)", popupShown);
 const paintGuard = handoff.indexOf("if pixels.is_null() || !unsafe { (*pixels).painted }", popupPaint);
 const paintFailure = handoff.indexOf("initial pixel popup frame did not paint", paintGuard);
+const gdiFlush = handoff.indexOf("GdiFlush()", paintFailure);
+const gdiFailure = handoff.indexOf("submit stationary Board popup GDI batch", gdiFlush);
+const preHideFlush = handoff.indexOf("DwmFlush()", gdiFailure);
+const presentGuard = handoff.indexOf("if presented < 0 || !popup_visible || !main_visible", preHideFlush);
+const presentFailure = handoff.indexOf("stationary Board popup submission barrier failed", presentGuard);
 const toolkitHide = handoff.indexOf("owner.hide()", popupShown);
 const flush = handoff.indexOf("DwmFlush()", toolkitHide);
 if (!handoff.includes("disable_fade(1)?")
   || popupShown < 0 || popupPaint < popupShown || paintGuard < popupPaint
-  || paintFailure < paintGuard || toolkitHide < paintFailure || flush < toolkitHide
+  || paintFailure < paintGuard || gdiFlush < paintFailure || gdiFailure < gdiFlush
+  || preHideFlush < gdiFailure || presentGuard < preHideFlush
+  || presentFailure < presentGuard || toolkitHide < presentFailure || flush < toolkitHide
+  || !handoff.slice(presentGuard, toolkitHide).includes("return Err(CommandError::new(")
   || handoff.includes("SWP_HIDEWINDOW")
   || handoff.indexOf("IsWindowVisible(main)", flush) < flush
   || !handoff.includes("disable_fade(0)")
   || !pixels.includes("handoff_main_to_popup(&main_window, main as Handle, hwnd)?")
 ) {
-  throw new Error("Board morph must verify the stationary popup painted successfully before hiding Main through its toolkit, then flush before motion.");
+  throw new Error("Board morph must validate paint and submit the stationary popup through GDI/DWM before hiding Main through its toolkit, then flush before motion.");
 }
 const successFocusReveal = hiddenBranch.indexOf("main_focus_morph::reveal_opaque(&focus)");
 const successRelease = hiddenBranch.indexOf(".release()\n        .map_err(|error| recover_main_after_blitz_reveal_failure(&main, &focus, error))?", successFocusReveal);
