@@ -1,4 +1,10 @@
-# Current Windows retest · 2026-11-28
+# Current source remediation · 2026-11-28
+
+**2026-11-28 source remediation / NOT READY FOR FINAL BULK RECORDINGS:** ChatGPT source owner confirmed a concrete initial-paint ordering gap in PR499 `ce28afc`: `Raster::begin` checked the GDI paint flag only after `handoff_main_to_popup` hid Main. The held [PR499](https://github.com/MariosGiannakaras/Narro/pull/499) now has exact head `fa49ec4acf64c833730647eda16d721ed14fc0ca`, moving the paint-failure guard before toolkit hide and extending the existing source-contract regression. Narrow V8 source-order check: old FAIL / corrected PASS; full local preflight, Rust and native Windows checks NOT RUN here. Exact-head [run 46162750138](https://github.com/MariosGiannakaras/Narro/actions/runs/46162750138) observed IN PROGRESS; no new package admitted. This is a confirmed source invariant defect, **not yet proven to cause the recorded background-only frame**. Last physical retest on `ce28afc` retains its exact-source results only. Six post-checkpoint private recordings exist; their contents are not readable by the current release connector. No inferred verdicts. Next: exact-head CI and package admission, then reconcile Codex's six later packets and isolate first DWM present/quiet latency; preserve drag, Quit/restart, automatic Break, OS/hardware and independent A/B strict gates. No held PR merge; 59 ledger rows remain OPEN, M10 requires later approval.
+
+---
+
+# Last verified Windows retest · 2026-11-28
 
 [Draft PR499](https://github.com/MariosGiannakaras/Narro/pull/499) at `ce28afc1f06a688bb44794feb7eda57e9b337583` passed [exact-head CI 46119116891](https://github.com/MariosGiannakaras/Narro/actions/runs/46119116891) 3/3. Physical artifact 15253139842 and quiet artifact 15254002362 passed ZIP SHA-256, CRC, source/run/attempt, and all 12/12 manifest-member checks. The exact physical EXE restored the original Main HWND 2/2 times through Focus Home. Re-entry kept the same paused task and time. M7 settled endpoints passed 4/4 normal and 4/4 with a per-process WebView reduced-motion flag. Native valid/truncated JPG preview and manual Break draft hide/restore passed. Native PNG, single-monitor Preferences, and PDF readback passed on the previous `8391c7f` build. All 8/8 completed packets are remote-verified private draft assets.
 

@@ -1,5 +1,7 @@
 # TODO - existing M1-M12 requirements and acceptance ledger
 
+**2026-11-28 source follow-up:** PR499 `fa49ec4acf64c833730647eda16d721ed14fc0ca` guards initial raster paint before hiding Main. Exact-head CI IN PROGRESS; corrected native observations NOT RUN. See [HANDOFF](HANDOFF.md). No acceptance checkbox changes; 59 M5–M9 rows remain open.
+
 **2026-11-28 Windows follow-up.** The PR499 `ce28afc` exact physical build repaired the Focus Home visibility failure and passed the normal/reduced functional endpoints. See [the current handoff](HANDOFF.md) for exact artifacts, remaining strict visual evidence and not-run checks.
 
 **2026-11-28 follow-up candidate.** PR499 `8391c7f85952480c20aca2e3e37b483662cdb869` adds the M5 icon, M8 preference freshness and M9 Reports Retry/PDF fixes over the previous M6/M7 candidate. Refer to [the current handoff](HANDOFF.md) for the verified packages and exact native retest. All existing native acceptance entries remain open.
