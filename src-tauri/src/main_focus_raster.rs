@@ -357,6 +357,15 @@ mod native {
                 InvalidateRect(popup, ptr::null(), 0);
                 UpdateWindow(popup);
             }
+            // Do not hide the outgoing real window when the replacement
+            // has failed to paint. The direct Focus fallback still owns Main.
+            let pixels = unsafe { GetWindowLongPtrW(popup, USER_DATA) as *const Pixels };
+            if pixels.is_null() || !unsafe { (*pixels).painted } {
+                return Err(CommandError::new(
+                    "FOCUS_ENTRY_RASTER_FAILED",
+                    "initial pixel popup frame did not paint",
+                ));
+            }
             owner.hide().map_err(|error| {
                 CommandError::new("FOCUS_ENTRY_RASTER_FAILED", format!("hide Main: {error}"))
             })?;
@@ -464,13 +473,6 @@ mod native {
                         return Err(failure("arm raster watchdog"));
                     }
                     handoff_main_to_popup(&main_window, main as Handle, hwnd)?;
-                    if !unsafe { (&*(GetWindowLongPtrW(hwnd, USER_DATA) as *const Pixels)).painted }
-                    {
-                        return Err(CommandError::new(
-                            "FOCUS_ENTRY_RASTER_FAILED",
-                            "initial pixel popup frame did not paint",
-                        ));
-                    }
                     Ok(hwnd as usize)
                 })();
                 if prepared.is_err() {

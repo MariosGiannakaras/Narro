@@ -288,16 +288,20 @@ const rasterBegin = hiddenBranch.indexOf("main_focus_raster::Raster::begin(&main
 const morphStart = hiddenBranch.indexOf("animate_main_focus_rect(", rasterBegin);
 const handoff = pixels.slice(pixels.indexOf("fn handoff_main_to_popup("), pixels.indexOf("pub(crate) struct Raster"));
 const popupShown = handoff.indexOf("SWP_NOACTIVATE | SWP_SHOWWINDOW");
+const popupPaint = handoff.indexOf("UpdateWindow(popup)", popupShown);
+const paintGuard = handoff.indexOf("if pixels.is_null() || !unsafe { (*pixels).painted }", popupPaint);
+const paintFailure = handoff.indexOf("initial pixel popup frame did not paint", paintGuard);
 const toolkitHide = handoff.indexOf("owner.hide()", popupShown);
 const flush = handoff.indexOf("DwmFlush()", toolkitHide);
 if (!handoff.includes("disable_fade(1)?")
-  || popupShown < 0 || toolkitHide < popupShown || flush < toolkitHide
+  || popupShown < 0 || popupPaint < popupShown || paintGuard < popupPaint
+  || paintFailure < paintGuard || toolkitHide < paintFailure || flush < toolkitHide
   || handoff.includes("SWP_HIDEWINDOW")
   || handoff.indexOf("IsWindowVisible(main)", flush) < flush
   || !handoff.includes("disable_fade(0)")
   || !pixels.includes("handoff_main_to_popup(&main_window, main as Handle, hwnd)?")
 ) {
-  throw new Error("Board morph must paint the stationary popup, hide Main through its toolkit, and flush before motion.");
+  throw new Error("Board morph must verify the stationary popup painted successfully before hiding Main through its toolkit, then flush before motion.");
 }
 const successFocusReveal = hiddenBranch.indexOf("main_focus_morph::reveal_opaque(&focus)");
 const successRelease = hiddenBranch.indexOf(".release()\n        .map_err(|error| recover_main_after_blitz_reveal_failure(&main, &focus, error))?", successFocusReveal);
