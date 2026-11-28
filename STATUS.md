@@ -1,8 +1,8 @@
 # Current Windows retest · 2026-11-28
 
-The first on-host PR499 run at `8391c7f85952480c20aca2e3e37b483662cdb869` passed exact-EXE admission, four of four normal Panel/Timer endpoints, the one-display Preferences selector, native valid/truncated PNG handling, and native PDF creation/readback. **Focus Home → Main failed:** IPC succeeded while both trusted HWNDs were hidden. The discontinued raw Win32 hide bypassed Tao's internal visible flag. The corrective [draft PR499](https://github.com/MariosGiannakaras/Narro/pull/499) head `ce28afc1f06a688bb44794feb7eda57e9b337583` uses Tauri hide inside the GUI handoff and verifies Main visibility before hiding Focus. Automated [run 46119116891](https://github.com/MariosGiannakaras/Narro/actions/runs/46119116891) is in progress. Three of three closed evidence packets have a verified private draft asset.
+[Draft PR499](https://github.com/MariosGiannakaras/Narro/pull/499) at `ce28afc1f06a688bb44794feb7eda57e9b337583` passed [exact-head CI 46119116891](https://github.com/MariosGiannakaras/Narro/actions/runs/46119116891) 3/3. Physical artifact 15253139842 and quiet artifact 15254002362 passed ZIP SHA-256, CRC, source/run/attempt, and all 12/12 manifest-member checks. The exact physical EXE restored the original Main HWND 2/2 times through Focus Home. Re-entry kept the same paused task and time. M7 settled endpoints passed 4/4 normal and 4/4 with a per-process WebView reduced-motion flag. Native valid/truncated JPG preview and manual Break draft hide/restore passed. Native PNG, single-monitor Preferences, and PDF readback passed on the previous `8391c7f` build. All 8/8 completed packets are remote-verified private draft assets.
 
-See [the current handoff](HANDOFF.md) for the native retest.
+See [the current handoff](HANDOFF.md) for the remaining native checks.
 
 ---
 

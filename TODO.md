@@ -1,6 +1,6 @@
 # TODO - existing M1-M12 requirements and acceptance ledger
 
-**2026-11-28 Windows follow-up.** PR499 `8391c7f` exposed a native Focus Home visibility failure. Replacement `ce28afc` is in exact-head Windows CI. See [the current handoff](HANDOFF.md) for the fresh host verdicts and next exact-build retest.
+**2026-11-28 Windows follow-up.** The PR499 `ce28afc` exact physical build repaired the Focus Home visibility failure and passed the normal/reduced functional endpoints. See [the current handoff](HANDOFF.md) for exact artifacts, remaining strict visual evidence and not-run checks.
 
 **2026-11-28 follow-up candidate.** PR499 `8391c7f85952480c20aca2e3e37b483662cdb869` adds the M5 icon, M8 preference freshness and M9 Reports Retry/PDF fixes over the previous M6/M7 candidate. Refer to [the current handoff](HANDOFF.md) for the verified packages and exact native retest. All existing native acceptance entries remain open.
 
