@@ -1,0 +1,73 @@
+name: Temporary encrypted Nov28 evidence review (never merge)
+on:
+  pull_request:
+    branches: [main]
+    paths: [.github/workflows/private-evidence-review-20261128.yml]
+permissions:
+  contents: write
+jobs:
+  relay:
+    if: github.event.pull_request.head.repo.full_name == 'MariosGiannakaras/Narro' && github.event.pull_request.head.ref == 'chore/private-evidence-review-20261128'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Verify pinned draft asset bytes and encrypt locally
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          export WORK_DIR="$(mktemp -d)"
+          trap 'rm -rf "$WORK_DIR"' EXIT
+          mkdir -p encrypted-review
+          node <<'NODE'
+          const fs = require('node:fs');
+          const path = require('node:path');
+          const { execFileSync } = require('node:child_process');
+          const { createHash, randomBytes, createCipheriv, publicEncrypt, constants } = require('node:crypto');
+          const repo = process.env.GH_REPO;
+          if (repo !== 'MariosGiannakaras/Narro') throw Error('Unexpected repository');
+          const pinned = [[461586501,804706556,4964560,"277b1942d1244e3044fa2c0dd6441270734283abfd9f120b6679e457d80d5c15"],[461587315,804710091,4040788,"f0ba81cba7da335869477a3a267d0e9302423dfeeb7af8f43a541dbe14ec048d"],[461589654,804721119,4316801,"dc219855901f61288654671027cce5c86b667f1c13d447e1be3a9606cf5794a2"],[461591558,804730310,3026954,"7d4c946483474247b846b333df5c0cd5686827166da9cbd116eb3e3632436cff"],[461637505,804947485,5383361,"9cc41649fb4d2d2dd5f8258cb391a20c782fd2c97c775c46d2505385fb12dc82"],[461640122,804959233,4298099,"024544b272850625281c3cc7422ec17b2e7532e008229dccb594fdc5ab3d41b2"]];
+          const publicKey = "-----BEGIN PUBLIC KEY-----\nMIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEA2Q0+9wbQedBYYurxU9MH\nTrCY/j/jUkkgVhxBr3Im559pbpmTkQyUOIe8za5od+ApfJQy4X4DDOslfOXNAxQR\nhuDv0TzOqDNeLeFy+IYFMbXUaBBDHWaHksw325BCOfLvovauLSLngnkSEt24mwdM\nFUKzFnBtnsccayXH3XA0ddi2t1/66+WdQ45Mzxjdh9CdcVeQz4S3KE/NQ72BA0nq\nvlylWKNb15yWQ6BJqlJvOdNjpwbaF/Gmvhh8VV1MKxixWu2UoaeKMNT2LdoZ7DgX\nHDyg5HyuLUss5/IqLy7N9/ikCp+Dw7cQrI1xP9stck+sMR7ndsXthWFDzWcOOer6\nfOizJhmrnxkTPcVkhs4LN3OpVYU5zPgk+hX+P42hl2l1qNnIKtio7diKDQfDPe23\nWbiMuQwHQwpGWo6OEtKfQy5bXWUzoVevmLKDOMlwNM3KHTu0iXUEePJ09KKcdv2U\nFP58Cy6IVsnVg3Z4ymNi1+3bLKF35NDZCx3WEud33s/bAgMBAAE=\n-----END PUBLIC KEY-----";
+          function gh(args) { return execFileSync('gh', args, { encoding:'utf8', stdio:['ignore','pipe','pipe'] }); }
+          let stage = 'metadata', id = 0;
+          try {
+            for (const [releaseId,assetId,size,sha256] of pinned) {
+              id = assetId;
+              stage = 'metadata';
+              const release = JSON.parse(gh(['api','repos/'+repo+'/releases/'+releaseId]));
+              if (!release.draft || release.published_at !== null) throw Error('Not a private draft');
+              const meta = release.assets.find(a=>a.id===assetId);
+              if (!meta || meta.state!=='uploaded' || meta.size!==size || meta.digest!=='sha256:'+sha256 || !/^[a-zA-Z0-9_.-]+\.zip$/.test(meta.name)) throw Error('Asset identity mismatch');
+              stage = 'download';
+              const dir = fs.mkdtempSync(path.join(process.env.WORK_DIR,'asset-'));
+              gh(['release','download',release.tag_name,'--repo',repo,'--pattern',meta.name,'--dir',dir]);
+              const raw=fs.readFileSync(path.join(dir,meta.name));
+              if(raw.length!==size || createHash('sha256').update(raw).digest('hex')!==sha256) throw Error('Original bytes mismatch');
+              stage = 'encryption';
+              const key=randomBytes(32), nonce=randomBytes(12);
+              const wrapped=publicEncrypt({key:publicKey,oaepHash:'sha256',padding:constants.RSA_PKCS1_OAEP_PADDING},key);
+              const header={format:'narro-relay/aes-256-gcm-rsa-oaep-sha256/v1',releaseId,assetId,name:meta.name,size,sha256,nonce:nonce.toString('base64'),wrappedKey:wrapped.toString('base64')};
+              const cipher=createCipheriv('aes-256-gcm',key,nonce);
+              const data=Buffer.concat([cipher.update(raw),cipher.final(),cipher.getAuthTag()]);
+              fs.writeFileSync(path.join('encrypted-review',assetId+'.gcm'),Buffer.concat([Buffer.from(JSON.stringify(header)+'\n'),data]),{flag:'wx'});
+              fs.rmSync(dir,{recursive:true,force:true});
+              console.log('Verified and encrypted asset '+assetId);
+            }
+          } catch(e) {
+            console.error('Relay failed at '+stage+' for pinned asset '+id+'; no plaintext uploaded; exit status '+String(e.status ?? 'n/a')+'; HTTP status '+String((String(e.stderr ?? '').match(/HTTP (\d{3})/) || [])[1] ?? 'unknown'));
+            process.exitCode=1;
+          }
+          NODE
+      - name: Upload authenticated ciphertext only
+        uses: actions/upload-artifact@v4
+        with:
+          name: narro-nov28-six-encrypted
+          path: encrypted-review/*.gcm
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+      - name: Remove temporary ciphertext
+        if: always()
+        run: rm -rf encrypted-review
