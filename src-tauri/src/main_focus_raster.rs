@@ -102,18 +102,6 @@ mod native {
         fn DestroyWindow(hwnd: Handle) -> i32;
         fn IsWindow(hwnd: Handle) -> i32;
         fn IsWindowVisible(hwnd: Handle) -> i32;
-        fn BeginDeferWindowPos(count: i32) -> Handle;
-        fn DeferWindowPos(
-            batch: Handle,
-            hwnd: Handle,
-            after: Handle,
-            x: i32,
-            y: i32,
-            width: i32,
-            height: i32,
-            flags: u32,
-        ) -> Handle;
-        fn EndDeferWindowPos(batch: Handle) -> i32;
         fn SetWindowLongPtrW(hwnd: Handle, index: i32, value: isize) -> isize;
         fn GetWindowLongPtrW(hwnd: Handle, index: i32) -> isize;
         fn SetWindowPos(
@@ -313,14 +301,16 @@ mod native {
         }
     }
 
-    fn handoff_main_to_popup(main: Handle, popup: Handle) -> CommandResult<()> {
+    fn handoff_main_to_popup(
+        owner: &tauri::WebviewWindow,
+        main: Handle,
+        popup: Handle,
+    ) -> CommandResult<()> {
         const TRANSITIONS_FORCEDISABLED: u32 = 3;
         const SWP_NOSIZE: u32 = 0x0001;
         const SWP_NOMOVE: u32 = 0x0002;
-        const SWP_NOZORDER: u32 = 0x0004;
         const SWP_NOACTIVATE: u32 = 0x0010;
         const SWP_SHOWWINDOW: u32 = 0x0040;
-        const SWP_HIDEWINDOW: u32 = 0x0080;
         let disable_fade = |disabled: i32| {
             let result = unsafe {
                 DwmSetWindowAttribute(
@@ -346,13 +336,11 @@ mod native {
         );
         disable_fade(1)?;
         let swapped = (|| {
-            let batch = unsafe { BeginDeferWindowPos(2) };
-            if batch.is_null() {
-                return Err(failure("begin Main-to-popup handoff"));
-            }
-            let batch = unsafe {
-                DeferWindowPos(
-                    batch,
+            // The popup is still stationary over Main. Tauri processes hide
+            // inline on this GUI thread and updates Tao's visibility flags.
+            // Hiding Main directly with Win32 leaves Tao unable to show it.
+            if unsafe {
+                SetWindowPos(
                     popup,
                     ptr::null_mut(),
                     0,
@@ -361,30 +349,18 @@ mod native {
                     0,
                     SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW,
                 )
-            };
-            if batch.is_null() {
-                return Err(failure("defer showing Board popup"));
+            } == 0
+            {
+                return Err(failure("show stationary Board popup"));
             }
-            let batch = unsafe {
-                DeferWindowPos(
-                    batch,
-                    main,
-                    ptr::null_mut(),
-                    0,
-                    0,
-                    0,
-                    0,
-                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_HIDEWINDOW,
-                )
-            };
-            if batch.is_null() || unsafe { EndDeferWindowPos(batch) } == 0 {
-                return Err(failure("swap Main and Board popup visibility"));
-            }
-            let painted = unsafe {
+            unsafe {
                 InvalidateRect(popup, ptr::null(), 0);
                 UpdateWindow(popup);
-                DwmFlush()
-            };
+            }
+            owner.hide().map_err(|error| {
+                CommandError::new("FOCUS_ENTRY_RASTER_FAILED", format!("hide Main: {error}"))
+            })?;
+            let painted = unsafe { DwmFlush() };
             if painted < 0 || unsafe { IsWindowVisible(main) } != 0 {
                 return Err(CommandError::new(
                     "FOCUS_ENTRY_RASTER_FAILED",
@@ -429,6 +405,7 @@ mod native {
                 .hwnd()
                 .map_err(|e| CommandError::new("FOCUS_ENTRY_RASTER_FAILED", e.to_string()))?
                 .0 as usize;
+            let main_window = owner.clone();
             let hwnd = on_window_thread(owner, move || {
                 let class_name = wide(CLASS);
                 let instance = unsafe { GetModuleHandleW(ptr::null()) };
@@ -486,9 +463,7 @@ mod native {
                     if unsafe { SetTimer(hwnd, 1, 8_000, ptr::null_mut()) } == 0 {
                         return Err(failure("arm raster watchdog"));
                     }
-                    // Submit both visibility changes on the GUI thread and wait
-                    // for the compositor before the popup can leave Main's rect.
-                    handoff_main_to_popup(main as Handle, hwnd)?;
+                    handoff_main_to_popup(&main_window, main as Handle, hwnd)?;
                     if !unsafe { (&*(GetWindowLongPtrW(hwnd, USER_DATA) as *const Pixels)).painted }
                     {
                         return Err(CommandError::new(

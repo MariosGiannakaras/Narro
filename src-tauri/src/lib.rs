@@ -2965,6 +2965,16 @@ pub(crate) fn request_show_or_recreate_main(app_handle: tauri::AppHandle) {
 #[tauri::command]
 async fn focus_surface_exit_to_main(app_handle: tauri::AppHandle) -> CommandResult<()> {
     show_or_recreate_main(app_handle.clone()).await?;
+    let main = get_window(&app_handle, MAIN_WINDOW_LABEL)?;
+    if !main
+        .is_visible()
+        .map_err(|error| map_window_error(MAIN_WINDOW_LABEL, "verify Focus Home reveal", error))?
+    {
+        return Err(CommandError::new(
+            "FOCUS_PRESENTATION_FAILED",
+            "Main did not become visible; Focus remains available",
+        ));
+    }
     focus_surface_hide(app_handle)
 }
 
