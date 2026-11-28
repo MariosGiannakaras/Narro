@@ -1,0 +1,13 @@
+# 2026-11-28 — Six-packet initial sampled original video review
+
+The current main already records successful PR505 encrypted retrieval and preliminary trace review; preserve that receipt. A concurrent authorized retry of PR504 also succeeded at exact head 329b96fa50d39089229f0a5523e3efbcd90fd52f, run 46166395115, artifact 15271188346 (SHA256 20ddb7b2d2e1cfb47412102a2f21ebf4a7ff91f99e35e9431e8a1b0ec52c9088). Actual downloaded ciphertext authenticated/decrypted locally using an independently generated RSA key. Same six original asset SHA256/size/CRC and 157 manifest member size/hash checks passed. PR504 closed unmerged, workflow retired at f6ac53836852a0de6752f7032d81a927daeba1bf; no public raw media or repo settings change. Do not duplicate further retrieval where originals remain available.
+
+Additional original-video observations, approximate sampled seek positions, not a strict frame-by-frame verdict:
+
+- 804706556: ~25s Main, ~31s Focus Panel, ~39s Main after Home, ~48s Panel with paused time 24:37, ~56s compact, ~64s expanded. Native move loop had zero proposed/actual displacement, INCONCLUSIVE. Both raster after-flush records success; DWM first-visible-frame cause remains unresolved. Re-entry crop interval sampled, not proof of no blank frame. Prepare dispatch to motion begin ~3.75s (50.59→54.34), ~1.89s (59.56→61.45); declared motion duration 500ms. Quiet latency unmeasured.
+- 804710091: Preferences and Sessions displayed in samples; actual response totals 23→16→23; totalFocusSeconds 3143 unchanged. No acoustic PASS.
+- 804721119: ~28s list chooser, ~35s filtered report, ~44s saved PDF receipt, ~58s Today-filtered report. Trace totals 4183→777→52s; original PDF not in packet, receipt alone not independent content verification.
+- 804730310: ~19s Search opened, ~42s archived lists with preview/actions, ~51s archived-done empty state. Exact keyboard navigation is operator-reported, not independently graded here.
+- 804947485: ~73/81s purple edited list card, ~93s archived list view. 804959233: ~21s same purple list archived on new process, ~43s Home card, ~54s archived again. Update/archive/restore IPC args identify same list ID and #8a78dc. Scoped observed state persistence across controlled stop/relaunch; not real tray Quit or complete M5 parity.
+
+All six source ce28afc, not newer fa49ec4; all six indexes INCOMPLETE. No full native milestone PASS, no newly diagnosed source defect from these sampled observations; preserve 59 OPEN and independent A/B holds. Next: complete targeted first-frame causal review and quiet latency isolation before further source edits or declaring bulk readiness. No product code or physical execution in this slice.
