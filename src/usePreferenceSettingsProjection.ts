@@ -1,5 +1,5 @@
 import { listen } from "@tauri-apps/api/event";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { formatInvokeError } from "./diagnosticApi";
 import {
   getPreferenceSettings,
@@ -11,6 +11,12 @@ export function usePreferenceSettingsProjection(disabled = false) {
   const [snapshot, setSnapshot] = useState<PreferenceSettingsSnapshot | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [settled, setSettled] = useState(disabled);
+  const [attempt, setAttempt] = useState(0);
+  const retry = useCallback(() => {
+    setError(null);
+    setSettled(false);
+    setAttempt((current) => current + 1);
+  }, []);
 
   useEffect(() => {
     if (disabled) {
@@ -22,33 +28,42 @@ export function usePreferenceSettingsProjection(disabled = false) {
 
     let disposed = false;
     let stopListening: (() => void) | undefined;
-    let observedEvent = false;
-    setSettled(false);
-
-    void listen<PreferenceSettingsSnapshot>(PREFERENCES_CHANGED_EVENT, (event) => {
+    let committed = false;
+    let latestRevision: bigint | null = null;
+    const publish = (payload: PreferenceSettingsSnapshot, fromEvent: boolean) => {
       if (disposed) return;
-      observedEvent = true;
-      setSnapshot(event.payload);
+      if (payload.commitRevision === undefined) {
+        // Compatibility with older sources that do not publish revisions.
+        if (latestRevision !== null || (committed && !fromEvent)) return;
+      } else {
+        const revision = BigInt(payload.commitRevision);
+        if (latestRevision !== null && revision < latestRevision) return;
+        latestRevision = revision;
+      }
+      committed = true;
+      setSnapshot(payload);
       setError(null);
       setSettled(true);
+    };
+    setSettled(false);
+
+    // Subscribe first so a commit between mount and read cannot be missed.
+    void listen<PreferenceSettingsSnapshot>(PREFERENCES_CHANGED_EVENT, (event) => {
+      publish(event.payload, true);
     })
       .then((unlisten) => {
         if (disposed) unlisten();
         else stopListening = unlisten;
       })
       .catch((failure: unknown) => {
-        if (!disposed) setError(formatInvokeError(failure));
-      });
-
-    void getPreferenceSettings()
+        if (!disposed && !committed) setError(formatInvokeError(failure));
+      })
+      .then(() => disposed ? null : getPreferenceSettings())
       .then((payload) => {
-        if (!disposed && !observedEvent) {
-          setSnapshot(payload);
-          setError(null);
-        }
+        if (payload !== null) publish(payload, false);
       })
       .catch((failure: unknown) => {
-        if (!disposed) setError(formatInvokeError(failure));
+        if (!disposed && !committed) setError(formatInvokeError(failure));
       })
       .finally(() => {
         if (!disposed) setSettled(true);
@@ -58,7 +73,7 @@ export function usePreferenceSettingsProjection(disabled = false) {
       disposed = true;
       stopListening?.();
     };
-  }, [disabled]);
+  }, [attempt, disabled]);
 
-  return { snapshot, error, settled };
+  return { snapshot, error, settled, retry };
 }

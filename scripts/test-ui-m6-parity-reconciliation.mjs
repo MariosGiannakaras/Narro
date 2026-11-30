@@ -196,6 +196,12 @@ for (const forbidden of ["resume_focus_home_pause", "timer_resume_focus_home_pau
 }
 
 const exitStart = native.indexOf("async fn focus_surface_exit_to_main");
+const homeNative = native.slice(exitStart, native.indexOf("fn main_window_show", exitStart));
+if (!homeNative.includes("if !main") || !homeNative.includes("Main did not become visible")
+  || homeNative.indexOf(".is_visible()") < 0
+  || homeNative.indexOf(".is_visible()") >= homeNative.indexOf("focus_surface_hide(app_handle)")) {
+  throw new Error("Focus Home must verify Main is visible before hiding the only visible Narro window.");
+}
 const exitEnd = native.indexOf("#[tauri::command]", exitStart + 1);
 const exitCommand = native.slice(exitStart, exitEnd);
 for (const forbidden of ["timer_complete", "timer_skip", "timer_pause", "timer_resume", "timer_start", "timer_switch"]) {

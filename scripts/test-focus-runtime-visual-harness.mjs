@@ -61,7 +61,8 @@ invariant(
   "renderer capture acknowledgements need the same bounded 30s hosted-runner window as the capture harness",
 );
 for (const required of [
-  "main_window_hide",
+  "main_window_show",
+  "focus_surface_exit_to_main",
   "present_focus_for_blitz",
   "focus_runtime_capture_checkpoint",
   "focus_runtime_capture_acknowledged",
