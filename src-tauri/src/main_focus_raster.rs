@@ -102,6 +102,10 @@ mod native {
         fn DestroyWindow(hwnd: Handle) -> i32;
         fn IsWindow(hwnd: Handle) -> i32;
         fn IsWindowVisible(hwnd: Handle) -> i32;
+        #[cfg(feature = "physical-observability")]
+        fn GetForegroundWindow() -> Handle;
+        #[cfg(feature = "physical-observability")]
+        fn GetWindow(hwnd: Handle, command: u32) -> Handle;
         fn SetWindowLongPtrW(hwnd: Handle, index: i32, value: isize) -> isize;
         fn GetWindowLongPtrW(hwnd: Handle, index: i32) -> isize;
         fn SetWindowPos(
@@ -159,6 +163,17 @@ mod native {
             value: *const c_void,
             size: u32,
         ) -> i32;
+    }
+
+    // HWNDs only: the adjacent window may be hidden or outside the popup.
+    // These samples describe stacking, not actual composed pixels.
+    #[cfg(feature = "physical-observability")]
+    fn popup_stack_sample(popup: Handle) -> serde_json::Value {
+        const GW_HWNDPREV: u32 = 3;
+        serde_json::json!({
+            "foregroundHwnd": unsafe { GetForegroundWindow() } as usize,
+            "immediatelyAboveHwnd": unsafe { GetWindow(popup, GW_HWNDPREV) } as usize,
+        })
     }
 
     fn wide(value: &str) -> Vec<u16> {
@@ -381,7 +396,8 @@ mod native {
                 "main-focus-raster-handoff",
                 serde_json::json!({
                     "stage":"popup-present-barrier","mainHwnd":main as usize,"popupHwnd":popup as usize,
-                    "dwmHresult":presented,"mainVisible":main_visible,"popupVisible":popup_visible
+                    "dwmHresult":presented,"mainVisible":main_visible,"popupVisible":popup_visible,
+                    "stackBeforeHide":popup_stack_sample(popup)
                 }),
             );
             if presented < 0 || !popup_visible || !main_visible {
@@ -393,7 +409,18 @@ mod native {
             owner.hide().map_err(|error| {
                 CommandError::new("FOCUS_ENTRY_RASTER_FAILED", format!("hide Main: {error}"))
             })?;
+            #[cfg(feature = "physical-observability")]
+            let stack_after_hide = popup_stack_sample(popup);
             let painted = unsafe { DwmFlush() };
+            #[cfg(feature = "physical-observability")]
+            crate::physical_trace::record(
+                "main-focus-popup-stack",
+                serde_json::json!({
+                    "mainHwnd":main as usize,"popupHwnd":popup as usize,
+                    "afterHide":stack_after_hide,"afterBarrier":popup_stack_sample(popup),
+                    "dwmHresult":painted
+                }),
+            );
             if painted < 0 || unsafe { IsWindowVisible(main) } != 0 {
                 return Err(CommandError::new(
                     "FOCUS_ENTRY_RASTER_FAILED",
