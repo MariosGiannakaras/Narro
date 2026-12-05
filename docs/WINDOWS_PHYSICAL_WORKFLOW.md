@@ -1,0 +1,32 @@
+# Windows physical checks
+
+Use the [current handoff](https://github.com/MariosGiannakaras/Narro/blob/main/HANDOFF.md), its launch sheet and the open TODO rows to determine the exact candidate and criteria. Keep each milestone's existing acceptance and activation decisions. Use this operating procedure when running those checks from this host.
+
+## Before recording
+
+In the campaign directory, keep one working ledger outside the frozen session folders. Map every open physical criterion to an existing exact-build receipt or a planned scenario. Use the actual criterion IDs. A single scenario can cover several rows. Record hardware or source prerequisites where relevant.
+
+| Criterion IDs | Build and mode | Action and expected observation | Depends on | Packet and time marker | Verdict and finding |
+|---|---|---|---|---|---|
+
+Prepare the fixture, exact controls, task identity, evidence markers and normal tray Quit path before recording. Verify candidate, recorder and input ownership. Use a clean desktop with unrelated windows out of the capture area even when Main hides. Check all recorded monitors; a backdrop window alone can lose its stacking position. A bundled controller may upload automatically immediately after collection, so establish a clean capture surface before launching it.
+
+## Run compatible scenarios together
+
+Use one continuous recording for cases sharing executable, motion mode, fixture and recorder requirements. For example, traverse the list board, paused task, Focus, Home and re-entry, then independent Preferences and Reports paths. Put mutations and restarts after the cases that need the original state. Mark each scenario at its start and outcome using the selected controller's `mark` command with the case IDs. Record actual process exit through Quit and the new process identity for restart checks.
+
+Measure quiet performance separately with the matching quiet executable and recorder stopped. For the real 25-minute Work and 5-minute Break cycle, pass `--real-cycle` to the host launcher. It reserves 40 minutes, including setup and normal Quit. An explicit `NARRO_CAPTURE_MAX_SECONDS` overrides the preset; for real-cycle runs allow more than 30 minutes. Use the existing exact-source register and campaign directory for every launch.
+
+## Decide what continues
+
+- On a product failure, mark the criterion and continue all independent scenarios in the prepared route. A transient Focus defect leaves Reports executable. Losing the active task invalidates downstream assertions requiring that same task.
+- On loss of recording, identity or input ownership, suspend only claims requiring that evidence. Preserve the partial packet. Resume affected scenarios from the last verified state in a fresh valid session.
+- Freeze original packets and deliver clean ones through the verified draft-release route. If a packet contains unrelated private content, keep it local and record the reason in the campaign ledger. Continue independent work once the next capture surface is isolated. Resolve delivery for the affected packet separately. For an ordinary upload failure, retain the original and retry delivery.
+
+## Review and retest
+
+Watch the marked transitions at normal speed before seeking to a suspect frame. Record whether a viewer noticed a defect, under which conditions, and whether task identity, time, input or persistence was affected. If normal-speed review was not performed, record perceptibility as unassessed. For a strict frame-continuity criterion inspect all required transition frames at actual PTS. Keep the written criterion verdict separate from perceptual impact and release priority.
+
+Use PASS, FAIL, INCONCLUSIVE or NOT RUN per criterion. Link repeat observations of the same symptom to one finding with occurrence count, attempts, build, mode and timestamps. Preserve separate source-specific verdicts. After a fix, repeat the affected path and its dependents plus any cases whose earlier evidence is invalid for the changed build.
+
+Before closing the batch, verify playable original, timestamps, case markers, trace gaps, normal exit where required, and delivery status. Record elapsed operator time (preparation through review), distinct criteria resolved, and repeat acquisitions caused by preparation or recording gaps. Compare resolved criteria per operator hour and avoidable repeat acquisitions across comparable batches. Close a milestone only when its required criteria have the supporting evidence and approvals.
