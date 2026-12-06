@@ -319,12 +319,8 @@ fn snap_timer_moving_rect(hwnd: RawHwnd, lparam: isize) -> Option<bool> {
         (Some(grip), Some(cursor)) => grip.proposal_at(cursor)?,
         _ => native,
     };
-    let Some(visible_right) = intended.x.checked_add(width_i32) else {
-        return None;
-    };
-    let Some(visible_bottom) = intended.y.checked_add(height_i32) else {
-        return None;
-    };
+    let visible_right = intended.x.checked_add(width_i32)?;
+    let visible_bottom = intended.y.checked_add(height_i32)?;
     let visible_rect = WinRect {
         left: intended.x,
         top: intended.y,
