@@ -47,6 +47,57 @@ struct WinRect {
 
 #[repr(C)]
 #[derive(Default)]
+struct CursorPoint {
+    x: i32,
+    y: i32,
+}
+
+#[derive(Clone, Copy)]
+struct SnapGrip {
+    cursor: PhysicalPoint,
+    proposal: PhysicalPoint,
+}
+
+impl SnapGrip {
+    fn proposal_at(self, cursor: PhysicalPoint) -> Option<PhysicalPoint> {
+        Some(PhysicalPoint {
+            x: i32::try_from(
+                i64::from(self.proposal.x) + i64::from(cursor.x) - i64::from(self.cursor.x),
+            )
+            .ok()?,
+            y: i32::try_from(
+                i64::from(self.proposal.y) + i64::from(cursor.y) - i64::from(self.cursor.y),
+            )
+            .ok()?,
+        })
+    }
+}
+
+// The sole Focus HWND processes its move loop on the window thread.
+thread_local! {
+    static SNAP_GRIP: std::cell::Cell<Option<SnapGrip>> = const { std::cell::Cell::new(None) };
+}
+
+fn drag_cursor() -> Option<PhysicalPoint> {
+    // Keyboard-initiated moves retain native proposed rectangles.
+    const VK_LBUTTON: i32 = 1;
+    const VK_RBUTTON: i32 = 2;
+    const SM_SWAPBUTTON: i32 = 23;
+    let primary = if unsafe { GetSystemMetrics(SM_SWAPBUTTON) } == 0 {
+        VK_LBUTTON
+    } else {
+        VK_RBUTTON
+    };
+    let mut point = CursorPoint::default();
+    (unsafe { GetAsyncKeyState(primary) } < 0 && unsafe { GetCursorPos(&mut point) } != 0)
+        .then_some(PhysicalPoint {
+            x: point.x,
+            y: point.y,
+        })
+}
+
+#[repr(C)]
+#[derive(Default)]
 struct MonitorInfo {
     size: u32,
     monitor: WinRect,
@@ -56,6 +107,9 @@ struct MonitorInfo {
 
 #[link(name = "user32")]
 unsafe extern "system" {
+    fn GetCursorPos(point: *mut CursorPoint) -> i32;
+    fn GetAsyncKeyState(key: i32) -> i16;
+    fn GetSystemMetrics(index: i32) -> i32;
     #[link_name = "GetWindowRgnBox"]
     fn get_window_rgn_box(hwnd: RawHwnd, rect: *mut WinRect) -> i32;
     #[link_name = "MonitorFromRect"]
@@ -217,76 +271,82 @@ fn is_power_resume_event(event: usize) -> bool {
  * envelope) control the bottom-corner anchor. If Win32 cannot report a valid
  * DPI, monitor or committed clipped region, preserve the native free drag.
  */
-fn snap_timer_moving_rect(hwnd: RawHwnd, lparam: isize) -> bool {
+fn snap_timer_moving_rect(hwnd: RawHwnd, lparam: isize) -> Option<bool> {
+    let grip = SNAP_GRIP.take();
     if lparam == 0 || crate::current_focus_surface_mode() != Some(crate::FocusSurfaceMode::Timer) {
-        return false;
+        return None;
     }
     let proposed = unsafe { &mut *(lparam as *mut WinRect) };
     let (Ok(host_width), Ok(host_height)) = (
         u32::try_from(i64::from(proposed.right) - i64::from(proposed.left)),
         u32::try_from(i64::from(proposed.bottom) - i64::from(proposed.top)),
     ) else {
-        return false;
+        return None;
     };
     if host_width == 0 || host_height == 0 {
-        return false;
+        return None;
     }
     let mut region = WinRect::default();
     if unsafe { get_window_rgn_box(hwnd, &mut region) } == 0 || region.left != 0 || region.top != 0
     {
-        return false;
+        return None;
     }
     let (Ok(visible_width), Ok(visible_height)) = (
         u32::try_from(i64::from(region.right) - i64::from(region.left)),
         u32::try_from(i64::from(region.bottom) - i64::from(region.top)),
     ) else {
-        return false;
+        return None;
     };
     if visible_width == 0
         || visible_height == 0
         || visible_width > host_width
         || visible_height > host_height
     {
-        return false;
+        return None;
     }
 
     let (Ok(width_i32), Ok(height_i32)) =
         (i32::try_from(visible_width), i32::try_from(visible_height))
     else {
-        return false;
+        return None;
     };
-    let Some(visible_right) = proposed.left.checked_add(width_i32) else {
-        return false;
+    let native = PhysicalPoint {
+        x: proposed.left,
+        y: proposed.top,
     };
-    let Some(visible_bottom) = proposed.top.checked_add(height_i32) else {
-        return false;
+    let cursor = drag_cursor();
+    let intended = match (grip, cursor) {
+        (Some(grip), Some(cursor)) => grip.proposal_at(cursor)?,
+        _ => native,
     };
+    let visible_right = intended.x.checked_add(width_i32)?;
+    let visible_bottom = intended.y.checked_add(height_i32)?;
     let visible_rect = WinRect {
-        left: proposed.left,
-        top: proposed.top,
+        left: intended.x,
+        top: intended.y,
         right: visible_right,
         bottom: visible_bottom,
     };
     let monitor = unsafe { monitor_from_rect(&visible_rect, MONITOR_DEFAULTTONEAREST) };
     if monitor.is_null() {
-        return false;
+        return None;
     }
     let mut info = MonitorInfo {
         size: std::mem::size_of::<MonitorInfo>() as u32,
         ..MonitorInfo::default()
     };
     if unsafe { get_monitor_info(monitor, &mut info) } == 0 {
-        return false;
+        return None;
     }
     let (Ok(work_width), Ok(work_height)) = (
         u32::try_from(i64::from(info.work.right) - i64::from(info.work.left)),
         u32::try_from(i64::from(info.work.bottom) - i64::from(info.work.top)),
     ) else {
-        return false;
+        return None;
     };
     let dpi = unsafe { get_dpi_for_window(hwnd) };
     if dpi == 0 {
-        return false;
+        return None;
     }
     let inset = (crate::FOCUS_PANEL_EDGE_INSET_DIP * f64::from(dpi)
         / f64::from(USER_DEFAULT_SCREEN_DPI))
@@ -307,27 +367,36 @@ fn snap_timer_moving_rect(hwnd: RawHwnd, lparam: isize) -> bool {
             width: visible_width,
             height: visible_height,
         },
-        PhysicalPoint {
-            x: proposed.left,
-            y: proposed.top,
-        },
+        intended,
         inset,
         inset.saturating_mul(2),
     );
-    let Ok(Some(anchor)) = anchor else {
-        return false;
-    };
+    let anchor = anchor.ok()?;
+    let target = anchor.unwrap_or(intended);
+    if anchor.is_none() && target == native {
+        return None;
+    }
     let (Ok(right), Ok(bottom)) = (
-        i32::try_from(i64::from(anchor.x) + i64::from(host_width)),
-        i32::try_from(i64::from(anchor.y) + i64::from(host_height)),
+        i32::try_from(i64::from(target.x) + i64::from(host_width)),
+        i32::try_from(i64::from(target.y) + i64::from(host_height)),
     ) else {
-        return false;
+        return None;
     };
-    proposed.left = anchor.x;
-    proposed.top = anchor.y;
+    proposed.left = target.x;
+    proposed.top = target.y;
     proposed.right = right;
     proposed.bottom = bottom;
-    true
+    if anchor.is_some() {
+        // Once snapped, Windows can rebase each new proposal on the snapped
+        // position. Keep the original cursor-to-window offset until breakaway.
+        SNAP_GRIP.set(cursor.map(|cursor| {
+            grip.unwrap_or(SnapGrip {
+                cursor,
+                proposal: native,
+            })
+        }));
+    }
+    Some(anchor.is_some())
 }
 
 unsafe extern "system" fn display_change_subclass_proc(
@@ -348,6 +417,7 @@ unsafe extern "system" fn display_change_subclass_proc(
         None,
     );
     if message == WM_ENTERSIZEMOVE {
+        SNAP_GRIP.set(None);
         INTERACTIVE_MOVE_ACTIVE.store(true, Ordering::Release);
         if let Some(app) = DISPLAY_APP_HANDLE.get() {
             crate::floating_placement::begin_user_timer_move(app);
@@ -365,8 +435,11 @@ unsafe extern "system" fn display_change_subclass_proc(
             Some(result),
             None,
         );
-        let snapped =
-            INTERACTIVE_MOVE_ACTIVE.load(Ordering::Acquire) && snap_timer_moving_rect(hwnd, lparam);
+        let adjustment = if INTERACTIVE_MOVE_ACTIVE.load(Ordering::Acquire) {
+            snap_timer_moving_rect(hwnd, lparam)
+        } else {
+            None
+        };
         move_trace::record(
             hwnd,
             message,
@@ -374,13 +447,14 @@ unsafe extern "system" fn display_change_subclass_proc(
             lparam,
             move_trace::Stage::AfterSnap,
             Some(result),
-            Some(snapped),
+            Some(adjustment == Some(true)),
         );
-        if snapped {
+        if adjustment.is_some() {
             return 1;
         }
         return result;
     } else if message == WM_EXITSIZEMOVE {
+        SNAP_GRIP.set(None);
         INTERACTIVE_MOVE_ACTIVE.store(false, Ordering::Release);
         if let Some(app) = DISPLAY_APP_HANDLE.get() {
             crate::floating_placement::finish_user_timer_move(app);
@@ -389,6 +463,7 @@ unsafe extern "system" fn display_change_subclass_proc(
             schedule_display_recovery();
         }
     } else if message == WM_DPICHANGED {
+        SNAP_GRIP.set(None);
         if should_refresh_timer_region_for_interactive_dpi(
             message,
             INTERACTIVE_MOVE_ACTIVE.load(Ordering::Acquire),
@@ -408,6 +483,7 @@ unsafe extern "system" fn display_change_subclass_proc(
             schedule_display_recovery();
         }
     } else if message == WM_NC_DESTROY {
+        SNAP_GRIP.set(None);
         INTERACTIVE_MOVE_ACTIVE.store(false, Ordering::Release);
         let _ = unsafe {
             remove_window_subclass(hwnd, Some(display_change_subclass_proc), subclass_id)
@@ -763,5 +839,47 @@ mod tests {
         assert!(is_power_resume_event(PBT_APM_RESUME_CRITICAL));
         assert!(is_power_resume_event(PBT_APM_RESUME_SUSPEND));
         assert!(is_power_resume_event(PBT_APM_RESUME_AUTOMATIC));
+    }
+}
+
+#[cfg(test)]
+mod snap_grip_tests {
+    use super::*;
+
+    #[test]
+    fn small_steps_can_leave_and_reacquire_the_same_corner() {
+        let work = PhysicalRect {
+            position: PhysicalPoint { x: 0, y: 0 },
+            size: PhysicalSize {
+                width: 2560,
+                height: 1080,
+            },
+        };
+        let visible = PhysicalSize {
+            width: 340,
+            height: 110,
+        };
+        let corner = PhysicalPoint { x: 2204, y: 16 };
+        let grip = SnapGrip {
+            cursor: PhysicalPoint { x: 2210, y: 51 },
+            proposal: corner,
+        };
+        for (cursor_x, cursor_y, expected) in [
+            (2191, 60, Some(corner)),
+            (2172, 69, None),
+            (1830, 231, None),
+            (2191, 60, Some(corner)),
+        ] {
+            let intended = grip
+                .proposal_at(PhysicalPoint {
+                    x: cursor_x,
+                    y: cursor_y,
+                })
+                .unwrap();
+            assert_eq!(
+                timer_corner_snap_position(work, visible, intended, 16, 32).unwrap(),
+                expected
+            );
+        }
     }
 }
