@@ -30,3 +30,9 @@ Watch the marked transitions at normal speed before seeking to a suspect frame. 
 Use PASS, FAIL, INCONCLUSIVE or NOT RUN per criterion. Link repeat observations of the same symptom to one finding with occurrence count, attempts, build, mode and timestamps. Preserve separate source-specific verdicts. After a fix, repeat the affected path and its dependents plus any cases whose earlier evidence is invalid for the changed build.
 
 Before closing the batch, verify playable original, timestamps, case markers, trace gaps, normal exit where required, and delivery status. Record elapsed operator time (preparation through review), distinct criteria resolved, and repeat acquisitions caused by preparation or recording gaps. Compare resolved criteria per operator hour and avoidable repeat acquisitions across comparable batches. Close a milestone only when its required criteria have the supporting evidence and approvals.
+
+## Running the host launcher from a checkout
+
+Start from the [59-row batch ledger](M5_M9_PHYSICAL_CASE_ROUTES.md). Copy it to the private campaign directory for results. Reconcile its pinned TODO lines with the live handoff before running.
+
+In PowerShell, set `NARRO_CAPTURE_WORKSPACE` to the external Windows workspace containing PhysicalEvidence, and `NARRO_CAPTURE_REGISTER` to the current admitted JSON register. Keep the matched ffmpeg.exe and ffprobe.exe directory on PATH alongside Node, Python and authenticated gh. Run `python scripts/run-capture-and-upload.py <candidate-pr>` from the checkout. Add `--real-cycle` for the real Work/Break batch or `--reduced` for the reduced-motion run. The controller comes from the admitted package. Raw recordings belong in the external workspace.
