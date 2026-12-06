@@ -27,3 +27,19 @@ Two isolated Windows desktop recordings exercised the diagnostic candidate 0b43b
 | Reduced | 6,985 | [839945443](https://github.com/MariosGiannakaras/Narro/releases/tag/untagged-08e03dd21ced4b8efae7) | `52ea930104838eb08917f148f6abd0971d1f40a487e915ab117ed37da93ab639` |
 
 Original MKVs, PTS, application traces and operator readbacks are inside the draft assets. UTC-to-frame alignment is bounded by the recorder startup and first-frame times. The isolated desktop had no Explorer tray. The December 5 original remains local.
+
+## Additional Reports and Sessions checks on Windows
+
+Candidate PR #499, source f06f592eeebdade728a5d513aafef3a96f632932, executable SHA-256 35e688b2394d9aa8dd2135c09a516b6bca20bfb708ba85f9802ab8a48c5c7e80. Capture began 17:31:58 UTC on December 6. The shared excerpt covers the first 118.999 seconds on the isolated test desktop. The later Windows file chooser and original recording are local.
+
+| Scenario | Physical result |
+|---|---|
+| Overview series | PASS for Breaks only. Tasks off, Breaks on, Total off. Restored Show all series. |
+| Today filter | PASS for applying Today independently in Overview and Sessions. Overview showed one work day and zero completed tasks. Sessions showed zero tasks and one Break session. Hiding Break sessions reduced the session count to zero and restoring them returned it to one. Database reconciliation remains open. |
+| Keyboard focus in Sessions | FAIL reproduced twice. Focus a row action, press Enter, choose Edit, then press Escape from the detail dialog. Focus landed on the Narro document instead of the row action that opened it. |
+| Nested keyboard focus | PASS for Escape from the task picker inside the detail dialog. Focus returned to Add Session. Escaping the outer detail dialog reproduced the row-focus failure. |
+| List icon upload | INCONCLUSIVE. The file chooser accepted interaction, but the application readbacks did not establish acceptance of the valid image or rejection of the truncated image. |
+
+No whole milestone was closed by this run.
+
+Verified [draft evidence asset 841899507](https://github.com/MariosGiannakaras/Narro/releases/tag/untagged-f37c2665e91301565f07), archive SHA-256 23142e15f3812ab74e542411729780616cec261948151732f1cc3c83383cd6db.
