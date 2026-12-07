@@ -17,19 +17,30 @@ def digest(p):
     with p.open('rb') as f:
         for block in iter(lambda:f.read(1024*1024),b''):h.update(block)
     return h.hexdigest()
-def upload(root,repo,tag):
+def upload(root,repo,tag,*,confirm_clean=False):
     root=pathlib.Path(root).resolve(strict=True)
     session=root/'session.json'
+    review=False
     if session.exists():
         s=json.loads(session.read_text(encoding='utf-8-sig'))
         if s.get('state') not in ('FROZEN','INCOMPLETE') or s.get('activeOwnedNarroPid') or not s.get('recording',{}).get('closed'):
             raise RuntimeError('Refusing an unfrozen/live packet')
+        mode=s.get('deliveryMode','immediate')
+        if mode not in ('immediate','review'):raise RuntimeError('Unknown physical evidence delivery mode')
+        review=mode=='review'
+        if review and not confirm_clean:raise RuntimeError('PRIVACY_REVIEW_REQUIRED: explicit clean-packet confirmation is required before upload')
     elif not (root/'complete-analysis/FINAL_ANALYSIS.md').exists():raise RuntimeError('Not a collected session or campaign analysis root')
     files=[]
     for p in sorted(root.rglob('*'),key=lambda p:p.relative_to(root).as_posix()):
         if p.is_symlink():raise RuntimeError('Symlink in evidence')
         if p.is_file() and p.relative_to(root).as_posix() not in ('UPLOAD_RECEIPT.json','UPLOAD_STATUS.json'):
             p.resolve().relative_to(root)
+            # Confirmation is scoped to the exact packet root. A campaign
+            # analysis archive must not silently absorb a nested held session.
+            if p!=session and p.name=='session.json':
+                nested=json.loads(p.read_text(encoding='utf-8-sig'))
+                if isinstance(nested,dict) and nested.get('schema')=='narro-physical-session/v1' and nested.get('deliveryMode','immediate')!='immediate':
+                    raise RuntimeError('PRIVACY_REVIEW_REQUIRED: nested held session must be handled separately from campaign analysis')
             files.append({'path':p.relative_to(root).as_posix(),'bytes':p.stat().st_size,'sha256':digest(p)})
     manifest={'schema':'narro-remote-evidence/v1','root':root.name,'files':files,'coverage':'Original coverage gaps and verdicts are preserved; upload is not acceptance.'}
     # Always erase staged private desktop video, including auth/upload/digest failures.
@@ -62,10 +73,13 @@ def upload(root,repo,tag):
             payload=gh('api','-H','Accept: application/octet-stream',f'repos/{repo}/releases/assets/{found["id"]}',binary=True)
             if hashlib.sha256(payload).hexdigest()!=sha:raise RuntimeError('Remote download hash mismatch')
         receipt={'utc':datetime.datetime.now(datetime.timezone.utc).isoformat(),'status':'UPLOADED_VERIFIED','repository':repo,'releaseTag':tag,'releaseId':release['id'],'draft':True,'releaseUrl':release['url'],'assetId':found['id'],'assetName':asset,'bytes':found['size'],'sha256':sha,'files':len(files),'fileManifest':manifest}
+        if review:receipt['privacyReviewConfirmed']=True
         (root/'UPLOAD_RECEIPT.json').write_text(json.dumps(receipt,indent=2),encoding='utf8')
+        if review:
+            (root/'UPLOAD_STATUS.json').write_text(json.dumps({'status':'UPLOADED_VERIFIED','utc':receipt['utc'],'confirmedClean':True}),encoding='utf8')
 
         return {k:v for k,v in receipt.items() if k!='fileManifest'}
 
 if __name__=='__main__':
-    p=argparse.ArgumentParser();p.add_argument('--root',required=True);p.add_argument('--repo',default='MariosGiannakaras/Narro');p.add_argument('--tag');a=p.parse_args()
-    print(json.dumps(upload(a.root,a.repo,a.tag or 'physical-evidence-'+pathlib.Path(a.root).name),indent=2),flush=True)
+    p=argparse.ArgumentParser();p.add_argument('--root',required=True);p.add_argument('--repo',default='MariosGiannakaras/Narro');p.add_argument('--tag');p.add_argument('--confirm-clean',action='store_true');a=p.parse_args()
+    print(json.dumps(upload(a.root,a.repo,a.tag or 'physical-evidence-'+pathlib.Path(a.root).name,confirm_clean=a.confirm_clean),indent=2),flush=True)
