@@ -29,6 +29,13 @@ mod native {
     const WM_NCDESTROY: u32 = 0x0082;
     const WM_TIMER: u32 = 0x0113;
     const USER_DATA: i32 = -21;
+    const GWL_EXSTYLE: i32 = -20;
+    const WS_EX_TOPMOST: isize = 0x00000008;
+    const SWP_NOSIZE: u32 = 0x0001;
+    const SWP_NOMOVE: u32 = 0x0002;
+    const SWP_NOZORDER: u32 = 0x0004;
+    const SWP_NOACTIVATE: u32 = 0x0010;
+    const SWP_SHOWWINDOW: u32 = 0x0040;
 
     #[repr(C)]
     #[derive(Default)]
@@ -102,9 +109,9 @@ mod native {
         fn DestroyWindow(hwnd: Handle) -> i32;
         fn IsWindow(hwnd: Handle) -> i32;
         fn IsWindowVisible(hwnd: Handle) -> i32;
-        #[cfg(feature = "physical-observability")]
+        #[cfg(any(test, feature = "physical-observability"))]
         fn GetForegroundWindow() -> Handle;
-        #[cfg(feature = "physical-observability")]
+        #[cfg(any(test, feature = "physical-observability"))]
         fn GetWindow(hwnd: Handle, command: u32) -> Handle;
         fn SetWindowLongPtrW(hwnd: Handle, index: i32, value: isize) -> isize;
         fn GetWindowLongPtrW(hwnd: Handle, index: i32) -> isize;
@@ -173,6 +180,7 @@ mod native {
         serde_json::json!({
             "foregroundHwnd": unsafe { GetForegroundWindow() } as usize,
             "immediatelyAboveHwnd": unsafe { GetWindow(popup, GW_HWNDPREV) } as usize,
+            "popupTopmost": popup_is_topmost(popup),
         })
     }
 
@@ -317,16 +325,70 @@ mod native {
         }
     }
 
+    fn popup_is_topmost(popup: Handle) -> bool {
+        unsafe { GetWindowLongPtrW(popup, GWL_EXSTYLE) & WS_EX_TOPMOST != 0 }
+    }
+
+    fn show_stationary_popup(popup: Handle) -> CommandResult<()> {
+        // Main.hide() may activate a different ordinary desktop window.
+        // HWND_TOP alone does not reserve the popup's position above it.
+        // Only this bounded, unowned, nonactivating pixel lease is topmost;
+        // never change Main or the retained Focus window's topmost policy.
+        let hwnd_topmost = -1isize as Handle;
+        if unsafe {
+            SetWindowPos(
+                popup,
+                hwnd_topmost,
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW,
+            )
+        } == 0
+        {
+            return Err(failure("show stationary Board popup"));
+        }
+        if !popup_is_topmost(popup) {
+            return Err(CommandError::new(
+                "FOCUS_ENTRY_RASTER_FAILED",
+                "stationary Board popup did not acquire topmost lease",
+            ));
+        }
+        Ok(())
+    }
+
+    fn move_popup(popup: Handle, x: i32, y: i32, width: i32, height: i32) -> CommandResult<()> {
+        // Motion changes geometry only. Do not recalculate z-order every tick.
+        if unsafe {
+            SetWindowPos(
+                popup,
+                ptr::null_mut(),
+                x,
+                y,
+                width,
+                height,
+                SWP_NOACTIVATE | SWP_NOZORDER,
+            )
+        } == 0
+        {
+            return Err(failure("move pixel popup"));
+        }
+        if !popup_is_topmost(popup) {
+            return Err(CommandError::new(
+                "FOCUS_ENTRY_RASTER_FAILED",
+                "moving Board popup lost topmost lease",
+            ));
+        }
+        Ok(())
+    }
+
     fn handoff_main_to_popup(
         owner: &tauri::WebviewWindow,
         main: Handle,
         popup: Handle,
     ) -> CommandResult<()> {
         const TRANSITIONS_FORCEDISABLED: u32 = 3;
-        const SWP_NOSIZE: u32 = 0x0001;
-        const SWP_NOMOVE: u32 = 0x0002;
-        const SWP_NOACTIVATE: u32 = 0x0010;
-        const SWP_SHOWWINDOW: u32 = 0x0040;
         let disable_fade = |disabled: i32| {
             let result = unsafe {
                 DwmSetWindowAttribute(
@@ -355,20 +417,7 @@ mod native {
             // The popup is still stationary over Main. Tauri processes hide
             // inline on this GUI thread and updates Tao's visibility flags.
             // Hiding Main directly with Win32 leaves Tao unable to show it.
-            if unsafe {
-                SetWindowPos(
-                    popup,
-                    ptr::null_mut(),
-                    0,
-                    0,
-                    0,
-                    0,
-                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW,
-                )
-            } == 0
-            {
-                return Err(failure("show stationary Board popup"));
-            }
+            show_stationary_popup(popup)?;
             unsafe {
                 InvalidateRect(popup, ptr::null(), 0);
                 UpdateWindow(popup);
@@ -400,7 +449,7 @@ mod native {
                     "stackBeforeHide":popup_stack_sample(popup)
                 }),
             );
-            if presented < 0 || !popup_visible || !main_visible {
+            if presented < 0 || !popup_visible || !main_visible || !popup_is_topmost(popup) {
                 return Err(CommandError::new(
                     "FOCUS_ENTRY_RASTER_FAILED",
                     "stationary Board popup submission barrier failed",
@@ -421,7 +470,10 @@ mod native {
                     "dwmHresult":painted
                 }),
             );
-            if painted < 0 || unsafe { IsWindowVisible(main) } != 0 {
+            if painted < 0
+                || unsafe { IsWindowVisible(main) } != 0
+                || !popup_is_topmost(popup)
+            {
                 return Err(CommandError::new(
                     "FOCUS_ENTRY_RASTER_FAILED",
                     "Main hide did not reach the compositor before the Board morph",
@@ -547,20 +599,7 @@ mod native {
                 if unsafe { IsWindow(hwnd) } == 0 {
                     return Err(failure("raster expired"));
                 }
-                if unsafe {
-                    SetWindowPos(
-                        hwnd,
-                        ptr::null_mut(),
-                        rect.position.x,
-                        rect.position.y,
-                        width,
-                        height,
-                        0x10,
-                    )
-                } == 0
-                {
-                    return Err(failure("move pixel popup"));
-                }
+                move_popup(hwnd, rect.position.x, rect.position.y, width, height)?;
                 unsafe {
                     (*(GetWindowLongPtrW(hwnd, USER_DATA) as *mut Pixels)).painted = false;
                     InvalidateRect(hwnd, ptr::null(), 0);
@@ -601,7 +640,83 @@ mod native {
     }
     #[cfg(test)]
     mod dispatch_tests {
-        use super::UiDispatchPermit;
+        use super::*;
+
+        struct TestWindow(Handle);
+
+        impl TestWindow {
+            fn new() -> Self {
+                let class = wide("STATIC");
+                let title = wide("Narro raster stacking regression");
+                let hwnd = unsafe {
+                    CreateWindowExW(
+                        0x08000080,
+                        class.as_ptr(),
+                        title.as_ptr(),
+                        0x80000000,
+                        0,
+                        0,
+                        2,
+                        2,
+                        ptr::null_mut(),
+                        ptr::null_mut(),
+                        GetModuleHandleW(ptr::null()),
+                        ptr::null_mut(),
+                    )
+                };
+                assert!(!hwnd.is_null(), "create isolated test popup");
+                Self(hwnd)
+            }
+        }
+
+        impl Drop for TestWindow {
+            fn drop(&mut self) {
+                unsafe { DestroyWindow(self.0) };
+            }
+        }
+
+        #[test]
+        fn temporary_raster_remains_above_ordinary_window_when_it_is_raised() {
+            const GW_HWNDNEXT: u32 = 2;
+            let raster = TestWindow::new();
+            let peer = TestWindow::new();
+            assert!(!popup_is_topmost(raster.0));
+            show_stationary_popup(raster.0).expect("acquire bounded topmost lease");
+            assert!(popup_is_topmost(raster.0));
+            // Raise an ordinary window as the OS can do on Main deactivation.
+            // No foreground manipulation is needed for this z-order contract.
+            assert_ne!(
+                unsafe {
+                    SetWindowPos(
+                        peer.0,
+                        ptr::null_mut(),
+                        0,
+                        0,
+                        0,
+                        0,
+                        SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW,
+                    )
+                },
+                0
+            );
+            assert!(!popup_is_topmost(peer.0));
+            move_popup(raster.0, 1, 1, 3, 3).expect("preserve lease during geometry step");
+            assert!(popup_is_topmost(raster.0));
+            assert_ne!(unsafe { GetForegroundWindow() }, raster.0);
+            let mut below = raster.0;
+            let mut found = false;
+            for _ in 0..4096 {
+                below = unsafe { GetWindow(below, GW_HWNDNEXT) };
+                if below == peer.0 {
+                    found = true;
+                    break;
+                }
+                if below.is_null() {
+                    break;
+                }
+            }
+            assert!(found, "ordinary raised window must remain below raster");
+        }
 
         #[test]
         fn timeout_prevents_a_late_queued_popup_operation() {
