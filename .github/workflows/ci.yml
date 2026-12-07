@@ -1,26 +1,9 @@
-name: Windows CI
+name: Windows CI — PR518 pinned source
 
 on:
-  push:
-    branches: [ "main" ]
-    # Keep tracking Markdown cheap, but rebuild when bundled validation docs change.
-    paths:
-      - "**"
-      - "!**/*.md"
-      - "docs/M7_AUTOMATIC_VALIDATION_LOGGING.md"
-      - "docs/M1_FLOATING_PERFORMANCE_MEASUREMENT.md"
-      - "docs/M1_WINDOWS_RUNTIME_VALIDATION.md"
-      - "docs/M1_DISPLAY_TOPOLOGY_VALIDATION.md"
   pull_request:
     branches: [ "main" ]
-    paths:
-      - "**"
-      - "!**/*.md"
-      - "docs/M7_AUTOMATIC_VALIDATION_LOGGING.md"
-      - "docs/M1_FLOATING_PERFORMANCE_MEASUREMENT.md"
-      - "docs/M1_WINDOWS_RUNTIME_VALIDATION.md"
-      - "docs/M1_DISPLAY_TOPOLOGY_VALIDATION.md"
-  workflow_dispatch:
+    paths: [ ".github/workflows/ci.yml" ]
 
 permissions:
   contents: read
@@ -33,6 +16,7 @@ concurrency:
 
 jobs:
   validation-gate:
+    if: github.head_ref == 'chore/pr518-exact-source-ci-20261207'
     runs-on: ubuntu-latest
     outputs:
       skip-full-ci: ${{ steps.deduplicate.outputs.result }}
@@ -149,13 +133,19 @@ jobs:
     steps:
     - uses: actions/checkout@v4
       with:
-        ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+        ref: a5d00e9d7071fbaa5332cfcfc08c56903c733303
         # Raw acceptance media is retained in Git, not consumed by build/tests.
         sparse-checkout-cone-mode: false
         sparse-checkout: |
           /*
           !/work-log/
           !/reference/
+
+    - name: Assert exact PR518 source checkout
+      shell: bash
+      run: |
+        test "$(git rev-parse HEAD)" = "a5d00e9d7071fbaa5332cfcfc08c56903c733303"
+        echo "Validated source a5d00e9d7071fbaa5332cfcfc08c56903c733303 (PR518); wrapper is not a merge candidate."
 
     - name: Setup Node.js
       uses: actions/setup-node@v4
@@ -194,12 +184,18 @@ jobs:
     steps:
     - uses: actions/checkout@v4
       with:
-        ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+        ref: a5d00e9d7071fbaa5332cfcfc08c56903c733303
         sparse-checkout-cone-mode: false
         sparse-checkout: |
           /*
           !/work-log/
           !/reference/
+
+    - name: Assert exact PR518 source checkout
+      shell: bash
+      run: |
+        test "$(git rev-parse HEAD)" = "a5d00e9d7071fbaa5332cfcfc08c56903c733303"
+        echo "Validated source a5d00e9d7071fbaa5332cfcfc08c56903c733303 (PR518); wrapper is not a merge candidate."
 
     - name: Setup Node.js
       uses: actions/setup-node@v4
@@ -319,7 +315,7 @@ jobs:
       shell: pwsh
       run: |
         $env:CARGO_TARGET_DIR = Join-Path $PWD "src-tauri/target-physical"
-        $env:NARRO_VALIDATION_SOURCE_SHA = "${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}"
+        $env:NARRO_VALIDATION_SOURCE_SHA = "a5d00e9d7071fbaa5332cfcfc08c56903c733303"
         npm run ci:bundle:physical
 
     - name: Verify Physical Validation Build
@@ -357,7 +353,7 @@ jobs:
     - name: Record Physical and M7 Validation Artifact Identity
       shell: pwsh
       env:
-        NARRO_CI_SOURCE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+        NARRO_CI_SOURCE_SHA: a5d00e9d7071fbaa5332cfcfc08c56903c733303
       run: |
         node scripts/write-ci-artifact-manifest.mjs physical
         if ($LASTEXITCODE -ne 0) { throw "Physical validation artifact manifest generation failed" }
@@ -398,7 +394,7 @@ jobs:
     - name: Record M1 Diagnostic Artifact Identity
       shell: pwsh
       env:
-        NARRO_CI_SOURCE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+        NARRO_CI_SOURCE_SHA: a5d00e9d7071fbaa5332cfcfc08c56903c733303
       run: |
         node scripts/write-ci-artifact-manifest.mjs diagnostic
         if ($LASTEXITCODE -ne 0) { throw "M1 diagnostic artifact manifest generation failed" }
