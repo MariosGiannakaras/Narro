@@ -177,10 +177,11 @@ function SessionRow({
   row: ReportsSessionViewRow;
   pending: boolean;
   onCommitEndTime: (row: ReportsSessionViewRow, endTime: string) => Promise<boolean>;
-  onOpenDetail: (taskId: string) => void;
+  onOpenDetail: (taskId: string, opener: HTMLButtonElement) => void;
   onDelete: (row: ReportsSessionViewRow) => void;
   showDetailAction?: boolean;
 }) {
+  const actionTriggerRef = useRef<HTMLButtonElement>(null);
   const [editing, setEditing] = useState(Boolean(row.initiallyEditing));
   const [endTime, setEndTime] = useState(row.endTimeValue);
 
@@ -246,6 +247,7 @@ function SessionRow({
       </span>
       <strong className="reports-sessions__duration">{row.durationLabel}</strong>
       <Menu
+        triggerButtonRef={actionTriggerRef}
         triggerLabel={`Session actions for ${row.taskTitle}`}
         align="end"
         trigger={<ActionIcon name="more" />}
@@ -253,7 +255,11 @@ function SessionRow({
         {showDetailAction ? (
           <MenuItem
             disabled={pending || row.taskId === null}
-            onSelect={() => row.taskId && onOpenDetail(row.taskId)}
+            onSelect={() => {
+              // The focused menu item disappears when the menu closes. Retain the
+              // persistent row trigger, not whichever element currently has focus.
+              if (row.taskId && actionTriggerRef.current) onOpenDetail(row.taskId, actionTriggerRef.current);
+            }}
           >
             Edit
           </MenuItem>
@@ -742,7 +748,7 @@ export type ReportsSessionsViewProps = {
   onCancelDateRange: () => void;
   onApplyDateRange: () => void;
   onCommitEndTime: (row: ReportsSessionViewRow, endTime: string) => Promise<boolean>;
-  onOpenDetail: (taskId: string) => void;
+  onOpenDetail: (taskId: string, opener: HTMLButtonElement) => void;
   onDelete: (row: ReportsSessionViewRow) => void;
 };
 

@@ -324,25 +324,51 @@ function ReportsDetailKeyboardFixture() {
   const [detailOpen, setDetailOpen] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
   const [pending, setPending] = useState(false);
-  const triggerRef = useRef<HTMLButtonElement>(null);
+  const detailOpenerRef = useRef<HTMLButtonElement | null>(null);
   const nestedOpenerRef = useRef<HTMLElement | null>(null);
-
-  useEffect(() => {
-    triggerRef.current?.focus();
-    setDetailOpen(true);
-  }, []);
 
   return (
     <>
-      <button ref={triggerRef} type="button" data-report-detail-keyboard-trigger="true"
-        onClick={() => setDetailOpen(true)}>Open task session detail</button>
+      <ReportsSessionsView
+        summary={{ totalTime: "2hr 13min", totalTasks: "1", totalSessions: "3" }}
+        groups={[{ dateKey: "2025-12-04", label: "Dec 04, 2025", rows: taskDetail.rows }]}
+        listLabel="All Lists"
+        selectedListIds={[]}
+        listOptions={listOptions}
+        rangeLabel="Nov 27, 2025 – Dec 04, 2025"
+        calendarMonths={[august, september]}
+        showBreakSessions
+        listFilterOpen={false}
+        datePickerOpen={false}
+        pendingSessionId={null}
+        onOpenOverview={() => undefined}
+        onOpenAddSession={() => undefined}
+        onToggleBreakSessions={() => undefined}
+        onToggleListFilter={() => undefined}
+        onToggleListSelection={() => undefined}
+        onToggleDatePicker={() => undefined}
+        onSelectDatePreset={() => undefined}
+        onSelectCalendarDay={() => undefined}
+        onPreviousCalendarMonth={() => undefined}
+        onNextCalendarMonth={() => undefined}
+        onPreviousCalendarYear={() => undefined}
+        onNextCalendarYear={() => undefined}
+        onCancelDateRange={() => undefined}
+        onApplyDateRange={() => undefined}
+        onCommitEndTime={async () => true}
+        onOpenDetail={(_taskId, opener) => {
+          detailOpenerRef.current = opener;
+          setDetailOpen(true);
+        }}
+        onDelete={() => undefined}
+      />
       <button hidden type="button" aria-pressed={pending} data-report-detail-keyboard-pending="true"
         onClick={() => setPending((previous) => !previous)}>Toggle pending</button>
       {detailOpen ? (
         <ReportTaskSessionsDialog
           detail={taskDetail}
           covered={addOpen}
-          returnFocusTarget={triggerRef.current}
+          returnFocusTarget={detailOpenerRef.current}
           pendingSessionId={pending ? "session-01" : null}
           onClose={() => setDetailOpen(false)}
           onAddSession={(_taskId, opener) => {
@@ -809,6 +835,16 @@ async function validateAddSessionKeyboardFixture() {
 }
 
 async function validateDetailSessionKeyboardFixture() {
+  const trigger = await waitForElement<HTMLButtonElement>('[data-reports-sessions="true"] [data-report-session-row] button[aria-haspopup="menu"]');
+  requireFixture(trigger, "Production session row action trigger is missing.");
+  trigger!.focus();
+  dispatchFixtureKey(trigger!, "ArrowDown");
+  const edit = await waitForElement<HTMLButtonElement>('[data-reports-sessions="true"] [role="menu"][data-open="true"] [role="menuitem"]');
+  requireFixture(edit && edit.textContent?.trim() === "Edit", "Production Edit menu item is missing.");
+  // Reproduce keyboard selection while the ephemeral menu item owns focus.
+  await wait(30);
+  requireFixture(document.activeElement === edit, "Edit did not acquire menu keyboard focus.");
+  edit!.click();
   let detail = await waitForElement<HTMLElement>('[data-report-session-detail-dialog="true"]');
   requireFixture(detail, "Task detail keyboard fixture did not open.");
   await wait(30);
@@ -889,12 +925,28 @@ async function validateDetailSessionKeyboardFixture() {
   dispatchFixtureKey(detail!, "Escape");
   await waitForElement('[data-report-session-detail-dialog="true"]', false);
   await wait(30);
-  const trigger = document.querySelector<HTMLButtonElement>('[data-report-detail-keyboard-trigger="true"]');
   requireFixture(document.activeElement === trigger, "Task detail dismissal did not restore opener focus.");
 
-  // Keep the modal visible for the screenshot *after* exercising close/focus
-  // restoration. A completed keyboard test alone used to capture a blank page.
+  // A second row for the same task must restore its own trigger, not the
+  // previous row or the active element before a pointer selection.
+  const secondTrigger = document.querySelectorAll<HTMLButtonElement>('[data-reports-sessions="true"] [data-report-session-row] button[aria-haspopup="menu"]')[1];
+  requireFixture(secondTrigger && secondTrigger !== trigger, "Second session row trigger is missing.");
+  secondTrigger!.click();
+  const secondEdit = await waitForElement<HTMLButtonElement>('[data-reports-sessions="true"] [role="menu"][data-open="true"] [role="menuitem"]');
+  requireFixture(secondEdit && secondEdit.textContent?.trim() === "Edit", "Second row Edit is missing.");
+  secondEdit!.click();
+  const secondDetail = await waitForElement<HTMLElement>('[data-report-session-detail-dialog="true"]');
+  requireFixture(secondDetail, "Second row detail did not open.");
+  dispatchFixtureKey(secondDetail!, "Escape");
+  await waitForElement('[data-report-session-detail-dialog="true"]', false);
+  await wait(30);
+  requireFixture(document.activeElement === secondTrigger, "Second row detail restored the wrong opener.");
+
+  // Keep the modal visible for the screenshot after exercising restoration.
   trigger!.click();
+  const reopenEdit = await waitForElement<HTMLButtonElement>('[data-reports-sessions="true"] [role="menu"][data-open="true"] [role="menuitem"]');
+  requireFixture(reopenEdit, "Reopen Edit is missing.");
+  reopenEdit!.click();
   const visuallyOpen = await waitForElement<HTMLElement>('[data-report-session-detail-dialog="true"]');
   requireFixture(visuallyOpen, "Detail keyboard screenshot has no reopened dialog.");
   await wait(30);
