@@ -1,0 +1,24 @@
+# December 7 — Focus candidate and merged privacy guard technical admission
+
+Continuation of [authenticated original Focus gap and stacking candidate](2026-12-07-chatgpt-focus-original-gap-and-stacking-candidate.md).
+
+## Terminal CI and package verification
+
+- PR509 resulting-main exact `5c11aecf0f46ced9e984174bd7a1b472635c07a0`, [run47863080431](https://github.com/MariosGiannakaras/Narro/actions/runs/47863080431), validation/fast/Windows **3/3 SUCCESS**. All 11 changed blobs previously matched the validated PR509 head. This completes technical integration of the grouped workflow and review guard, not host acceptance.
+- Held PR516 exact `3d4a10ea0e296563a74ab84237668e3e4ebac811`, [pinned run47864111592](https://github.com/MariosGiannakaras/Narro/actions/runs/47864111592) **3/3 SUCCESS**. Windows job146786571449 explicitly asserts exact source checkout and records `main_focus_raster::native::dispatch_tests::temporary_raster_remains_above_ordinary_window_when_it_is_raised ... ok`; main Rust suite 490 passed, 0 failed. CI does not establish real scanout continuity, foreground input, or root cause of historical gap.
+- Downloaded all four ZIPs below. Independently verified provider byte count/SHA256, CRC, exact nonduplicate member inventory, manifest schema/kind, exact source/run/attempt1, expected observation features, each manifest payload size/hash, and executable PE MZ header. **24/24 manifest payloads PASS** (12 per source). Verified matching main controller/uploader contain explicit review capability; PR516 controller does not. No binaries executed on the Windows host.
+
+| Source | Role / artifact ID | ZIP bytes / SHA256 | Manifest SHA256 | EXE SHA256 | Payloads |
+|---|---|---|---|---|---|
+| PR516 | physical 16080383475 | 16697097 / `0a1f6959c6fb4ea5f0a7964f6107eda2760a7e3a2aa846d2d2c037b87f7d7c7c` | `d77e8d0bf481904f4f9560c7395e06ab7937dbb9168b027e24709f57370c7b30` | `5b50ac3e9270f0b989948e2bfaea48328310954ec13c6ddb449efea6ec9960df` | 5/5 |
+| PR516 | quiet 16082860685 | 6091410 / `8ca0d238ccdce90b03a172b113f7aaa6aaf97188c8faa13ee02de06481c15ee2` | `22ea3191ef24e1be0c85d105f121bfac6fdb7f7447ef64c91f87d9fc2f3e7165` | `745661f337af0288a49e5b01181977403ffa873d7bb7827a01516ad52deea6a2` | 7/7 |
+| PR509 resulting-main | physical 16080452132 | 15926522 / `d40e734ebcb711dbe9b2ca99df07e071b02089283db5d1e93f33c566d1bc0c80` | `9ebef40d4a69ebd62fabb12465b4e1eb0821f134be1648d5f9c023f4ee460f96` | `d960323505a40e33a352a2a847086b0bb0287ca0c276d6aceca70d3c91baa455` | 5/5 |
+| PR509 resulting-main | quiet 16081945560 | 5823234 / `85a44eb233d296dfaf6f3cbf1a28293784deaba8d3f86f7aaa76141ea4a7b056` | `e52711f52ae95841d4d6c34857533c0a51f6d709ec1f412b32f70b86876cf132` | `a38d90b73fafc7d74fcb1eead45013370662f136730a11ae0bd4f99a807af127` | 7/7 |
+
+PR517 wrapper exact `ce1de165a695fd889c179f61b4822bcdf559545f` CLOSED/UNMERGED; original CI workflow restored at `d5016c11ede40f510a764f04a9013841b0a1cbda`. PR516 description updated with verified identities. PR513 remains unchanged and technically admitted, not a second mandatory full retest.
+
+## Next execution owner and dependency scope
+
+Select PR516 as the combined corrected descendant of PR499/510/511/513 for **the three outstanding failure paths** (Focus gap, Timer corner breakaway, Sessions row focus); avoid repeating the same checks on PR513 by default. PR516 retains each earlier correction and changes only the two Focus raster/contract files relative to PR513. Maintain source-specific earlier evidence and independent PR437/A389/B419 physical holds. Do not merge any held PR on CI alone. Keep new captures on the exact build and admit them by fresh Q0. PR516 carries the older immutable automatic uploader: use only an isolated clean capture surface, do not claim PR509 review capability or retrofit package members. Where review before upload is necessary and clean isolation cannot be guaranteed, that capture requires a separately admitted review-capable matching source/controller pair; no automatic upload of unrelated private content. The resulting-main PR509 package can validate the review workflow itself but is not a substitute for PR516's application fixes.
+
+Designated Windows operator's first action: exact PR516 Q0, short normal and reduced Focus entry/re-entry tests with actual foreground/input and temporary raster cleanup; verify actual video PTS and logs. Continue independent Timer/Sessions scenarios if Focus fails and dependencies permit. Test slow corner breakaway/reacquisition/free drag/post-release clamp, explicit row Edit/Escape restoration on two distinct rows and nested dialogs; then only missing/invalidated broader cases per 59-row ledger, quiet measurements on matching quiet build with recorder stopped. All new host checks NOT RUN here. No Windows host access in this chat; no install, app launch, AppData changes or new physical acceptance. M1–M4 accepted, 59 M5–M9 criteria OPEN, M10 separate approval, M11/M12 inactive.
