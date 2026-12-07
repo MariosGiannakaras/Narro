@@ -304,8 +304,9 @@ const handoff = pixels.slice(pixels.indexOf("fn handoff_main_to_popup("), pixels
 const popupShow = pixels.slice(pixels.indexOf("fn show_stationary_popup("), pixels.indexOf("fn move_popup("));
 const popupMove = pixels.slice(pixels.indexOf("fn move_popup("), pixels.indexOf("fn handoff_main_to_popup("));
 if (
-  !popupShow.includes("let hwnd_topmost = -1isize as Handle;")
-  || !popupShow.includes("SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW")
+  !pixels.includes("const BOARD_RASTER_EX_STYLE: u32 = 0x08000080 | WS_EX_TOPMOST;")
+  || !pixels.includes("CreateWindowExW(\n                        BOARD_RASTER_EX_STYLE,")
+  || !popupShow.includes("SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOZORDER | SWP_SHOWWINDOW")
   || !popupShow.includes("!popup_is_topmost(popup)")
   || !popupMove.includes("SWP_NOACTIVATE | SWP_NOZORDER")
   || !popupMove.includes("!popup_is_topmost(popup)")

@@ -3216,6 +3216,40 @@ fn initialize_persistence(
     Ok(connection)
 }
 
+#[cfg(windows)]
+fn create_windows_focus_webview(app: &tauri::App) -> std::io::Result<()> {
+    let mut focus = app
+        .config()
+        .app
+        .windows
+        .iter()
+        .find(|window| window.label == FOCUS_SURFACE_LABEL)
+        .cloned()
+        .ok_or_else(|| startup_error("configure Focus WebView", "missing window config"))?;
+    // GPU composition can stall each readback from the transparent Focus
+    // WebView. Use a separate profile so Main retains its normal compositor.
+    let profile = app
+        .path()
+        .app_local_data_dir()
+        .map_err(|error| startup_error("resolve Focus WebView profile", error))?
+        .join("FocusWebView2");
+    let arguments = focus.additional_browser_args.get_or_insert_with(|| {
+        // Custom arguments replace Wry's Windows defaults.
+        concat!(
+            "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection",
+            " --autoplay-policy=no-user-gesture-required"
+        )
+        .into()
+    });
+    arguments.push_str(" --disable-gpu-compositing");
+    tauri::WebviewWindowBuilder::from_config(app, &focus)
+        .map_err(|error| startup_error("configure Focus WebView", error))?
+        .data_directory(profile)
+        .build()
+        .map_err(|error| startup_error("create Focus WebView", error))?;
+    Ok(())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     #[cfg(feature = "physical-observability")]
@@ -3223,6 +3257,22 @@ pub fn run() {
         eprintln!("Cannot initialize required physical trace: {error}");
         std::process::exit(1);
     }
+    let context = tauri::generate_context!();
+    #[cfg(windows)]
+    let context = {
+        let mut context = context;
+        // The Windows builder sets the dedicated WebView2 data directory.
+        if let Some(focus) = context
+            .config_mut()
+            .app
+            .windows
+            .iter_mut()
+            .find(|window| window.label == FOCUS_SURFACE_LABEL)
+        {
+            focus.create = false;
+        }
+        context
+    };
     let builder = tauri::Builder::default();
     #[cfg(feature = "physical-observability")]
     let builder = builder.plugin(physical_trace::plugin());
@@ -3401,6 +3451,8 @@ pub fn run() {
             }
         })
         .setup(|app| {
+            #[cfg(windows)]
+            create_windows_focus_webview(app)?;
             validation_log::initialize(app)
                 .map_err(|error| startup_error("initialize M7 validation logging", error))?;
             timer_diagnostics::initialize().map_err(|error| {
@@ -3453,7 +3505,7 @@ pub fn run() {
             physical_trace::ready();
             Ok(())
         })
-        .run(tauri::generate_context!());
+        .run(context);
 
     #[cfg(feature = "physical-observability")]
     physical_trace::finish();
