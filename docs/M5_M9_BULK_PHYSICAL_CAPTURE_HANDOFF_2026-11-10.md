@@ -1,5 +1,7 @@
 # M5–M9 bulk native physical capture — executable launch sheet
 
+**Windows physical checks (current host, 2026-12-08).** Run each physical scenario once on the current Windows configuration with the user's usual visual effects and animations enabled, Windows display scaling at 100%, and Narro/WebView zoom at 100%. Verify and record the actual settings before capture. Preserve system preferences and omit forced motion flags, alternate zoom levels and duplicate normal/reduced-motion runs. This rule supersedes older capture matrices and handoffs for this host. Report coverage only for the configuration observed.
+
 Use the [Windows batch workflow](WINDOWS_PHYSICAL_WORKFLOW.md) for grouping, dependency-specific stops, private-content holds and review. A local privacy hold permits independent clean captures while the affected packet awaits disposition.
 
 
