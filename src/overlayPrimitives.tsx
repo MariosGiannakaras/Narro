@@ -7,6 +7,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactElement,
   type ReactNode,
+  type RefObject,
   useEffect,
   useId,
   useLayoutEffect,
@@ -304,13 +305,15 @@ export function MenuItem({ children, disabled = false, destructive = false, onSe
 }
 
 export interface MenuProps extends BaseOverlayProps {
+  triggerButtonRef?: RefObject<HTMLButtonElement | null>;
   onDismiss?: () => void;
   dismissDisabled?: boolean;
 }
 
-export function Menu({ triggerLabel, trigger, children, align = "start", onDismiss, dismissDisabled = false }: MenuProps) {
+export function Menu({ triggerLabel, trigger, children, align = "start", onDismiss, dismissDisabled = false, triggerButtonRef }: MenuProps) {
   const menuId = useId();
-  const triggerRef = useRef<HTMLButtonElement>(null);
+  const internalTriggerRef = useRef<HTMLButtonElement>(null);
+  const triggerRef = triggerButtonRef ?? internalTriggerRef;
   const rootRef = useRef<HTMLSpanElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
