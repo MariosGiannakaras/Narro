@@ -470,10 +470,7 @@ mod native {
                     "dwmHresult":painted
                 }),
             );
-            if painted < 0
-                || unsafe { IsWindowVisible(main) } != 0
-                || !popup_is_topmost(popup)
-            {
+            if painted < 0 || unsafe { IsWindowVisible(main) } != 0 || !popup_is_topmost(popup) {
                 return Err(CommandError::new(
                     "FOCUS_ENTRY_RASTER_FAILED",
                     "Main hide did not reach the compositor before the Board morph",
