@@ -35,6 +35,12 @@ def upload(root,repo,tag,*,confirm_clean=False):
         if p.is_symlink():raise RuntimeError('Symlink in evidence')
         if p.is_file() and p.relative_to(root).as_posix() not in ('UPLOAD_RECEIPT.json','UPLOAD_STATUS.json'):
             p.resolve().relative_to(root)
+            # Confirmation is scoped to the exact packet root. A campaign
+            # analysis archive must not silently absorb a nested held session.
+            if p!=session and p.name=='session.json':
+                nested=json.loads(p.read_text(encoding='utf-8-sig'))
+                if isinstance(nested,dict) and nested.get('schema')=='narro-physical-session/v1' and nested.get('deliveryMode','immediate')!='immediate':
+                    raise RuntimeError('PRIVACY_REVIEW_REQUIRED: nested held session must be handled separately from campaign analysis')
             files.append({'path':p.relative_to(root).as_posix(),'bytes':p.stat().st_size,'sha256':digest(p)})
     manifest={'schema':'narro-remote-evidence/v1','root':root.name,'files':files,'coverage':'Original coverage gaps and verdicts are preserved; upload is not acceptance.'}
     # Always erase staged private desktop video, including auth/upload/digest failures.
@@ -67,6 +73,7 @@ def upload(root,repo,tag,*,confirm_clean=False):
             payload=gh('api','-H','Accept: application/octet-stream',f'repos/{repo}/releases/assets/{found["id"]}',binary=True)
             if hashlib.sha256(payload).hexdigest()!=sha:raise RuntimeError('Remote download hash mismatch')
         receipt={'utc':datetime.datetime.now(datetime.timezone.utc).isoformat(),'status':'UPLOADED_VERIFIED','repository':repo,'releaseTag':tag,'releaseId':release['id'],'draft':True,'releaseUrl':release['url'],'assetId':found['id'],'assetName':asset,'bytes':found['size'],'sha256':sha,'files':len(files),'fileManifest':manifest}
+        if review:receipt['privacyReviewConfirmed']=True
         (root/'UPLOAD_RECEIPT.json').write_text(json.dumps(receipt,indent=2),encoding='utf8')
         if review:
             (root/'UPLOAD_STATUS.json').write_text(json.dumps({'status':'UPLOADED_VERIFIED','utc':receipt['utc'],'confirmedClean':True}),encoding='utf8')

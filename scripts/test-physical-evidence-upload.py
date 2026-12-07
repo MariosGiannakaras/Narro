@@ -24,7 +24,20 @@ class TransferTests(unittest.TestCase):
    with patch.object(m,'gh',side_effect=fake):
     receipt=m.upload(root,'owner/repo','test',confirm_clean=True)
    self.assertEqual(receipt['status'],'UPLOADED_VERIFIED')
+   self.assertTrue(receipt['privacyReviewConfirmed'])
    self.assertEqual(json.loads((root/'UPLOAD_STATUS.json').read_text())['confirmedClean'],True)
+ def test_campaign_archive_cannot_bypass_nested_privacy_hold(self):
+  with tempfile.TemporaryDirectory() as t:
+   root=pathlib.Path(t)
+   (root/'complete-analysis').mkdir();(root/'complete-analysis/FINAL_ANALYSIS.md').write_text('fixture')
+   nested=root/'held';nested.mkdir()
+   (nested/'session.json').write_text(json.dumps({'schema':'narro-physical-session/v1','state':'FROZEN','recording':{'closed':True},'deliveryMode':'review'}))
+   (nested/'desktop.mkv').write_bytes(b'local-only')
+   with patch.object(m,'gh') as remote,patch.object(m.tempfile,'TemporaryDirectory') as staging:
+    for confirmed in (False,True):
+     with self.assertRaisesRegex(RuntimeError,'nested held session'):m.upload(root,'owner/repo','test',confirm_clean=confirmed)
+    remote.assert_not_called();staging.assert_not_called()
+   self.assertEqual((nested/'desktop.mkv').read_bytes(),b'local-only')
  def test_review_capability_requires_admitted_bytes_and_explicit_support(self):
   self.assertIsNotNone(launcher_spec,'review launcher must be present in this source')
   launcher=importlib.util.module_from_spec(launcher_spec);launcher_spec.loader.exec_module(launcher)
