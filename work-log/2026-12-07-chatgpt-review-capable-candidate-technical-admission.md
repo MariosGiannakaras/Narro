@@ -1,0 +1,21 @@
+# December 7 — combined review-capable candidate technically admitted
+
+Continuation of [review-capable port](2026-12-07-chatgpt-held-review-capable-candidate.md) and [Focus technical admission](2026-12-07-chatgpt-focus-candidate-technical-admission.md).
+
+- Exact held draft PR518 `a5d00e9d7071fbaa5332cfcfc08c56903c733303`, branch `fix/held-review-capable-candidate-20261207`, [pinned CI47874928814](https://github.com/MariosGiannakaras/Narro/actions/runs/47874928814) attempt1 **3/3 SUCCESS** (validation146823947522, fast146824027338, Windows146824733545). Six tooling-only blob changes relative to already admitted PR516; product source unchanged. No native desktop verdict.
+- Both actual ZIPs downloaded and independently verified: provider size/SHA256, CRC, exact nonduplicate inventory, manifest schema/kind, source/run/attempt, observation features, each manifest payload byte count/SHA256 and EXE MZ signature. **12/12 payloads PASS**.
+
+| Role / artifact ID | ZIP bytes / SHA256 | Manifest SHA256 | EXE SHA256 | Payloads |
+|---|---|---|---|---|
+| Physical 16086752664 | 16696969 / `8c90d96ab9b7ffcc2e116ae98b8f260a20cfd9b5f4d426ebe26674f282049441` | `9ec671de4c60b87b76b1f153b4e64cb7c35f6af01f98b38966ecd5e84c0f8253` | `c16ecfe1e00b5f2d2b290f34e7caf6099f12b2bcec8960b33a89fc249f105d76` | 5/5 |
+| Quiet 16085894674 | 6091411 / `b3df42846562f746988272b780abda8d5f13c387e1c8bce11b2ef1b219478cfb` | `c69907a6378cb799f2fb5abfda7abf53a707939dc50defb44cf3a03db0ea2791` | `7f35042179ed2f37067822ae186933520baea6a19e655baaa9ca5af396920859` | 7/7 |
+
+Physical package controller SHA256 `a26772f3d9053c0977c1ac382b4ce24a38d4b2ecdf2d54287652b1b629854166` (38,481 bytes); uploader SHA256 `2eb9912385623e136e2c164c47251f5843883e919f5659c8ec2bf11d90304143` (6,543 bytes). Both independently matched exact merged PR509 Git blobs after Windows CRLF→LF normalization (the raw artifact hashes above remain authoritative for on-host admission). Executed the actual extracted controller's `node physical-session.mjs capabilities` off-host, exit0, returned `{"schema":"narro-physical-controller-capabilities/v1","deliveryModes":["immediate","review"]}`. Uploader contains explicit `--confirm-clean` option. No Narro/recorder execution or actual upload in this check. Host review behavior remains NOT RUN.
+
+PR519 temporary wrapper head `a448c07e3d5fa8ba5dbafe04072c401a023d4043` CLOSED/UNMERGED, original workflow restored at `81eccf2243be29a90c30656f7d4698e33dfa2cf7`. PR518 description updated with verified identities. Original admitted PR513/516 and independent PR437/A389/B419 remain unchanged. No merge on CI alone.
+
+## Current execution boundary
+
+All three reported December 6 defects have combined source corrections and exact-source technical validation; matching review-capable controller now admitted. **READY TO START the corrected-default physical campaign at fresh Q0, not native-accepted or ready for unconditional long dependent recordings.** Select PR518 for the combined corrected-default route rather than repeating full campaigns on PR499/513/516. Use the separate exact PR437/A389/B419 packages for their own unresolved gates. Source-only correction does not prove the Focus gap mechanism or native success. The prior physical FAIL remains historical. Current selected tests: actual host Q0, normal and reduced Focus entry/re-entry with real foreground/input/cleanup and frame/trace review, slow corner breakaway/reacquisition/free drag/post-release clamp, Sessions row Edit/Escape on two rows and nested focus/persistence, privacy review when necessary, then only missing/invalidated cases in the 59-row ledger. Quiet timing on exact quiet package without recorder. Preserve ordinary immediate clean upload, preselect review for potentially private captures and explicit confirmation after review; no retrofitting older packages. Stop affected dependent cases on actual failure, not unrelated clean ones.
+
+**Next execution owner: Windows Codex.** Follow current launch sheet and live HANDOFF, verify exact build/controller and host/recorder health before launch, collect source-bound evidence and return factual per-case verdicts. Repository-only chat cannot perform host Q0, physical recording, app install/run, AppData changes or hardware checks. No new physical PASS. M1–M4 accepted; all 59 M5–M9 criteria OPEN; M10 separate approval; M11/M12 inactive.
