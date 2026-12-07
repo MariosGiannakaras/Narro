@@ -110,6 +110,8 @@ Use the required notification/completion trigger and a verified audio channel fo
 
 Use populated reporting fixtures. Cover read-only navigation and hovers first, then editor/modal assertions. This route can proceed independently of the Focus raster finding.
 
+**Dec 7 independent review of Dec 6 PR499 original asset841939628:** 28/28 payloads verified. Filtered two-page Overview PDF and all-list Sessions CSV are scoped PASS on PR499 f06f592e; PDF totals reconciled with filtered backend and CSV (1590s work +310s break), CSV 25/25 rows match returned order/ordinal/type/time/duration/source and redacted title lengths. Breaks shown→hidden→restored =25→17→25 exact row identities; hidden-break export returned17 but its actual file bytes were not included. Empty-day backend result zero. Reuse this original-source evidence for the relevant subclaims, not as PR518 acceptance. Remaining visual reference, other range/export boundaries, hidden CSV file, DB durability, corrected row focus and native source-specific tests stay open. [Full review](../work-log/2026-12-07-chatgpt-additional-dec06-reports-export-review.md).
+
 | Criterion | Scope | Packet, marker and disposition |
 |---|---|---|
 | [M9 · TODO 634](https://github.com/MariosGiannakaras/Narro/blob/3a9f033a3f85dcfd855132022b33476122030e16/TODO.md#L634) | A6/B25 SS-C15 + VE-015 Reports filter trigger: | Open — Report list filter opened. [Dec 6](../work-log/2026-12-06-windows-grouped-physical-results.md) |
