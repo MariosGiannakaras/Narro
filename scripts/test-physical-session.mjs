@@ -6,7 +6,7 @@ import { mkdtemp, mkdir, readFile, writeFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { randomUUID } from "node:crypto";
-import { admitCandidate, collect, digest, request, recover } from "./physical-session.mjs";
+import { admitCandidate, collect, digest, request, recover, uploadFrozenEvidence } from "./physical-session.mjs";
 import { physicalTracePlugin } from "./physical-trace-vite.mjs";
 
 const root = await mkdtemp(join(tmpdir(), "narro-physical-session-test-"));
@@ -178,6 +178,24 @@ try {
   await assert.rejects(request(packet, "mark", "PA-01"), /liveness is stale/); assertions += 2;
   session.state = "INCOMPLETE"; session.activeOwnedNarroPid = 12; await write(join(packet, "session.json"), session);
   await assert.rejects(collect(packet), /live-process ownership/); assertions++;
+  // No real upload is invoked: verify the actual automatic-delivery owner.
+  const deliveryRoot = join(root, "delivery"); await mkdir(deliveryRoot);
+  let uploads = 0;
+  const fakeUploader = () => { uploads++; return { status: 0 }; };
+  const frozen = { ...session, state: "FROZEN", activeOwnedNarroPid: null, recording: { closed: true } };
+  await write(join(deliveryRoot, "session.json"), { ...frozen, deliveryMode: "review" });
+  await uploadFrozenEvidence(deliveryRoot, { runUploader: fakeUploader });
+  await uploadFrozenEvidence(deliveryRoot, { runUploader: fakeUploader });
+  assert.equal(uploads, 0, "automatic collection/retry must never upload a review-mode packet");
+  assert.equal(JSON.parse(await readFile(join(deliveryRoot, "UPLOAD_STATUS.json"), "utf8")).status, "PRIVACY_REVIEW_REQUIRED");
+  await write(join(deliveryRoot, "session.json"), { ...frozen, deliveryMode: "invalid" });
+  await assert.rejects(uploadFrozenEvidence(deliveryRoot, { runUploader: fakeUploader }), /Unknown physical evidence delivery mode/);
+  assert.equal(uploads, 0);
+  await write(join(deliveryRoot, "session.json"), frozen);
+  await uploadFrozenEvidence(deliveryRoot, { runUploader: fakeUploader });
+  assert.equal(uploads, 1, "legacy/default immediate delivery remains unchanged");
+  assert.equal(JSON.parse(await readFile(join(deliveryRoot, "UPLOAD_STATUS.json"), "utf8")).status, "UPLOADED_VERIFIED");
+  assertions += 6;
   console.log(`Physical session observer, admission, freeze/recovery and integrity regressions: PASS (base assertions: ${assertions}; plus panic/recollection/writer-exclusion cases; no Narro/desktop launched)`);
 } finally { await rm(root, { recursive: true, force: true }); }
 
