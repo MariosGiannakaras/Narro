@@ -301,7 +301,20 @@ if (
 const rasterBegin = hiddenBranch.indexOf("main_focus_raster::Raster::begin(&main, main_snapshot, visible, &frame)");
 const morphStart = hiddenBranch.indexOf("animate_main_focus_rect(", rasterBegin);
 const handoff = pixels.slice(pixels.indexOf("fn handoff_main_to_popup("), pixels.indexOf("pub(crate) struct Raster"));
-const popupShown = handoff.indexOf("SWP_NOACTIVATE | SWP_SHOWWINDOW");
+const popupShow = pixels.slice(pixels.indexOf("fn show_stationary_popup("), pixels.indexOf("fn move_popup("));
+const popupMove = pixels.slice(pixels.indexOf("fn move_popup("), pixels.indexOf("fn handoff_main_to_popup("));
+if (
+  !popupShow.includes("let hwnd_topmost = -1isize as Handle;")
+  || !popupShow.includes("SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW")
+  || !popupShow.includes("!popup_is_topmost(popup)")
+  || !popupMove.includes("SWP_NOACTIVATE | SWP_NOZORDER")
+  || !popupMove.includes("!popup_is_topmost(popup)")
+  || !pixels.includes("move_popup(hwnd, rect.position.x, rect.position.y, width, height)?")
+  || !pixels.includes("fn temporary_raster_remains_above_ordinary_window_when_it_is_raised()")
+) {
+  throw new Error("The unowned Board pixel lease must reserve topmost without activation, preserve z-order during motion and test actual Win32 ordering.");
+}
+const popupShown = handoff.indexOf("show_stationary_popup(popup)?");
 const popupPaint = handoff.indexOf("UpdateWindow(popup)", popupShown);
 const paintGuard = handoff.indexOf("if pixels.is_null() || !unsafe { (*pixels).painted }", popupPaint);
 const paintFailure = handoff.indexOf("initial pixel popup frame did not paint", paintGuard);
@@ -317,7 +330,9 @@ if (!handoff.includes("disable_fade(1)?")
   || paintFailure < paintGuard || gdiFlush < paintFailure || gdiFailure < gdiFlush
   || preHideFlush < gdiFailure || presentGuard < preHideFlush
   || presentFailure < presentGuard || toolkitHide < presentFailure || flush < toolkitHide
+  || !handoff.slice(presentGuard, toolkitHide).includes("!popup_is_topmost(popup)")
   || !handoff.slice(presentGuard, toolkitHide).includes("return Err(CommandError::new(")
+  || !handoff.slice(flush).includes("!popup_is_topmost(popup)")
   || handoff.includes("SWP_HIDEWINDOW")
   || handoff.indexOf("IsWindowVisible(main)", flush) < flush
   || !handoff.includes("disable_fade(0)")
