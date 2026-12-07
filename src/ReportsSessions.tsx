@@ -662,8 +662,8 @@ export function ReportsSessions({ onBack, onOpenOverview }: ReportsSessionsProps
         onCancelDateRange={cancelDateRange}
         onApplyDateRange={applyDateRange}
         onCommitEndTime={commitEndTime}
-        onOpenDetail={(taskId) => {
-          detailOpenerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        onOpenDetail={(taskId, opener) => {
+          detailOpenerRef.current = opener;
           setDetailTaskId(taskId);
         }}
         onDelete={(row) => void deleteSession(row)}
