@@ -11,9 +11,21 @@ import { fileURLToPath } from "node:url";
 const schema = "narro-physical-session/v1";
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const utc = () => new Date().toISOString();
-async function uploadFrozenEvidence(root) {
+function deliveryMode(value = "immediate") {
+  if (value !== "immediate" && value !== "review") throw Error("Unknown physical evidence delivery mode.");
+  return value;
+}
+export async function uploadFrozenEvidence(root, { runUploader = spawnSync } = {}) {
+  const session = await json(join(root, "session.json"));
+  if (deliveryMode(session.deliveryMode) === "review") {
+    // The operator selected local review before starting the capture. Never
+    // invoke the uploader from any automatic finalization/collection path.
+    await save(join(root, "UPLOAD_STATUS.json"), { status: "PRIVACY_REVIEW_REQUIRED", utc: utc() });
+    console.log("PRIVACY_REVIEW_REQUIRED: preserve the packet locally until confirmed clean.");
+    return;
+  }
   await save(join(root, "UPLOAD_STATUS.json"), { status: "UPLOAD_PENDING", utc: utc() });
-  const result = spawnSync("python", [fileURLToPath(new URL("./upload-physical-evidence.py", import.meta.url)), "--root", root], { stdio: "inherit", windowsHide: true });
+  const result = runUploader("python", [fileURLToPath(new URL("./upload-physical-evidence.py", import.meta.url)), "--root", root], { stdio: "inherit", windowsHide: true });
   if (result.error || result.status !== 0) throw Error("Frozen evidence upload pending; preserve local packet and retry upload-physical-evidence.py: " + (result.error?.message || result.status));
   await save(join(root, "UPLOAD_STATUS.json"), { status: "UPLOADED_VERIFIED", utc: utc() });
 }
@@ -184,6 +196,7 @@ export async function request(root, action, label) {
 export async function supervise(options) {
   if (process.platform !== "win32") throw Error("Desktop supervisor requires Windows; collection/self-tests are portable.");
   if (!options.exe || !options.manifest || !options.ffmpeg || !options.root) throw Error("start requires --exe --manifest --ffmpeg --root");
+  const mode = deliveryMode(options["delivery-mode"]);
   const candidate = await admitCandidate(options.exe, options.manifest);
   if (windowsProcesses().length) throw Error("Resolve existing Narro process/session before starting another.");
   const environment = observeEnvironment();
@@ -195,7 +208,7 @@ export async function supervise(options) {
   await save(join(root, "admission.json"), candidate);
   await save(join(root, "environment.json"), environment);
   const monotonicStart = process.hrtime.bigint();
-  const session = { schema, id, state: "STARTING", createdUtc: utc(), supervisorPid: process.pid,
+  const session = { schema, id, deliveryMode: mode, state: "STARTING", createdUtc: utc(), supervisorPid: process.pid,
     candidate, ffmpeg: { path: ffmpeg, sha256: await digest(ffmpeg) }, processes: [],
     recording: { file: "media/desktop.mkv", audio: "NOT CAPTURED; no audio acceptance",
       clock: "frame-zero UTC is bounded by recorderStartedUtc and firstFrameObservedUtc; use actual video PTS within that bound, not a frame-exact UTC claim" },
@@ -545,10 +558,11 @@ function argumentsFor(argv) {
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
     const command = process.argv[2], options = argumentsFor(process.argv.slice(3));
-    if (command === "start") await supervise(options);
+    if (command === "capabilities") console.log(JSON.stringify({ schema: "narro-physical-controller-capabilities/v1", deliveryModes: ["immediate", "review"] }));
+    else if (command === "start") await supervise(options);
     else if (command === "collect") { console.log(JSON.stringify(await collect(options.root, options), null, 2)); await uploadFrozenEvidence(options.root); }
     else if (command === "recover") { console.log(JSON.stringify(await recover(options.root, options), null, 2)); await uploadFrozenEvidence(options.root); }
     else if (["launch", "mark", "finish"].includes(command)) console.log(await request(options.root, command, options.label));
-    else throw Error("Use start, launch, mark, finish, collect or recover with --root and required arguments.");
+    else throw Error("Use capabilities, start, launch, mark, finish, collect or recover with required arguments.");
   } catch (error) { console.error(error.message); process.exitCode = 1; }
 }
