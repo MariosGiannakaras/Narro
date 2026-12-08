@@ -4,6 +4,14 @@
 
 Use the [current handoff](https://github.com/MariosGiannakaras/Narro/blob/main/HANDOFF.md), its launch sheet and the open TODO rows to determine the exact candidate and criteria. Keep each milestone's existing acceptance and activation decisions. Use this operating procedure when running those checks from this host.
 
+## Quality threshold for all Narro implementations
+
+The implementing agent owns the quality threshold and decides when a change is good enough for everyday use. Judge the intended user flow first in the supported, ordinary configuration. For Windows visual reviews on this host, use 100% display scaling and app zoom, system animations enabled and real-time playback or interaction.
+
+Prioritize issues that a user notices in ordinary use or that affect correctness, responsiveness, readability, accessibility, input, task and timer state, or persistence. Treat differences detectable only through zoom, slow motion, frame stepping or a synthetic metric as diagnostic observations when ordinary use is satisfactory. Record a short rationale and defer negligible-impact issues. After repeated attempts without a meaningful gain, stop iterating and move to the next user-impacting issue. Reopen when practical impact is demonstrated or the affected behavior regresses.
+
+Apply this threshold across all milestones. Scope any PASS to the checks actually performed. A deferred observation leaves untested functional behavior open. Follow any specific acceptance requirement the user explicitly keeps in force.
+
 ## Before recording
 
 In the campaign directory, keep one working ledger outside the frozen session folders. Map every open physical criterion to an existing exact-build receipt or a planned scenario. Use the actual criterion IDs. A single scenario can cover several rows. Record hardware or source prerequisites where relevant.
