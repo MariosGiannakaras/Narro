@@ -6,6 +6,7 @@
 .app-shell {
   display: grid;
   grid-template-columns: 13rem minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
   width: 100%;
   min-width: 0;
   height: 100vh;

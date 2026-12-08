@@ -148,14 +148,29 @@ const mainWindow = windows.find((window) => window.label === "main");
 const focusWindow = windows.find((window) => window.label === "focusSurface");
 invariant(mainWindow?.url === "index.html", "main must load index.html");
 for (const [label, config] of [["production", tauriConfig], ["CI", tauriCiConfig], ["diagnostic", tauriDiagnosticConfig]]) {
-  invariant(config.app?.windows?.find((window) => window.label === "main")?.dragDropEnabled === false,
+  const main = config.app?.windows?.find((window) => window.label === "main");
+  invariant(main?.dragDropEnabled === false,
     `${label} Main must permit Windows HTML5 task drag/drop by disabling Tauri's native handler`);
+  invariant(main?.decorations === false && main.resizable !== false && main.maximizable !== false
+    && main.minimizable !== false && main.closable !== false,
+    `${label} Main must have custom chrome and retain native resize/window actions`);
+  invariant(main.title === mainWindow.title && main.width === mainWindow.width && main.height === mainWindow.height,
+    `${label} Main must share production title and initial geometry`);
 }
 const nativeWindowSource = await readText("src-tauri/src/lib.rs");
 const recreatedMainBuilder = nativeWindowSource.slice(nativeWindowSource.indexOf("fn build_main_window("),
   nativeWindowSource.indexOf("async fn show_or_recreate_main("));
-invariant(recreatedMainBuilder.includes(".disable_drag_drop_handler()"),
-  "recreated Main must preserve initial Main Windows HTML5 task drag/drop support");
+invariant(recreatedMainBuilder.includes("WebviewWindowBuilder::from_config(app_handle, config)")
+  && recreatedMainBuilder.includes(".find(|window| window.label == MAIN_WINDOW_LABEL)")
+  && !recreatedMainBuilder.includes(".inner_size(")
+  && !recreatedMainBuilder.includes(".title("),
+  "recreated Main must inherit the effective startup configuration including diagnostic URL and HTML5 drag/drop");
+const mainChromeCapability = await readJson("src-tauri/capabilities/main-chrome.json");
+invariant(mainChromeCapability.windows?.join(",") === "main"
+  && ["core:window:allow-minimize", "core:window:allow-toggle-maximize", "core:window:allow-close", "core:window:allow-start-dragging"]
+    .every(permission => mainChromeCapability.permissions.includes(permission))
+  && mainChromeCapability.permissions.length === 4,
+  "custom window actions must be scoped only to Main");
 invariant(focusWindow?.url === "focus.html", "focusSurface must load focus.html");
 invariant(focusWindow?.visible === false, "focusSurface must start hidden");
 invariant(focusWindow?.decorations === false, "focusSurface must remain frameless");

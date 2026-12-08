@@ -23,7 +23,7 @@ for (const [haystack, needle, label] of [
   [runtime, 'invoke<HomeSnapshot>("get_home_snapshot")', "authoritative active-list projection"],
   [runtime, "usePreferenceSettingsProjection()", "Preferences timezone projection"],
   [runtime, "reportListAccent(task.listId, listColors)", "stable-id Reports Done list accent projection"],
-  [runtime, "doneTaskPresentation(overview, locale, timeZone, listColors)", "Done rows receive existing list colors"],
+  [runtime, "doneTaskPresentation(overviewForCurrentRequest, locale, timeZone, listColors)", "Done rows receive existing list colors"],
   [runtime, "getReportOverview(reportRequest)", "typed current-request Overview aggregation invoke"],
   [runtime, "listIds: [...selectedListIds].sort()", "stable multi-select list request identity"],
   [runtime, "displayTimezone: timeZone", "authoritative display timezone request"],
@@ -126,14 +126,21 @@ const csvFeedback = [];
 let csvWrites = 0;
 const csvWait = deferred();
 const csvRequest = {startAt: "2026-10-01", endAt: "2026-10-10", listIds: [], showBreakSessions: true};
+const csvTimeZone = "Europe/Athens";
 const csvBindings = {
+  timeZone: csvTimeZone,
   exportPending: false, exportInFlightRef: csvRef,
   currentRequest: () => csvRequest,
   setExportPending: value => csvPending.push(value),
   setExportError: value => csvErrors.push(value),
   setFeedback: value => csvFeedback.push(value),
   formatInvokeError: failure => failure.message,
-  exportReportSessionsCsv: () => { csvWrites++; return csvWait.promise; },
+  exportReportSessionsCsv: (request, displayTimezone) => {
+    assert.deepEqual({ ...request }, csvRequest, "CSV export preserves the selected range and filters");
+    assert.equal(displayTimezone, csvTimeZone, "CSV filename uses the same display timezone as Sessions");
+    csvWrites++;
+    return csvWait.promise;
+  },
 };
 const csvInvalid = productionHandler("src/ReportsSessions.tsx", "exportSessions",
   {...csvBindings, currentRequest: () => null});
@@ -152,13 +159,23 @@ assert.deepEqual(csvPending, [true, false]);
 assert.match(csvFeedback.at(-1), /narro-sessions\.csv/);
 
 const csvFailure = productionHandler("src/ReportsSessions.tsx", "exportSessions",
-  {...csvBindings, exportReportSessionsCsv: async () => { csvWrites++; throw Error("Downloads inaccessible"); }});
+  {...csvBindings, exportReportSessionsCsv: async (request, displayTimezone) => {
+    assert.deepEqual({ ...request }, csvRequest);
+    assert.equal(displayTimezone, csvTimeZone);
+    csvWrites++;
+    throw Error("Downloads inaccessible");
+  }});
 await csvFailure();
 assert.equal(csvWrites, 2);
 assert.equal(csvErrors.at(-1), "Downloads inaccessible");
 assert.equal(csvRef.current, false, "Failed CSV export must allow retry");
 const csvRetry = productionHandler("src/ReportsSessions.tsx", "exportSessions",
-  {...csvBindings, exportReportSessionsCsv: async () => { csvWrites++; return {path: "Downloads/retry.csv"}; }});
+  {...csvBindings, exportReportSessionsCsv: async (request, displayTimezone) => {
+    assert.deepEqual({ ...request }, csvRequest);
+    assert.equal(displayTimezone, csvTimeZone);
+    csvWrites++;
+    return {path: "Downloads/retry.csv"};
+  }});
 await csvRetry();
 assert.equal(csvWrites, 3, "CSV retry must execute exactly once");
 
@@ -166,6 +183,7 @@ const pdfRef = {current: false};
 const pdfPending = [];
 const pdfErrors = [];
 const pdfStatuses = [];
+const pdfTimeZones = [];
 const documentStub = {body: {inert: false}, documentElement: {dataset: {}}};
 const pdfWait = deferred();
 const pdfFile = deferred();
@@ -175,6 +193,8 @@ const pdfBindings = {
   reportRequest: pdfRequest, overviewCurrent: true, exportPending: false,
   exportInFlightRef: pdfRef, document: documentStub,
   setExportPending: value => pdfPending.push(value),
+  setExportTimeZone: value => pdfTimeZones.push(value),
+  flushSync: callback => callback(),
   setExportStatus: value => pdfStatuses.push(value),
   setExportError: value => pdfErrors.push(value),
   setListFilterOpen: () => {}, setDatePickerOpen: () => {},
@@ -196,6 +216,7 @@ await pdfExport();
 assert.equal(pdfRef.current, true, "PDF owner must lock before print-layout awaits");
 assert.equal(documentStub.body.inert, true, "PDF capture must freeze interaction");
 assert.equal(documentStub.documentElement.dataset.reportPdfExport, "true");
+assert.deepEqual(pdfTimeZones, ["Europe/Athens"], "the print timezone must be pinned before awaiting layout");
 pdfWait.resolve();
 await new Promise(resolve => setImmediate(resolve));
 assert.equal(pdfWrites, 1, "Two same-render PDF clicks must invoke native export only once");
@@ -207,6 +228,9 @@ assert.equal(pdfRef.current, false, "Successful PDF must release owner");
 assert.equal(documentStub.body.inert, false, "Successful PDF must restore body inert");
 assert.equal(documentStub.documentElement.dataset.reportPdfExport, undefined);
 assert.deepEqual(pdfPending, [true, false]);
+assert.deepEqual(pdfTimeZones, ["Europe/Athens", null], "release the timezone pin after native print completes");
+assert.ok(runtime.includes("if (preferenceError) preferences.retry()"));
+assert.ok(read("src/ReportsSessions.tsx").includes("if (preferences.error) preferences.retry()"));
 assert.match(pdfStatuses.at(-1), /overview\.pdf/);
 
 documentStub.body.inert = true;
@@ -230,3 +254,5 @@ assert.equal(documentStub.body.inert, true);
 console.log("Production CSV/PDF handler guards, duplicate events, failure/retry and PDF interaction restoration: PASS");
 
 console.log("Production Reports Overview runtime contracts: PASS");
+
+await import("./test-reports-overview-keyed-projection.mjs");

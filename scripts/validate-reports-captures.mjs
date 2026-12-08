@@ -98,6 +98,7 @@ for (const theme of ["light", "dark"]) {
 
     if (mode === "list-filter") {
       invariant(dom.includes('data-report-list-menu="true"'), label + " list filter menu is missing");
+      invariant(dom.includes('data-reports-list-identity-badges-pass="true"'), label + " trigger/menu initials, colors or containment regression failed");
       invariant(dom.includes('role="listbox"'), label + " list filter listbox semantics are missing");
       invariant(dom.includes('aria-multiselectable="true"'), label + " list filter must remain multi-select");
       invariant(dom.includes('role="option" aria-selected="true"'), label + " All Lists selected state is missing");
@@ -176,6 +177,7 @@ for (const theme of ["light", "dark"]) {
     }
 
     if (mode === "sessions-populated") {
+      invariant(dom.includes('data-reports-list-identity-badges-pass="true"'), label + " Sessions list trigger initials/colors/containment regression failed");
       invariant(dom.includes("Project roadmap video"), label + " representative task row is missing");
       invariant(dom.includes("Email newsletter"), label + " repeated task row is missing");
       invariant(dom.includes("Session 04"), label + " task-relative ordinal is missing");
@@ -200,6 +202,7 @@ for (const theme of ["light", "dark"]) {
       invariant(dom.includes("Project roadmap video"), label + " representative Recent Task is missing");
       invariant(dom.includes("Finding30LongUnbrokenTaskTitleABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"), label + " long-title overflow fixture is missing");
       invariant(dom.includes('data-reports-task-picker-bounded="true"'), label + " Recent Tasks picker is not horizontally bounded");
+      invariant(dom.includes('data-reports-task-picker-badges-contained="true"'), label + " Recent Tasks list chips are not fully contained");
     }
   }
 }

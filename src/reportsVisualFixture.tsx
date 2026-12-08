@@ -505,6 +505,41 @@ flushSync(() => {
 });
 
 const markReady = () => {
+  if (mode === "list-filter" || mode === "sessions-populated") {
+    const trigger = document.querySelector<HTMLElement>(
+      mode === "list-filter" ? '[data-report-list-filter="true"]' : '[data-report-session-list-filter="true"]',
+    );
+    requireFixture(trigger, "Reports list badge trigger missing.");
+    const expected = listOptions.filter(option => option.id !== null);
+    const assertBadges = (owner: HTMLElement, options: ReportsListOption[]) => {
+      const group = owner.querySelector<HTMLElement>('[data-report-list-badges="true"]');
+      requireFixture(group?.getAttribute("aria-hidden") === "true", "List initials must not replace accessible filter names.");
+      const chips = Array.from(group!.querySelectorAll<HTMLElement>("[data-report-list-badge-id]"));
+      requireFixture(chips.length === options.length, "Reports list badge count differs.");
+      const bounds = owner.getBoundingClientRect();
+      let previousRight = bounds.left;
+      chips.forEach((chip, index) => {
+        const option = options[index]!;
+        const box = chip.getBoundingClientRect();
+        requireFixture(chip.dataset.reportListBadgeId === option.id
+          && chip.textContent?.trim() === option.title.charAt(0).toUpperCase(),
+        "Reports list badge identity differs.");
+        requireFixture(chip.style.getPropertyValue("--report-list-badge-color") === option.color,
+          "Reports list badge must retain its saved color.");
+        requireFixture(box.width > 0 && box.height > 0 && box.left >= previousRight - 1
+          && box.right <= bounds.right + 1 && box.top >= bounds.top - 1 && box.bottom <= bounds.bottom + 1,
+        "Reports list badge is clipped or overlaps its neighbor.");
+        previousRight = box.right;
+      });
+    };
+    assertBadges(trigger!, expected);
+    if (mode === "list-filter") {
+      const rows = Array.from(document.querySelectorAll<HTMLElement>('[data-report-list-menu="true"] button[role="option"]'));
+      requireFixture(rows.length === listOptions.length, "Reports menu option count differs.");
+      rows.forEach((row, index) => assertBadges(row, index === 0 ? expected : [listOptions[index]!]));
+    }
+    document.documentElement.dataset.reportsListIdentityBadgesPass = "true";
+  }
   const cards = Array.from(document.querySelectorAll<HTMLElement>(".reports-sessions__summary article"));
   if (cards.length) {
     const firstTop = cards[0].getBoundingClientRect().top;
@@ -994,6 +1029,33 @@ if ([8, 31, 61, 91].includes(pdfDayCount)) {
         throw new Error(`Reports Recent Tasks picker has horizontal overflow: ${picker.scrollWidth} > ${picker.clientWidth}`);
       }
       document.documentElement.dataset.reportsTaskPickerBounded = "true";
+      const options = Array.from(picker.querySelectorAll<HTMLButtonElement>('button[role="option"]'));
+      requireFixture(options.length > 1, "Recent Tasks must exercise multiple list chips.");
+      const pickerBounds = picker.getBoundingClientRect();
+      let longTitleChecked = false;
+      for (const option of options) {
+        const title = option.querySelector<HTMLElement>(":scope > span");
+        const badge = option.querySelector<HTMLElement>('[data-session-task-list-badge="true"]');
+        const chip = badge?.querySelector<HTMLElement>("i");
+        requireFixture(title && badge && chip, "Recent Tasks option is missing its title or list identity.");
+        const row = option.getBoundingClientRect();
+        const text = title!.getBoundingClientRect();
+        const owner = badge!.getBoundingClientRect();
+        const icon = chip!.getBoundingClientRect();
+        requireFixture(
+          icon.width > 0 && icon.height > 0 && icon.left >= owner.left - 1 && icon.right <= owner.right + 1
+            && icon.left >= Math.max(row.left, pickerBounds.left) - 1
+            && icon.right <= Math.min(row.right, pickerBounds.right) + 1
+            && text.right <= icon.left + 1,
+          `Recent Tasks list chip clipped or overlaps title: ${title!.textContent} (${icon.left},${icon.right} vs badge ${owner.left},${owner.right}).`,
+        );
+        if (title!.textContent?.startsWith("Finding30LongUnbrokenTaskTitle")) {
+          requireFixture(title!.scrollWidth > title!.clientWidth, "Long title must exercise actual ellipsis.");
+          longTitleChecked = true;
+        }
+      }
+      requireFixture(longTitleChecked, "Missing long-title list-chip regression case.");
+      document.documentElement.dataset.reportsTaskPickerBadgesContained = "true";
       markReady();
     }, 50);
   });

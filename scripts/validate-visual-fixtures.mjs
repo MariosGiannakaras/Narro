@@ -55,6 +55,12 @@ function validateShellContract(shell, label, theme) {
   invariant(shell.shell?.width === 960 && shell.shell?.height === 560, `${label} shell geometry differs from 960x560 fixture contract`);
   invariant(shell.sidebar?.width === 208, `${label} sidebar width differs from 208px contract`);
   invariant(shell.primaryNav?.height === 56, `${label} primary navigation height differs from 56px contract`);
+  const chrome = shell.titleBar;
+  invariant(chrome?.height === 28 && chrome.fillsShell && chrome.belowChrome && chrome.dragWidth > 100 && chrome.canvasMatch,
+    `${label} custom title bar must fit above workspace, use its canvas color and retain a usable drag region`);
+  invariant(chrome.controls?.map(control => control.action).join(",") === "minimize,maximize,close"
+    && chrome.controls.every(control => control.contained && control.label && control.width >= 40 && control.height === 28),
+    `${label} caption controls must be labeled, separated from drag and contained`);
 }
 
 function validateListEditorFixture(theme, mode) {
