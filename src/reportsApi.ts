@@ -218,8 +218,9 @@ export function exportReportOverviewPdf(
 
 export function exportReportSessionsCsv(
   request: GetReportSessionsRequest,
+  displayTimezone: string,
 ): Promise<ReportExportResult> {
-  return invoke<ReportExportResult>("export_report_sessions_csv", request);
+  return invoke<ReportExportResult>("export_report_sessions_csv", { ...request, displayTimezone });
 }
 
 export function getReportTaskSessions(

@@ -520,7 +520,7 @@ export function ReportsSessions({ onBack, onOpenOverview }: ReportsSessionsProps
     setExportPending(true);
     setExportError(null);
     try {
-      const result = await exportReportSessionsCsv(request);
+      const result = await exportReportSessionsCsv(request, timeZone);
       setFeedback(`Sessions CSV exported locally to ${result.path}`);
     } catch (failure: unknown) {
       setExportError(formatInvokeError(failure));

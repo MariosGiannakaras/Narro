@@ -30,7 +30,8 @@ mod native {
     const WM_TIMER: u32 = 0x0113;
     const USER_DATA: i32 = -21;
     const GWL_EXSTYLE: i32 = -20;
-    const WS_EX_TOPMOST: isize = 0x00000008;
+    const WS_EX_TOPMOST: u32 = 0x00000008;
+    const BOARD_RASTER_EX_STYLE: u32 = 0x08000080 | WS_EX_TOPMOST;
     const SWP_NOSIZE: u32 = 0x0001;
     const SWP_NOMOVE: u32 = 0x0002;
     const SWP_NOZORDER: u32 = 0x0004;
@@ -326,24 +327,21 @@ mod native {
     }
 
     fn popup_is_topmost(popup: Handle) -> bool {
-        unsafe { GetWindowLongPtrW(popup, GWL_EXSTYLE) & WS_EX_TOPMOST != 0 }
+        unsafe { GetWindowLongPtrW(popup, GWL_EXSTYLE) & WS_EX_TOPMOST as isize != 0 }
     }
 
     fn show_stationary_popup(popup: Handle) -> CommandResult<()> {
-        // Main.hide() may activate a different ordinary desktop window.
-        // HWND_TOP alone does not reserve the popup's position above it.
-        // Only this bounded, unowned, nonactivating pixel lease is topmost;
-        // never change Main or the retained Focus window's topmost policy.
-        let hwnd_topmost = -1isize as Handle;
+        // The hidden raster was created in the topmost band. Showing it
+        // must not depend on Windows granting a foreground z-order change.
         if unsafe {
             SetWindowPos(
                 popup,
-                hwnd_topmost,
+                ptr::null_mut(),
                 0,
                 0,
                 0,
                 0,
-                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOZORDER | SWP_SHOWWINDOW,
             )
         } == 0
         {
@@ -537,7 +535,7 @@ mod native {
                 // raster while it moves onto another display.
                 let hwnd = unsafe {
                     CreateWindowExW(
-                        0x08000080,
+                        BOARD_RASTER_EX_STYLE,
                         class_name.as_ptr(),
                         class_name.as_ptr(),
                         0x80000000,
@@ -575,10 +573,23 @@ mod native {
                     handoff_main_to_popup(&main_window, main as Handle, hwnd)?;
                     Ok(hwnd as usize)
                 })();
-                if prepared.is_err() {
+                if let Err(mut error) = prepared {
+                    // A submission or policy-restore error can occur after
+                    // Main is already hidden. Repaint Main under the cover
+                    // before removing it and letting the caller retry.
+                    if unsafe { IsWindowVisible(main as Handle) } == 0 {
+                        if let Err(recovery) = crate::main_focus_morph::reveal_opaque(&main_window)
+                        {
+                            error = CommandError::new(
+                                "FOCUS_ENTRY_RASTER_FAILED",
+                                format!("{error}; restore Main after failed handoff: {recovery}"),
+                            );
+                        }
+                    }
                     unsafe {
                         DestroyWindow(hwnd);
                     }
+                    return Err(error);
                 }
                 prepared
             })?;
@@ -642,12 +653,12 @@ mod native {
         struct TestWindow(Handle);
 
         impl TestWindow {
-            fn new() -> Self {
+            fn new(ex_style: u32) -> Self {
                 let class = wide("STATIC");
                 let title = wide("Narro raster stacking regression");
                 let hwnd = unsafe {
                     CreateWindowExW(
-                        0x08000080,
+                        ex_style,
                         class.as_ptr(),
                         title.as_ptr(),
                         0x80000000,
@@ -675,9 +686,10 @@ mod native {
         #[test]
         fn temporary_raster_remains_above_ordinary_window_when_it_is_raised() {
             const GW_HWNDNEXT: u32 = 2;
-            let raster = TestWindow::new();
-            let peer = TestWindow::new();
-            assert!(!popup_is_topmost(raster.0));
+            let raster = TestWindow::new(BOARD_RASTER_EX_STYLE);
+            let peer = TestWindow::new(BOARD_RASTER_EX_STYLE & !WS_EX_TOPMOST);
+            assert!(popup_is_topmost(raster.0));
+            assert_eq!(unsafe { IsWindowVisible(raster.0) }, 0);
             show_stationary_popup(raster.0).expect("acquire bounded topmost lease");
             assert!(popup_is_topmost(raster.0));
             // Raise an ordinary window as the OS can do on Main deactivation.

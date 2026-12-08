@@ -1,5 +1,6 @@
 //! Capture Narro's prepared WebView pixels, never stale parent/desktop GDI pixels.
 use crate::error::{CommandError, CommandResult};
+use std::time::Duration;
 
 const MAX_CAPTURE_PNG_BYTES: u64 = 8 * 1024 * 1024;
 
@@ -39,9 +40,16 @@ impl CaptureTiming {
     }
 }
 
-#[cfg(windows)]
 pub async fn capture(window: tauri::WebviewWindow) -> CommandResult<Vec<u8>> {
-    use std::{sync::mpsc, time::Duration};
+    capture_with_timeout(window, Duration::from_secs(3)).await
+}
+
+#[cfg(windows)]
+pub async fn capture_with_timeout(
+    window: tauri::WebviewWindow,
+    timeout: Duration,
+) -> CommandResult<Vec<u8>> {
+    use std::sync::mpsc;
     use webview2_com::{
         CapturePreviewCompletedHandler,
         Microsoft::Web::WebView2::Win32::COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_PNG,
@@ -126,7 +134,7 @@ pub async fn capture(window: tauri::WebviewWindow) -> CommandResult<Vec<u8>> {
     // The COM callback needs the GUI message loop. Wait only on a worker.
     let result = tauri::async_runtime::spawn_blocking(move || {
         receive
-            .recv_timeout(Duration::from_secs(3))
+            .recv_timeout(timeout)
             .map_err(|e| error(format!("WebView capture completion: {e}")))?
     })
     .await
@@ -141,7 +149,7 @@ fn error(message: impl Into<String>) -> CommandError {
 }
 
 #[cfg(not(windows))]
-pub async fn capture(_: tauri::WebviewWindow) -> CommandResult<Vec<u8>> {
+pub async fn capture_with_timeout(_: tauri::WebviewWindow, _: Duration) -> CommandResult<Vec<u8>> {
     Err(error("Focus pixel capture requires Windows WebView2"))
 }
 
