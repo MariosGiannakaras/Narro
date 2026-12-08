@@ -30,7 +30,7 @@ All 52 unchecked rows were assessed against the [Windows checkpoint and prior ev
 | M7 | [Finite Panel/Timer motion](../TODO.md#L460) | Reference | Live Motion v4 transitions and 500 ms trace passed. Resolve the residual perceptual/source question. |
 | M7 | [Exact-executable continuity](../TODO.md#L491) | Reference | Live endpoints and native trace passed; assign the residual frame-only observation under the quality rule. |
 | M7 | [Flash, scroll and stale pixels](../TODO.md#L492) | Reference | No horizontal overflow in both Timer modes. Residual flicker and stale-frame clauses need a scoped disposition. |
-| M7 | [Position and monitor recovery](../TODO.md#L507) | Hardware | Placement ON/OFF restart and four-corner drag passed. Real disconnect/reconnect needs hardware availability. |
+| M7 | [Position and monitor recovery](../TODO.md#L507) | Hardware | Windows active-topology recovery passed on the same host and task. Cable removal did not change Windows topology, so an enumerated physical disconnect remains unverified. [Windows result](2026-12-08-two-display-verification.md). |
 | M7 | [M7-OBS-01](../TODO.md#L542) | Reference | Normal motion checked. Reconcile historical duplicate motion modes and reference coverage under the current rule. |
 | M7 | [M7-OBS-02](../TODO.md#L543) | Reference | Six compact hit targets and tooltips passed. Compare remaining source label timing from existing evidence. |
 | M7 | [M7 overall reconciliation](../TODO.md#L544) | Integration | Held stack and remaining scoped source/native dispositions. |
@@ -38,8 +38,8 @@ All 52 unchecked rows were assessed against the [Windows checkpoint and prior ev
 | M8 | [Preferences info icons](../TODO.md#L598) | Reference | Panel side glyph visible; pointer hover produced no tooltip. Three present glyphs are decorative and not keyboard targets. Compare reference interaction. |
 | M8 | [Preferences overlay and composition](../TODO.md#L600) | Reference | Current dialog and major controls operate. Compare remaining source layout clauses. |
 | M8 | [Monitor thumbnail selector](../TODO.md#L601) | Reference | One real display thumbnail and selection/Automatic verified. Source comparison remains. |
-| M8 | [Monitor model names](../TODO.md#L602) | Hardware | LG ULTRAGEAR was identified. Validation across a different physical display awaits hardware. |
-| M8 | [Per-monitor desktop thumbnail](../TODO.md#L603) | Hardware | Current-display thumbnail is independently testable; distinct multi-monitor content needs hardware. |
+| M8 | [Monitor model names](../TODO.md#L602) | Integration | Both real names and physical card-to-display placement passed locally. Integration remains. [Windows result](2026-12-08-two-display-verification.md). |
+| M8 | [Per-monitor desktop thumbnail](../TODO.md#L603) | Integration | Full and Quick Preferences showed distinct matching previews for both displays. Integration remains. [Windows result](2026-12-08-two-display-verification.md). |
 | M8 | [Timezone selector](../TODO.md#L605) | Reference | Current automatic Windows timezone and export date handling verified. Reconcile source selector presentation. |
 | M8 | [Dependent options](../TODO.md#L606) | Reference | Timed-alert controls hide and restore, retaining the chosen interval. Compare remaining source clauses. |
 | M8 | [Anchored volume popover](../TODO.md#L607) | Reference | Slider and Windows audio attenuation passed. Anchor/styling is the residual source check. |
