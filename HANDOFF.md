@@ -2,7 +2,7 @@
 
 ## December 8 — active bulk closure / integration checkpoint
 
-**Current owner: ChatGPT implementation track.** 4/10 milestones accepted; **42 M5–M9 criteria OPEN (4/12/7/10/9)**, seven scoped rows closed from direct source/Windows fixture comparisons plus already executed native results. No new native execution or complete source parity. [December 8 bulk closure receipt](work-log/2026-12-08-chatgpt-bulk-closure-integration-and-static-review.md). Latest TODO supersedes older 59/52/49 snapshots.
+**Current owner: ChatGPT implementation track.** 4/10 milestones accepted; **38 M5–M9 criteria OPEN (4/12/7/8/7)**, eleven scoped rows closed from direct source/Windows fixture comparisons plus already executed native results. No new native execution or complete source parity. [December 8 bulk closure receipt](work-log/2026-12-08-chatgpt-bulk-closure-integration-and-static-review.md) and [Preferences/Reports follow-up](work-log/2026-12-08-chatgpt-preferences-reports-reference-closure.md). Latest TODO supersedes older 59/52/49 snapshots.
 
 Held PR522 original cffa97c failed pinned fast CI [48139130964](https://github.com/MariosGiannakaras/Narro/actions/runs/48139130964) at CSV extracted-handler missing timeZone binding; fixed only existing test with timezone/request assertions, new head `dd873cc9c94aaf1c9e9adc1647f750a5697c657f`. Temporary draft PR523 wrapper head `364341aa4ce52259c189331a8d54bf5efdb3b7b9`, [run48139390967](https://github.com/MariosGiannakaras/Narro/actions/runs/48139390967) validation/fast PASS, Windows RUNNING (job147737491725). Never merge PR523; after terminal result close and restore original workflow on wrapper.
 
