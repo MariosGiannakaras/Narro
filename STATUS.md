@@ -2,9 +2,9 @@
 
 ## December 8 — bulk closure checkpoint
 
-**4/10 milestones accepted; 38 M5–M9 criteria OPEN (4/12/7/8/7).** Eleven narrow reference/control criteria accepted from direct authentic screenshots, actual CI48006589072 visual ZIP and prior native scoped checks under current quality threshold. No new native PASS, no exact pixel/unknown metric claim; separate source, integration and physical gates remain open. [December 8 bulk closure receipt](work-log/2026-12-08-chatgpt-bulk-closure-integration-and-static-review.md) and [Preferences/Reports follow-up](work-log/2026-12-08-chatgpt-preferences-reports-reference-closure.md).
+**4/10 milestones accepted; 28 M5–M9 criteria OPEN (3/3/7/8/7).** Twenty-one scoped rows closed in the bulk phase, ten in the latest List editor/Focus batch. Existing actual source/fixture/native results reused; no complete source parity or new native PASS. [December 8 technical admission and Focus review](work-log/2026-12-08-chatgpt-integrated-candidate-admission-and-focus-closure.md).
 
-PR522 cffa97c pinned CI48139130964 FAIL (CSV extracted-handler missing timeZone binding); test-only correction dd873cc, wrapper PR523 CI48139390967 validation/fast PASS, Windows RUNNING. Current-main draft integration PR524 e61b7f0ab645b094b35151a19e60075f42c7fe48, 96 changed paths, all 254 main-only paths preserved and 605 build-input identities match PR522, original references protected. CI48139837700 validation/fast PASS, Windows RUNNING. No merge, no independent compositor hold lifted. M10 separate approval; optional M11/M12 inactive. See HANDOFF for exact next action.
+PR522 dd873cc and PR524 e61b7f0 both exact CI **3/3 SUCCESS** (48139390967 / 48139837700); six archives and 28/28 payloads independently verified. PR523 closed/restored unmerged. PR524 now 228fff2162c579a5f46791b9e61d8969f5823478, three-path Recent Tasks chip clipping correction and rendered regression; CI48147347848 RUNNING. B59 OPEN, replacement not yet admitted. No merge, no independent physical hold lifted. M10 separate approval; M11/M12 inactive. See HANDOFF for exact next action.
 
 ## December 8 Windows verification checkpoint
 
