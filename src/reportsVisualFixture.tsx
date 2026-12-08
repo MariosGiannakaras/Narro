@@ -994,6 +994,33 @@ if ([8, 31, 61, 91].includes(pdfDayCount)) {
         throw new Error(`Reports Recent Tasks picker has horizontal overflow: ${picker.scrollWidth} > ${picker.clientWidth}`);
       }
       document.documentElement.dataset.reportsTaskPickerBounded = "true";
+      const options = Array.from(picker.querySelectorAll<HTMLButtonElement>('button[role="option"]'));
+      requireFixture(options.length > 1, "Recent Tasks must exercise multiple list chips.");
+      const pickerBounds = picker.getBoundingClientRect();
+      let longTitleChecked = false;
+      for (const option of options) {
+        const title = option.querySelector<HTMLElement>(":scope > span");
+        const badge = option.querySelector<HTMLElement>('[data-session-task-list-badge="true"]');
+        const chip = badge?.querySelector<HTMLElement>("i");
+        requireFixture(title && badge && chip, "Recent Tasks option is missing its title or list identity.");
+        const row = option.getBoundingClientRect();
+        const text = title!.getBoundingClientRect();
+        const owner = badge!.getBoundingClientRect();
+        const icon = chip!.getBoundingClientRect();
+        requireFixture(
+          icon.width > 0 && icon.height > 0 && icon.left >= owner.left - 1 && icon.right <= owner.right + 1
+            && icon.left >= Math.max(row.left, pickerBounds.left) - 1
+            && icon.right <= Math.min(row.right, pickerBounds.right) + 1
+            && text.right <= icon.left + 1,
+          `Recent Tasks list chip clipped or overlaps title: ${title!.textContent} (${icon.left},${icon.right} vs badge ${owner.left},${owner.right}).`,
+        );
+        if (title!.textContent?.startsWith("Finding30LongUnbrokenTaskTitle")) {
+          requireFixture(title!.scrollWidth > title!.clientWidth, "Long title must exercise actual ellipsis.");
+          longTitleChecked = true;
+        }
+      }
+      requireFixture(longTitleChecked, "Missing long-title list-chip regression case.");
+      document.documentElement.dataset.reportsTaskPickerBadgesContained = "true";
       markReady();
     }, 50);
   });

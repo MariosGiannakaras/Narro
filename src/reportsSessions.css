@@ -428,9 +428,9 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
-  flex: 0 1 auto;
-  min-width: 0;
-  max-width: 40%;
+  /* The title may ellipsize; its list-identity chip must stay fully visible. */
+  flex: 0 0 auto;
+  min-width: max-content;
   overflow: hidden;
   color: var(--color-text-secondary);
   text-overflow: ellipsis;

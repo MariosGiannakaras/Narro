@@ -200,6 +200,7 @@ for (const theme of ["light", "dark"]) {
       invariant(dom.includes("Project roadmap video"), label + " representative Recent Task is missing");
       invariant(dom.includes("Finding30LongUnbrokenTaskTitleABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"), label + " long-title overflow fixture is missing");
       invariant(dom.includes('data-reports-task-picker-bounded="true"'), label + " Recent Tasks picker is not horizontally bounded");
+      invariant(dom.includes('data-reports-task-picker-badges-contained="true"'), label + " Recent Tasks list chips are not fully contained");
     }
   }
 }
