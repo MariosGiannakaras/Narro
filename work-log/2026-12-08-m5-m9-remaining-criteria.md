@@ -8,7 +8,7 @@ All 52 unchecked rows were assessed against the [Windows checkpoint and prior ev
 | M5 | [List editor](../TODO.md#L261) | Reference | Native picker, valid/invalid JPG, color/title and restart already verified. Reconcile visual/copy clauses. |
 | M5 | [Scheduled occurrences](../TODO.md#L266) | Reference | Daily parent and six dated occurrences with Today/This Week grouping verified. Compare the remaining source details. |
 | M5 | [Done date groups](../TODO.md#L268) | Reference | PR365 fixture and current Reports/Board observations can be reused. Compare the required source variants. |
-| M5 | [Recurring parent menu](../TODO.md#L284) | Local | Native menu and Update Recurring opened the editor. Removal and persisted changes remain unverified. |
+| M5 | [Recurring parent menu](../TODO.md#L284) | Reference | Native update and removal PASS with six tasks kept. Original reference motion remains. [Windows result](2026-12-08-recurrence-and-taskbar.md). |
 | M5 | [Archived list previews](../TODO.md#L305) | Reference | Archive, restore, title/color and local previews verified. Legacy visual composition remains. |
 | M6 | [Focus list selector](../TODO.md#L359) | Reference | Native keyboard list selection and All Lists return confirmed the same paused task at 05:09. Source comparison remains. |
 | M6 | [Live-card hover](../TODO.md#L362) | Reference | Current hover behavior is implemented. Resolve remaining source grammar from available visual evidence. |
@@ -24,7 +24,7 @@ All 52 unchecked rows were assessed against the [Windows checkpoint and prior ev
 | M6 | [Overdue relative age](../TODO.md#L384) | Reference | Native amber 64d ago matched the fixture date. Source appearance remains. |
 | M6 | [Focus end-to-end](../TODO.md#L413) | Integration | Key local flows already verified. Reconcile coverage on the resulting integrated candidate. |
 | M7 | [Compact reuse of focusSurface](../TODO.md#L450) | Closed | One native Focus host remained through Panel/Compact/Expanded; the architecture test also passed. |
-| M7 | [Drag, topmost and taskbar](../TODO.md#L451) | Local | Taskbar membership is still inconclusive. Prior drag and topmost coverage is unchanged. |
+| M7 | [Drag, topmost and taskbar](../TODO.md#L451) | Closed | Compact and Expanded absent from the taskbar, Panel present with Main closed. Prior drag and topmost coverage completes the row. [Windows result](2026-12-08-recurrence-and-taskbar.md). |
 | M7 | [Compact rendering](../TODO.md#L454) | Reference | Local title/time/progress/add/expand controls observed. Compare the supplied compact reference. |
 | M7 | [Expanded action strip](../TODO.md#L455) | Closed | All six actions exercised in one local session. Standalone implementation row closed. |
 | M7 | [Finite Panel/Timer motion](../TODO.md#L460) | Reference | Live Motion v4 transitions and 500 ms trace passed. Resolve the residual perceptual/source question. |
