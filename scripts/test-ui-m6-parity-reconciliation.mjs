@@ -118,7 +118,7 @@ for (const [haystack, needle, label] of [
   [entry, 'window.matchMedia("(prefers-reduced-motion: reduce)").matches', "P3-M6-01 reduced-motion bypass flag"],
   [entry, "await presentFocusForBlitz(reducedMotion);", "P3-M6-01 native presentation after authoritative start"],
   [native, "const BLITZ_MAIN_MORPH_MS: u64 = 220;", "P3-M6-01 calibrated native morph duration"],
-  [native, "focus_frame_capture::capture(main.clone()).await", "P3-M6-01 frozen Main WebView capture"],
+  [native, "focus_frame_capture::capture_with_timeout(", "P3-M6-01 frozen Main WebView capture"],
   [native, "main_focus_raster::Raster::begin(&main, main_snapshot, visible, &frame)", "P3-M6-01 bounded separate pixel lease"],
   [native, "animate_main_focus_rect(", "P3-M6-01 native pixel morph"],
   [native, "recover_main_after_blitz_reveal_failure(", "P3-M6-01 explicit Main rollback"],

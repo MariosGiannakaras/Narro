@@ -34,7 +34,9 @@ for (const stage of [
 requireText(capture, '"captureId": self.id', "per-capture timing identity");
 requireText(capture, '"elapsedUs": self.started.elapsed().as_micros()', "monotonic capture timing");
 requireText(capture, '"focus-frame-decode-timing"', "separate decode timing");
-requireText(capture, 'recv_timeout(Duration::from_secs(3))', "unchanged bounded capture wait");
+requireText(capture, "capture_with_timeout(window, Duration::from_secs(3))", "regular Focus capture deadline");
+requireText(capture, "recv_timeout(timeout)", "configured capture deadline enforced on the worker");
+requireText(lib, "BLITZ_MAIN_FRAME_BUDGET: Duration = Duration::from_millis(350)", "bounded optional Main morph readback");
 
 requireText(morph, "run_on_main_thread", "opaque reveal executes on the HWND owner");
 requireText(morph, "recv_timeout(Duration::from_secs(2))", "native reveal acknowledgement is bounded");
@@ -116,7 +118,7 @@ for (const [haystack, needle, label] of [
   [button, 'window.matchMedia("(prefers-reduced-motion: reduce)").matches', "reduced-motion native morph bypass flag"],
   [button, "await presentFocusForBlitz(reducedMotion);", "post-commit native Focus presentation"],
   [lib, "const BLITZ_MAIN_MORPH_MS: u64 = 220;", "source-calibrated finite Board-to-Focus duration"],
-  [lib, "focus_frame_capture::capture(main.clone()).await", "Main WebView CapturePreview path"],
+  [lib, "focus_frame_capture::capture_with_timeout(", "Main WebView CapturePreview path"],
   [lib, "main_focus_raster::Raster::begin(&main, main_snapshot, visible, &frame)", "separate bounded Board pixel raster"],
   [lib, "animate_main_focus_rect(", "native pixel-only geometry morph"],
   [lib, "recover_after_blitz_raster_failure(", "cleanup and visible rollback after raster failure"],
@@ -292,7 +294,7 @@ if (
   || !hiddenBranch.includes("apply_focus_surface_presentation_internal(")
   || !hiddenBranch.includes("FocusSurfacePresentation::Panel")
   || !hiddenBranch.includes("show_focus_after_blitz_entry(&app_handle, &main, &focus)")
-  || !hiddenBranch.includes("focus_frame_capture::capture(main.clone()).await")
+  || !hiddenBranch.includes("focus_frame_capture::capture_with_timeout(")
   || !hiddenBranch.includes("animate_main_focus_rect(")
 ) {
   throw new Error("Blitz Focus entry must preserve the visible coordinator path and use the bounded native morph only for hidden Focus.");
@@ -356,6 +358,7 @@ if (
   || morphStart < rasterBegin
   || successFocusReveal < 0
   || successFocusReveal < morphStart
+  || hiddenBranch.slice(morphStart, successFocusReveal).includes("raster.release()")
   || successRelease < successFocusReveal
   || successPanelRequest < successFocusReveal
   || successRevealRecovery < successFocusReveal
@@ -374,9 +377,10 @@ if (
   rasterRecoveryStart < 0
   || rasterRecoveryEnd < rasterRecoveryStart
   || rasterRecovery.indexOf("raster.release().err()") < 0
-  || rasterRecovery.indexOf("recover_main_after_blitz_reveal_failure(main, focus, primary)") < rasterRecovery.indexOf("raster.release().err()")
+  || rasterRecovery.indexOf("recover_main_after_blitz_reveal_failure(main, focus, primary)") < 0
+  || rasterRecovery.indexOf("recover_main_after_blitz_reveal_failure(main, focus, primary)") > rasterRecovery.indexOf("raster.release().err()")
 ) {
-  throw new Error("Raster cleanup failure must still attempt Main/Focus rollback before returning.");
+  throw new Error("Focus reveal recovery must restore a live window before releasing the raster and attempt cleanup even if rollback fails.");
 }
 
 const revealRecoveryStart = lib.indexOf("fn recover_main_after_blitz_reveal_failure(");

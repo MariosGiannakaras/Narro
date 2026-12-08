@@ -86,6 +86,7 @@ const FOCUS_PRESENTATION_TIMER_EXPANDED: u8 = 3;
 const FOCUS_POSITION_MOTION_STEP_MS: u64 = 16;
 const FOCUS_POSITION_MOTION_MAX_MS: u64 = 1_000;
 const BLITZ_MAIN_MORPH_MS: u64 = 220;
+const BLITZ_MAIN_FRAME_BUDGET: Duration = Duration::from_millis(350);
 
 static FOCUS_SURFACE_PRESENTATION_STATE: AtomicU8 = AtomicU8::new(FOCUS_PRESENTATION_UNKNOWN);
 static FOCUS_PRESENTATION_GATE: Mutex<()> = Mutex::new(());
@@ -2530,11 +2531,10 @@ fn recover_after_blitz_raster_failure(
     raster: &mut main_focus_raster::Raster,
     primary: CommandError,
 ) -> CommandError {
-    // Always attempt both cleanup and visible-window recovery. An early `?`
-    // here can leave Main hidden or skip Focus rollback when Win32 cleanup
-    // itself fails; the raster watchdog is only the final safety net.
-    let cleanup = raster.release().err();
+    // Restore a live window while the raster still covers the desktop.
+    // Attempt cleanup even if rollback failed.
     let recovery = recover_main_after_blitz_reveal_failure(main, focus, primary);
+    let cleanup = raster.release().err();
     match cleanup {
         Some(cleanup) => CommandError::new(
             "FOCUS_PRESENTATION_RECOVERY_FAILED",
@@ -2607,7 +2607,14 @@ async fn present_focus_for_blitz(
         )
     })?;
 
-    let frame = match focus_frame_capture::capture(main.clone()).await {
+    // Main stays live while the optional morph frame is acquired. A slow
+    // WebView readback must fall back before either window is hidden.
+    let frame = match focus_frame_capture::capture_with_timeout(
+        main.clone(),
+        BLITZ_MAIN_FRAME_BUDGET,
+    )
+    .await
+    {
         Ok(frame) => frame,
         Err(error) => {
             eprintln!("Blitz Main pixel capture failed; using direct Focus handoff: {error}");
@@ -2645,18 +2652,9 @@ async fn present_focus_for_blitz(
     let (transition, mut raster) = transition;
 
     if let Err(error) = transition {
-        if let Err(cleanup) = raster.release() {
-            return Err(recover_main_after_blitz_reveal_failure(
-                &main,
-                &focus,
-                CommandError::new(
-                    "FOCUS_PRESENTATION_RECOVERY_FAILED",
-                    format!("Board pixel morph failed: {error}; raster cleanup failed: {cleanup}"),
-                ),
-            ));
-        }
-        eprintln!("Board pixel morph failed; using direct Focus handoff: {error}");
-        return show_focus_after_blitz_entry(&app_handle, &main, &focus);
+        // The last raster can still cover the outgoing window. Use the same
+        // opaque reveal and release ordering as for a completed animation.
+        eprintln!("Board pixel morph failed; revealing Focus under the retained raster: {error}");
     }
 
     // Keep the complete outgoing Board available until the already-prepared
