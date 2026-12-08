@@ -126,14 +126,21 @@ const csvFeedback = [];
 let csvWrites = 0;
 const csvWait = deferred();
 const csvRequest = {startAt: "2026-10-01", endAt: "2026-10-10", listIds: [], showBreakSessions: true};
+const csvTimeZone = "Europe/Athens";
 const csvBindings = {
+  timeZone: csvTimeZone,
   exportPending: false, exportInFlightRef: csvRef,
   currentRequest: () => csvRequest,
   setExportPending: value => csvPending.push(value),
   setExportError: value => csvErrors.push(value),
   setFeedback: value => csvFeedback.push(value),
   formatInvokeError: failure => failure.message,
-  exportReportSessionsCsv: () => { csvWrites++; return csvWait.promise; },
+  exportReportSessionsCsv: (request, displayTimezone) => {
+    assert.deepEqual({ ...request }, csvRequest, "CSV export preserves the selected range and filters");
+    assert.equal(displayTimezone, csvTimeZone, "CSV filename uses the same display timezone as Sessions");
+    csvWrites++;
+    return csvWait.promise;
+  },
 };
 const csvInvalid = productionHandler("src/ReportsSessions.tsx", "exportSessions",
   {...csvBindings, currentRequest: () => null});
@@ -152,13 +159,23 @@ assert.deepEqual(csvPending, [true, false]);
 assert.match(csvFeedback.at(-1), /narro-sessions\.csv/);
 
 const csvFailure = productionHandler("src/ReportsSessions.tsx", "exportSessions",
-  {...csvBindings, exportReportSessionsCsv: async () => { csvWrites++; throw Error("Downloads inaccessible"); }});
+  {...csvBindings, exportReportSessionsCsv: async (request, displayTimezone) => {
+    assert.deepEqual({ ...request }, csvRequest);
+    assert.equal(displayTimezone, csvTimeZone);
+    csvWrites++;
+    throw Error("Downloads inaccessible");
+  }});
 await csvFailure();
 assert.equal(csvWrites, 2);
 assert.equal(csvErrors.at(-1), "Downloads inaccessible");
 assert.equal(csvRef.current, false, "Failed CSV export must allow retry");
 const csvRetry = productionHandler("src/ReportsSessions.tsx", "exportSessions",
-  {...csvBindings, exportReportSessionsCsv: async () => { csvWrites++; return {path: "Downloads/retry.csv"}; }});
+  {...csvBindings, exportReportSessionsCsv: async (request, displayTimezone) => {
+    assert.deepEqual({ ...request }, csvRequest);
+    assert.equal(displayTimezone, csvTimeZone);
+    csvWrites++;
+    return {path: "Downloads/retry.csv"};
+  }});
 await csvRetry();
 assert.equal(csvWrites, 3, "CSV retry must execute exactly once");
 
