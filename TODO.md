@@ -452,7 +452,7 @@ These requirements apply to every open or reopened roadmap milestone. A later re
   - Historical evidence: Native drag affordance, focusSurface-scoped drag capability, exact-head PR CI, guarded merge, and resulting-main CI are automated-validated.
   - Historical evidence: Physical Windows validation: Drag PASS; Return button PASS; Always-on-top PASS; no normal taskbar button PASS.
 - [ ] Implement collapsed state matching the supplied compact screenshot: title, live timer, subtask progress, add, expand.
-- [ ] Implement expanded action strip for Break, Notes, Pause/Resume, Skip, Done, return-to-panel.
+- [x] Implement expanded action strip for Break, Notes, Pause/Resume, Skip, Done, return-to-panel. [Local Windows verification](work-log/2026-12-08-local-criteria-batch.md).
 - [x] Implement expanded subtask rows with completion, title editing, reorder, delete and progress. [Windows batch verification](work-log/2026-12-08-windows-pre-m10-checkpoint.md#one-session-windows-batch).
   - Historical evidence: Completion/reopen, reorder, delete, add and progress were automated-validated in the original M7 expanded-content slice.
   - Historical evidence: A18 parity reconciliation: expanded Floating Timer supports stale-safe subtask title editing through the existing authoritative subtask mutation boundary. PR #155 exact head `c630a57346c067ab04c0fa086703582542f4f7e5` passed Windows CI #559; guarded squash merge `76ef5dadf1d6587ee52d029d980ad4de7a9abd93` passed resulting-main Windows CI #560.
