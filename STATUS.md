@@ -2,9 +2,9 @@
 
 ## December 8 — bulk closure checkpoint
 
-**4/10 milestones accepted; 23 M5–M9 criteria OPEN (3/3/7/7/3).** Twenty-six scoped rows closed in the bulk phase, fifteen in the latest continuation. [Reports/sound follow-up](work-log/2026-12-08-chatgpt-reports-and-success-local-disposition.md). Existing actual source/fixture/native results reused; no complete source parity or new native PASS. [December 8 technical admission and Focus review](work-log/2026-12-08-chatgpt-integrated-candidate-admission-and-focus-closure.md).
+**4/10 milestones accepted; 17 M5–M9 criteria OPEN (1/2/7/5/2).** Thirty-two scoped criteria accepted in the bulk phase, six in the latest continuation. [December 8 Recent Tasks admission and residual review](work-log/2026-12-08-chatgpt-recent-task-admission-and-residual-closure.md). No new native execution or complete source parity.
 
-PR522 dd873cc and PR524 e61b7f0 both exact CI **3/3 SUCCESS** (48139390967 / 48139837700); six archives and 28/28 payloads independently verified. PR523 closed/restored unmerged. PR524 now 228fff2162c579a5f46791b9e61d8969f5823478, three-path Recent Tasks chip clipping correction and rendered regression; CI48147347848 validation/fast PASS, Windows RUNNING. B59 OPEN, replacement not yet admitted. No merge, no independent physical hold lifted. M10 separate approval; M11/M12 inactive. See HANDOFF for exact next action.
+PR524 228fff2162c579a5f46791b9e61d8969f5823478 exact CI48147347848 **3/3 SUCCESS**, actual new three archives/14 payloads verified, B59 light/dark rendered containment PASS. PR524 current head cb0051c862aa950992291898302193aeb683b18c corrects B25 Reports filter colored initials in both views; CI48159272912 validation/fast PASS, Windows QUEUED; B25 OPEN and current head not yet admitted. PR522 and earlier PR524 source admissions preserved; wrapper PR523 retired. Draft physical holds and independent PR437/A389/B419 remain. No merge, M10 separate approval, M11/M12 inactive. See HANDOFF for exact next action and remaining scope.
 
 ## December 8 Windows verification checkpoint
 
