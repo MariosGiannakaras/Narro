@@ -505,6 +505,41 @@ flushSync(() => {
 });
 
 const markReady = () => {
+  if (mode === "list-filter" || mode === "sessions-populated") {
+    const trigger = document.querySelector<HTMLElement>(
+      mode === "list-filter" ? '[data-report-list-filter="true"]' : '[data-report-session-list-filter="true"]',
+    );
+    requireFixture(trigger, "Reports list badge trigger missing.");
+    const expected = listOptions.filter(option => option.id !== null);
+    const assertBadges = (owner: HTMLElement, options: ReportsListOption[]) => {
+      const group = owner.querySelector<HTMLElement>('[data-report-list-badges="true"]');
+      requireFixture(group?.getAttribute("aria-hidden") === "true", "List initials must not replace accessible filter names.");
+      const chips = Array.from(group!.querySelectorAll<HTMLElement>("[data-report-list-badge-id]"));
+      requireFixture(chips.length === options.length, "Reports list badge count differs.");
+      const bounds = owner.getBoundingClientRect();
+      let previousRight = bounds.left;
+      chips.forEach((chip, index) => {
+        const option = options[index]!;
+        const box = chip.getBoundingClientRect();
+        requireFixture(chip.dataset.reportListBadgeId === option.id
+          && chip.textContent?.trim() === option.title.charAt(0).toUpperCase(),
+        "Reports list badge identity differs.");
+        requireFixture(chip.style.getPropertyValue("--report-list-badge-color") === option.color,
+          "Reports list badge must retain its saved color.");
+        requireFixture(box.width > 0 && box.height > 0 && box.left >= previousRight - 1
+          && box.right <= bounds.right + 1 && box.top >= bounds.top - 1 && box.bottom <= bounds.bottom + 1,
+        "Reports list badge is clipped or overlaps its neighbor.");
+        previousRight = box.right;
+      });
+    };
+    assertBadges(trigger!, expected);
+    if (mode === "list-filter") {
+      const rows = Array.from(document.querySelectorAll<HTMLElement>('[data-report-list-menu="true"] button[role="option"]'));
+      requireFixture(rows.length === listOptions.length, "Reports menu option count differs.");
+      rows.forEach((row, index) => assertBadges(row, index === 0 ? expected : [listOptions[index]!]));
+    }
+    document.documentElement.dataset.reportsListIdentityBadgesPass = "true";
+  }
   const cards = Array.from(document.querySelectorAll<HTMLElement>(".reports-sessions__summary article"));
   if (cards.length) {
     const firstTop = cards[0].getBoundingClientRect().top;
