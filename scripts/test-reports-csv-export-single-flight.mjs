@@ -22,7 +22,7 @@ assert(handler.indexOf("const request = currentRequest();") <
   handler.indexOf("exportInFlightRef.current = true;"),
   "missing/invalid range must not take ownership of the export gate");
 assert(handler.indexOf("exportInFlightRef.current = true;") <
-  handler.indexOf("await exportReportSessionsCsv(request)"),
+  handler.indexOf("await exportReportSessionsCsv(request, timeZone)"),
   "export lock must be acquired before creating any filesystem side effects");
 assert(handler.includes("} finally {\n      exportInFlightRef.current = false;")
   && handler.includes("setExportPending(false);"),

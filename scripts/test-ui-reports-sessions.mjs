@@ -43,7 +43,7 @@ for (const [haystack, needle, label] of [
   [sessions, "createManualReportSession(", "authoritative Add Session mutation"],
   [sessions, "editReportSession(", "authoritative session edit mutation"],
   [sessions, "deleteReportSession(", "authoritative session delete mutation"],
-  [sessions, "exportReportSessionsCsv(request)", "local Sessions CSV export invocation"],
+  [sessions, "exportReportSessionsCsv(request, timeZone)", "local Sessions CSV export invocation"],
   [sessions, "Sessions CSV exported locally to", "local export success feedback"],
   [sessions, "expectedUpdatedAt: raw.updatedAt", "stale-safe edit/delete token use"],
   [sessions, "const refreshes: Array<Promise<unknown>> = [refreshSessions()]", "authoritative Sessions refetch after mutation"],

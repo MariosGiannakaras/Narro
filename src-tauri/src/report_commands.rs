@@ -455,18 +455,8 @@ fn sessions_csv(payload: &ReportSessionsPayload) -> String {
     csv
 }
 
-fn export_range_date(value: &str) -> &str {
-    value
-        .get(..10)
-        .filter(|candidate| {
-            candidate
-                .chars()
-                .all(|character| character.is_ascii_digit() || character == '-')
-        })
-        .unwrap_or("range")
-}
-
-fn overview_pdf_file_stem(
+fn report_export_file_stem(
+    prefix: &str,
     start_at: &str,
     end_at: &str,
     display_timezone: &str,
@@ -496,7 +486,7 @@ fn overview_pdf_file_stem(
         Ok(zone.to_datetime(timestamp).date().to_string())
     };
     Ok(format!(
-        "narro-overview-{}-to-{}",
+        "{prefix}-{}-to-{}",
         local_date(start)?,
         local_date(last_included)?
     ))
@@ -803,7 +793,8 @@ pub async fn export_report_overview_pdf(
         ));
     }
 
-    let file_stem = overview_pdf_file_stem(&start_at, &end_at, &display_timezone)?;
+    let file_stem =
+        report_export_file_stem("narro-overview", &start_at, &end_at, &display_timezone)?;
     let pdf = crate::report_pdf::capture(window).await?;
     let download_directory = app_handle.path().download_dir().map_err(|error| {
         CommandError::new(
@@ -828,17 +819,19 @@ pub async fn export_report_sessions_csv(
     end_at: String,
     list_ids: Vec<String>,
     show_break_sessions: bool,
+    display_timezone: Option<String>,
 ) -> CommandResult<ReportExportPayload> {
     let range = ReportRange {
         start_at,
         end_at,
         list_ids: parse_list_ids(list_ids)?,
     };
-    let file_stem = format!(
-        "narro-sessions-{}-to-{}",
-        export_range_date(&range.start_at),
-        export_range_date(&range.end_at)
-    );
+    let file_stem = report_export_file_stem(
+        "narro-sessions",
+        &range.start_at,
+        &range.end_at,
+        display_timezone.as_deref().unwrap_or("UTC"),
+    )?;
     crate::blocking_read::read("REPORT_EXPORT_FAILED", move || {
         let connection = app_database(&app_handle)?;
         let payload: ReportSessionsPayload =
@@ -1055,9 +1048,15 @@ mod tests {
     }
 
     #[test]
-    fn overview_pdf_export_range_dates_are_filename_safe() {
-        assert_eq!(export_range_date("2026-10-01T00:00:00+03:00"), "2026-10-01");
-        assert_eq!(export_range_date("not-a-range"), "range");
+    fn sessions_csv_filename_matches_the_inclusive_athens_range() {
+        let name = report_export_file_stem(
+            "narro-sessions",
+            "2026-11-07T22:00:00Z",
+            "2026-12-08T22:00:00Z",
+            "Europe/Athens",
+        )
+        .unwrap();
+        assert_eq!(name, "narro-sessions-2026-11-08-to-2026-12-08");
     }
 
     #[test]
@@ -1094,16 +1093,29 @@ mod tests {
                 "narro-overview-2026-10-25-to-2026-10-25",
             ),
         ] {
-            assert_eq!(overview_pdf_file_stem(start, end, zone).unwrap(), expected);
+            assert_eq!(
+                report_export_file_stem("narro-overview", start, end, zone).unwrap(),
+                expected
+            );
         }
-        assert!(overview_pdf_file_stem("bad", "2026-10-02T00:00:00Z", "UTC").is_err());
         assert!(
-            overview_pdf_file_stem("2026-10-02T00:00:00Z", "2026-10-01T00:00:00Z", "UTC").is_err()
-        );
-        assert!(
-            overview_pdf_file_stem("2026-10-01T00:00:00Z", "2026-10-02T00:00:00Z", "../bad")
+            report_export_file_stem("narro-overview", "bad", "2026-10-02T00:00:00Z", "UTC")
                 .is_err()
         );
+        assert!(report_export_file_stem(
+            "narro-overview",
+            "2026-10-02T00:00:00Z",
+            "2026-10-01T00:00:00Z",
+            "UTC"
+        )
+        .is_err());
+        assert!(report_export_file_stem(
+            "narro-overview",
+            "2026-10-01T00:00:00Z",
+            "2026-10-02T00:00:00Z",
+            "../bad"
+        )
+        .is_err());
     }
 
     #[test]
