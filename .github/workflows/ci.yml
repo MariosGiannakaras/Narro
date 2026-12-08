@@ -133,7 +133,7 @@ jobs:
     steps:
     - uses: actions/checkout@v4
       with:
-        ref: cffa97c23745ec1b4f0cb2929c4c8f802cab7862
+        ref: dd873cc9c94aaf1c9e9adc1647f750a5697c657f
         # Raw acceptance media is retained in Git, not consumed by build/tests.
         sparse-checkout-cone-mode: false
         sparse-checkout: |
@@ -144,8 +144,8 @@ jobs:
     - name: Assert exact PR522 source checkout
       shell: bash
       run: |
-        test "$(git rev-parse HEAD)" = "cffa97c23745ec1b4f0cb2929c4c8f802cab7862"
-        echo "Validated source cffa97c23745ec1b4f0cb2929c4c8f802cab7862 (PR522); wrapper is not a merge candidate."
+        test "$(git rev-parse HEAD)" = "dd873cc9c94aaf1c9e9adc1647f750a5697c657f"
+        echo "Validated source dd873cc9c94aaf1c9e9adc1647f750a5697c657f (PR522); wrapper is not a merge candidate."
 
     - name: Setup Node.js
       uses: actions/setup-node@v4
@@ -184,7 +184,7 @@ jobs:
     steps:
     - uses: actions/checkout@v4
       with:
-        ref: cffa97c23745ec1b4f0cb2929c4c8f802cab7862
+        ref: dd873cc9c94aaf1c9e9adc1647f750a5697c657f
         sparse-checkout-cone-mode: false
         sparse-checkout: |
           /*
@@ -194,8 +194,8 @@ jobs:
     - name: Assert exact PR522 source checkout
       shell: bash
       run: |
-        test "$(git rev-parse HEAD)" = "cffa97c23745ec1b4f0cb2929c4c8f802cab7862"
-        echo "Validated source cffa97c23745ec1b4f0cb2929c4c8f802cab7862 (PR522); wrapper is not a merge candidate."
+        test "$(git rev-parse HEAD)" = "dd873cc9c94aaf1c9e9adc1647f750a5697c657f"
+        echo "Validated source dd873cc9c94aaf1c9e9adc1647f750a5697c657f (PR522); wrapper is not a merge candidate."
 
     - name: Setup Node.js
       uses: actions/setup-node@v4
@@ -315,7 +315,7 @@ jobs:
       shell: pwsh
       run: |
         $env:CARGO_TARGET_DIR = Join-Path $PWD "src-tauri/target-physical"
-        $env:NARRO_VALIDATION_SOURCE_SHA = "cffa97c23745ec1b4f0cb2929c4c8f802cab7862"
+        $env:NARRO_VALIDATION_SOURCE_SHA = "dd873cc9c94aaf1c9e9adc1647f750a5697c657f"
         npm run ci:bundle:physical
 
     - name: Verify Physical Validation Build
@@ -353,7 +353,7 @@ jobs:
     - name: Record Physical and M7 Validation Artifact Identity
       shell: pwsh
       env:
-        NARRO_CI_SOURCE_SHA: cffa97c23745ec1b4f0cb2929c4c8f802cab7862
+        NARRO_CI_SOURCE_SHA: dd873cc9c94aaf1c9e9adc1647f750a5697c657f
       run: |
         node scripts/write-ci-artifact-manifest.mjs physical
         if ($LASTEXITCODE -ne 0) { throw "Physical validation artifact manifest generation failed" }
@@ -394,7 +394,7 @@ jobs:
     - name: Record M1 Diagnostic Artifact Identity
       shell: pwsh
       env:
-        NARRO_CI_SOURCE_SHA: cffa97c23745ec1b4f0cb2929c4c8f802cab7862
+        NARRO_CI_SOURCE_SHA: dd873cc9c94aaf1c9e9adc1647f750a5697c657f
       run: |
         node scripts/write-ci-artifact-manifest.mjs diagnostic
         if ($LASTEXITCODE -ne 0) { throw "M1 diagnostic artifact manifest generation failed" }
