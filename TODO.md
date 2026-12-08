@@ -2,7 +2,7 @@
 
 ## December 8 Windows verification checkpoint
 
-The local Windows pass advanced M5–M9, including native Timer transitions and restart, a real automatic 5+5 minute Pomodoro cycle, Time's Up → Extend → Done, and Reports persistence and exports. The scope and remaining criteria are in the [December 8 Windows verification checkpoint](work-log/2026-12-08-windows-pre-m10-checkpoint.md). The runtime changes are on draft PR #522. M5–M9 closure and M10 activation remain open.
+The local Windows pass advanced M5–M9, including native Timer transitions and restart, a real automatic 5+5 minute Pomodoro cycle, Time's Up → Extend → Done, and Reports persistence and exports. The scope and remaining criteria are in the [December 8 Windows verification checkpoint](work-log/2026-12-08-windows-pre-m10-checkpoint.md). The runtime changes are on draft PR #522. M5–M9 closure and M10 activation remain open. Reuse the mapped Windows evidence before scheduling any repeat acquisition.
 
 **2026-12-07 — source corrections validated; physical acceptance next:** PR512 Sessions correction and PR509 privacy guard merged, exact-head/resulting-main CI PASS. PR516 combined Focus/Timer/Sessions corrections exact CI/package PASS; historical Focus gap cause uncertain. Selected PR518 adds review-capable tooling, exact-source CI47874928814 3/3 and package admission12/12 PASS. Ready to start corrected-default host Q0; all actual native retests remain OPEN. Preserve PR437/A389/B419 independent gates, no duplicate full default campaign and no checkbox changes without evidence. All 59 outstanding M5–M9 criteria remain OPEN. See [HANDOFF](HANDOFF.md), [launch sheet](docs/M5_M9_BULK_PHYSICAL_CAPTURE_HANDOFF_2026-11-10.md) and [technical admission](work-log/2026-12-07-chatgpt-review-capable-candidate-technical-admission.md).
 
@@ -513,7 +513,7 @@ These requirements apply to every open or reopened roadmap milestone. A later re
   - Historical evidence: Document the Windows DirectFlip/Independent Flip composition caveat and separate exclusive-fullscreen observation in `docs/M1_M12_CLOSURE_MAP.md`.
   - Historical evidence: Physical stacking above maximized Edge and Edge F11 fullscreen passed on CI #503.
   - Historical evidence: CI #624 Gate 11 physical PASS over a separate borderless fullscreen Windows Forms application with probe→Timer→probe focus switching; Timer stayed visible/topmost. True exclusive fullscreen was unavailable and is not inferred.
-- [ ] Verify expanded content remains on-screen when the widget is close to bottom/taskbar; reposition/anchor safely rather than overflowing unusably.
+- [x] Verify expanded content remains on-screen when the widget is close to bottom/taskbar. Local Windows PASS at both bottom corners with the 300 px expanded and 110 px compact regions inside the work area on the fixed 340×700 host. [Verification and scope](work-log/2026-12-08-windows-pre-m10-checkpoint.md#evidence-reuse-follow-up).
   - Historical evidence: Native hidden-resize work-area anchoring passed PR #130 exact-head CI #494, expected-head guarded merge `50cef42`, and resulting-main CI #495.
   - Historical evidence: Constrained work-area recovery fits native outer size before placement and keeps expanded controls scrollable at narrow/short DPI-scaled sizes; PR #132 exact-head CI #497, guarded merge `59bdc2d`, and resulting-main CI #498 PASS.
   - Historical evidence: Restore and live display-change paths reuse measured native fit/placement, with rollback on failure; PR #134 exact-head CI #499, guarded merge `c9ae591`, and resulting-main CI #500 PASS.
