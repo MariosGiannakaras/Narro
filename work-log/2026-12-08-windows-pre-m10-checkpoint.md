@@ -44,3 +44,15 @@ Local Windows `cffa97c` build and isolated profile. No system settings changed.
 - M8 PASS for real automatic timed-alert behavior. One 300-second effect was decided and claimed in SQLite. The visible compact Timer applied its one-iteration flash and cleared it, and the default Windows audio endpoint peaked near 0.280 at the same boundary. A separate local test notification reported successful submission and its exact test title appeared in the Windows notification store. Banner presentation and installed-app attribution remain open, as do automatic Pomodoro toast checks on the installed build.
 
 This follow-up closes one standalone TODO criterion, leaving 54 unchecked M5–M9 rows. Hardware scenarios that need the owner, including a second display, stay pending until the owner schedules them.
+
+
+## Timer idle and hover follow-up
+
+Local Windows `cffa97c` build and isolated profile at 100%, with normal system motion.
+
+- M7 PASS for all six compact action icons. Real pointer hover displayed each tooltip, kept the center of each action stable and kept the WebView width at 340 px. A label could widen its own button within that width.
+- M7 PASS for steady idle presentation. After transitions settled, 16 samples each in Compact and Expanded showed zero running decorative animations and the same paused 05:09. No horizontal overflow observed in either Timer mode. Explorer accessibility did not provide a positive taskbar control, so taskbar presence/absence remains unverified.
+- M8 PASS for Timed task alerts disclosing its four controls. Disabling hid interval, volume, sound and flash. Re-enabling restored them and retained the five-minute interval.
+- M9 PASS for native chart date completeness on the preset ranges tested. The inclusive UI ranges for Last 30, 60 and 90 days produced 31, 61 and 91 consecutive dates respectively, with zero-activity days retained. The multi-range source visual and PDF comparison remains open.
+
+Two standalone M7 rows close here. 52 unchecked M5–M9 rows remain. Hardware cooperation remains pending until the owner schedules it.
