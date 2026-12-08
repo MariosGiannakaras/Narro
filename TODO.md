@@ -453,7 +453,7 @@ These requirements apply to every open or reopened roadmap milestone. A later re
   - Historical evidence: Physical Windows validation: Drag PASS; Return button PASS; Always-on-top PASS; no normal taskbar button PASS.
 - [ ] Implement collapsed state matching the supplied compact screenshot: title, live timer, subtask progress, add, expand.
 - [ ] Implement expanded action strip for Break, Notes, Pause/Resume, Skip, Done, return-to-panel.
-- [ ] Implement expanded subtask rows with completion, title editing, reorder, delete and progress.
+- [x] Implement expanded subtask rows with completion, title editing, reorder, delete and progress. [Windows batch verification](work-log/2026-12-08-windows-pre-m10-checkpoint.md#one-session-windows-batch).
   - Historical evidence: Completion/reopen, reorder, delete, add and progress were automated-validated in the original M7 expanded-content slice.
   - Historical evidence: A18 parity reconciliation: expanded Floating Timer supports stale-safe subtask title editing through the existing authoritative subtask mutation boundary. PR #155 exact head `c630a57346c067ab04c0fa086703582542f4f7e5` passed Windows CI #559; guarded squash merge `76ef5dadf1d6587ee52d029d980ad4de7a9abd93` passed resulting-main Windows CI #560.
 - [ ] Keep icon hit targets stable and show tooltips without changing window width.
@@ -490,14 +490,14 @@ These requirements apply to every open or reopened roadmap milestone. A later re
   - [x] Remove/retire live split-window artifacts after replacement paths exist: separate Timer renderer/window wrappers, cross-window readiness/query/request protocol, persistent two-window transition helper, split `prepare/reveal/present` native commands and obsolete visual-hold/DWM/prewarm code. Historical work logs/prompts remain untouched as evidence.
   - [ ] Validate the completed replacement on its exact executable against the continuous Panel↔Timer and Timer Expand/Collapse Gate 7 criterion at the appropriate physical-validation checkpoint. No source/CI result alone may close the physical gate.
   - [ ] Physical Windows re-validation: no left/staging flash, no horizontal focus-surface scrollbar, no stale/duplicated expanded pixels during expand/collapse, and no abrupt return flicker.
-- [ ] Implement shortcut to alternate Focus Panel/Floating Timer.
+- [x] Implement shortcut to alternate Focus Panel/Floating Timer. [Windows batch verification](work-log/2026-12-08-windows-pre-m10-checkpoint.md#one-session-windows-batch).
   - [x] Browser Ctrl+Shift+T enabled/disabled compatibility — USER_MANUAL_PASS A/B/C3/3 on2026-10-05; user personally confirms supplied baseline/enabled/disabled protocol passed and explicitly closes it without recording. [Acceptance record](work-log/2026-10-05-user-manual-browser-shortcut-pass.md). Continuous transition/rapid-repeat/source gates are separate.
   - Historical evidence: Ctrl+Shift+T implementation passed PR #126 exact-head CI #488, guarded merge `77e535f`, and resulting-main CI #489.
   - Historical evidence: Concurrent native registration/retry and diagnostic publication are serialized; executable Rust concurrency/conflict/rollback tests and frontend retry-state tests passed PR #143 exact-head CI #507. Guarded merge `fce15f8` has the same tree; duplicate main CI #508 was cancelled. Scoped physical results appear below.
   - Historical evidence: Physical Panel/Timer shortcut use and session continuity passed on CI #503; one rapid repeated press settled to one Timer window.
   - Historical evidence: Physical CI #507 Ctrl+Shift+T, rapid repeated press, both-chord ownership conflict and retry after release passed with one Focus window and the same paused session. Further transition-boundary stress remains open.
   - Historical evidence: CI #624 Gate 8 physical boundary stress PASS: two bursts of five rapid presses settled to one Focus window with the same paused task/session/time and no stuck busy state; see 2026-09-28 M7 work log.
-- [ ] Implement shortcut to locate/animate Floating Timer using a restrained finite attention pulse.
+- [x] Implement shortcut to locate/animate Floating Timer using a restrained finite attention pulse. [Windows batch verification](work-log/2026-12-08-windows-pre-m10-checkpoint.md#one-session-windows-batch).
   - Historical evidence: Ctrl+Shift+P and finite attention pulse passed PR #127 exact-head CI #490, guarded merge `53c0376`, and resulting-main CI #491.
   - Historical evidence: The shared PR #143 registration/retry state machine and executable concurrency/conflict/rollback tests passed exact-head CI #507; guarded merge `fce15f8` has the identical tree. Scoped current-build physical results appear below.
   - Historical evidence: Physical visible/hidden Timer and Panel-mode shortcut behavior passed on CI #503; pulses ended in about 729/726 ms, or about 186 ms with reduced-motion media emulation.

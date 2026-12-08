@@ -21,3 +21,15 @@ M1–M4 are already accepted. M5–M9 remain open. The local results below are s
 - M8 shortcut dialog and current monitor identity already have scoped reads. Check actual bindings and audible/visible alert behavior separately if needed. M9 do not rerun checked keyboard focus, manual session persistence or PDF/CSV solely to re-count evidence. Later changes are scoped to CSV filenames and were verified locally for that effect.
 
 The follow-up closes one standalone TODO criterion. 58 unchecked M5–M9 rows remain, including rows with reusable partial evidence, independent reference clauses and integration dependencies. No milestone closure is implied.
+
+
+## One-session Windows batch
+
+Local Windows `cffa97c` build, isolated profile, one display at 100%, normal system motion. One grouped operator session with actual tray Quit and restart where persistence mattered.
+
+- M5 PASS for open via native Windows picker, valid 48 px JPEG preview, saving a disposable list, and seeing its decoded icon on Home after Quit/restart. The earlier truncated-image rejection remains applicable.
+- M7 PASS for native Ctrl+Shift+T in both directions. Ctrl+Shift+P produced one attention pulse that ended while the Timer remained compact. Ctrl+Alt+N opened the notes editor and expanded the Timer. Adding, editing, reordering, completing and deleting disposable subtasks worked in the expanded Timer. After restart the surviving completed subtask and 1/1 progress were visible.
+- M8 PASS for Ctrl+Shift+B bringing Main to the foreground. Both sound previews produced signal on the actual default Windows audio endpoint after a silent baseline. The same Victory Bell preview measured peak 0.270 at 100% and 0.054 at 20%. Only peak values were read. Scheduled timed flash and OS notifications were not exercised in this batch.
+- M9 PASS for pointer hover activating the date band/tooltip and clearing when the pointer left. Editing the manual session end time from 08:17 to 08:19 updated its persisted duration to 540 s. The new end time was still displayed after Quit and restart.
+
+Three standalone M7 rows are complete. The open count is 55, including rows with partial evidence, upstream integration, reference review or hardware dependencies. No full milestone closure is implied.
