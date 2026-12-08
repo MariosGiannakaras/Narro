@@ -33,3 +33,14 @@ Local Windows `cffa97c` build, isolated profile, one display at 100%, normal sys
 - M9 PASS for pointer hover activating the date band/tooltip and clearing when the pointer left. Editing the manual session end time from 08:17 to 08:19 updated its persisted duration to 540 s. The new end time was still displayed after Quit and restart.
 
 Three standalone M7 rows are complete. The open count is 55, including rows with partial evidence, upstream integration, reference review or hardware dependencies. No full milestone closure is implied.
+
+
+## Timed alerts, topmost and daily recurrence
+
+Local Windows `cffa97c` build and isolated profile. No system settings changed.
+
+- M5 PASS for creating a daily recurrence using the Schedule / Repeat editor. The parent showed its Daily marker and repeat actions. The board grouped one occurrence in Today and five in This Week, with the six exact dates confirmed in SQLite. This is native functional coverage, with the reference composition clause still open.
+- M7 PASS for always-on-top with a real foreground maximized ordinary Windows window and a real foreground borderless full-screen window. The two windows overlapped the Timer and Win32 hit testing still selected the Timer above them. Exclusive fullscreen was not tested.
+- M8 PASS for real automatic timed-alert behavior. One 300-second effect was decided and claimed in SQLite. The visible compact Timer applied its one-iteration flash and cleared it, and the default Windows audio endpoint peaked near 0.280 at the same boundary. A separate local test notification reported successful submission and its exact test title appeared in the Windows notification store. Banner presentation and installed-app attribution remain open, as do automatic Pomodoro toast checks on the installed build.
+
+This follow-up closes one standalone TODO criterion, leaving 54 unchecked M5–M9 rows. Hardware scenarios that need the owner, including a second display, stay pending until the owner schedules them.
