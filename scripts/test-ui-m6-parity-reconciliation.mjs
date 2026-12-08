@@ -118,7 +118,7 @@ for (const [haystack, needle, label] of [
   [entry, 'window.matchMedia("(prefers-reduced-motion: reduce)").matches', "P3-M6-01 reduced-motion bypass flag"],
   [entry, "await presentFocusForBlitz(reducedMotion);", "P3-M6-01 native presentation after authoritative start"],
   [native, "const BLITZ_MAIN_MORPH_MS: u64 = 220;", "P3-M6-01 calibrated native morph duration"],
-  [native, "focus_frame_capture::capture(main.clone()).await", "P3-M6-01 frozen Main WebView capture"],
+  [native, "focus_frame_capture::capture_with_timeout(", "P3-M6-01 frozen Main WebView capture"],
   [native, "main_focus_raster::Raster::begin(&main, main_snapshot, visible, &frame)", "P3-M6-01 bounded separate pixel lease"],
   [native, "animate_main_focus_rect(", "P3-M6-01 native pixel morph"],
   [native, "recover_main_after_blitz_reveal_failure(", "P3-M6-01 explicit Main rollback"],
@@ -196,6 +196,12 @@ for (const forbidden of ["resume_focus_home_pause", "timer_resume_focus_home_pau
 }
 
 const exitStart = native.indexOf("async fn focus_surface_exit_to_main");
+const homeNative = native.slice(exitStart, native.indexOf("fn main_window_show", exitStart));
+if (!homeNative.includes("if !main") || !homeNative.includes("Main did not become visible")
+  || homeNative.indexOf(".is_visible()") < 0
+  || homeNative.indexOf(".is_visible()") >= homeNative.indexOf("focus_surface_hide(app_handle)")) {
+  throw new Error("Focus Home must verify Main is visible before hiding the only visible Narro window.");
+}
 const exitEnd = native.indexOf("#[tauri::command]", exitStart + 1);
 const exitCommand = native.slice(exitStart, exitEnd);
 for (const forbidden of ["timer_complete", "timer_skip", "timer_pause", "timer_resume", "timer_start", "timer_switch"]) {
