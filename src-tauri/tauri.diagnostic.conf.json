@@ -7,6 +7,7 @@
       {
         "label": "main",
         "dragDropEnabled": false,
+        "decorations": false,
         "title": "Narro",
         "url": "index.html?diagnostics=1",
         "width": 1000,

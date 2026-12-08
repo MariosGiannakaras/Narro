@@ -2928,16 +2928,21 @@ mod focus_position_motion_tests {
 }
 
 fn build_main_window(app_handle: &tauri::AppHandle) -> CommandResult<tauri::WebviewWindow> {
-    tauri::WebviewWindowBuilder::new(
-        app_handle,
-        MAIN_WINDOW_LABEL,
-        tauri::WebviewUrl::App("index.html".into()),
-    )
-    .title("Narro Main")
-    .inner_size(800.0, 600.0)
-    .disable_drag_drop_handler()
-    .build()
-    .map_err(|error| map_window_error(MAIN_WINDOW_LABEL, "create", error))
+    // Use this build's effective startup configuration, including diagnostic
+    // URL, chrome, dimensions and HTML5 drag/drop behavior.
+    let config = app_handle
+        .config()
+        .app
+        .windows
+        .iter()
+        .find(|window| window.label == MAIN_WINDOW_LABEL)
+        .ok_or_else(|| {
+            CommandError::new("WINDOW_CREATE_FAILED", "Main window configuration missing")
+        })?;
+    tauri::WebviewWindowBuilder::from_config(app_handle, config)
+        .map_err(|error| map_window_error(MAIN_WINDOW_LABEL, "configure", error))?
+        .build()
+        .map_err(|error| map_window_error(MAIN_WINDOW_LABEL, "create", error))
 }
 
 async fn show_or_recreate_main(app_handle: tauri::AppHandle) -> CommandResult<()> {
