@@ -1,5 +1,15 @@
 # Current independent recording review · 2026-11-29
 
+## December 8 — active bulk closure / integration checkpoint
+
+**Current owner: ChatGPT implementation track.** 4/10 milestones accepted; **42 M5–M9 criteria OPEN (4/12/7/10/9)**, seven scoped rows closed from direct source/Windows fixture comparisons plus already executed native results. No new native execution or complete source parity. [December 8 bulk closure receipt](work-log/2026-12-08-chatgpt-bulk-closure-integration-and-static-review.md). Latest TODO supersedes older 59/52/49 snapshots.
+
+Held PR522 original cffa97c failed pinned fast CI [48139130964](https://github.com/MariosGiannakaras/Narro/actions/runs/48139130964) at CSV extracted-handler missing timeZone binding; fixed only existing test with timezone/request assertions, new head `dd873cc9c94aaf1c9e9adc1647f750a5697c657f`. Temporary draft PR523 wrapper head `364341aa4ce52259c189331a8d54bf5efdb3b7b9`, [run48139390967](https://github.com/MariosGiannakaras/Narro/actions/runs/48139390967) validation/fast PASS, Windows RUNNING (job147737491725). Never merge PR523; after terminal result close and restore original workflow on wrapper.
+
+**Draft integrated candidate [PR524](https://github.com/MariosGiannakaras/Narro/pull/524)** head `e61b7f0ab645b094b35151a19e60075f42c7fe48`, branch integration/m5-m9-pr522-current-main-20261208, base main 4687530c6f403d7a8945c9e5285d349e3aeee534. Verified three-way complete tree: 92 candidate-only, 254 main-only, 21 same overlaps, 4 reviewed differences; 96 changed paths, 605 build inputs identical to dd873cc and 94 reference entries unchanged. [Exact run48139837700](https://github.com/MariosGiannakaras/Narro/actions/runs/48139837700) validation/fast PASS, Windows RUNNING (job147739085097). Newer main tracking-only commits must be preserved. Draft PHYSICAL_BEFORE_MERGE; no merge or automatic native verdict. PR437/A389/B419 independent gates retained. No duplicate full Windows campaign on historical default candidates. Latest physical scope remains Dec8 local cffa97c and two-display receipt; exact source and artifact admission still required for replacement packages.
+
+**Next exact action:** inspect terminal results of runs 48139390967 and 48139837700, diagnose first failure if any, authenticate actual artifacts if green, close/restore PR523. Continue remaining reference/native criteria using existing evidence; target only real gaps. No M10 without separate user approval; M11/M12 inactive. No background monitoring.
+
 ## December 8 Windows verification checkpoint
 
 The local Windows pass advanced M5–M9, including native Timer transitions and restart, a real automatic 5+5 minute Pomodoro cycle, Time's Up → Extend → Done, and Reports persistence and exports. The scope and remaining criteria are in the [December 8 Windows verification checkpoint](work-log/2026-12-08-windows-pre-m10-checkpoint.md). The runtime changes are on draft PR #522. M5–M9 closure and M10 activation remain open.
