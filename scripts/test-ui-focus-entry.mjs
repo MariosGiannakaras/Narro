@@ -343,6 +343,12 @@ if (!handoff.includes("disable_fade(1)?")
 ) {
   throw new Error("Board morph must validate paint and submit the stationary popup through GDI/DWM before hiding Main through its toolkit, then flush before motion.");
 }
+const failedHandoff = pixels.slice(pixels.indexOf("if let Err(mut error) = prepared"));
+const restoreMainUnderRaster = failedHandoff.indexOf("crate::main_focus_morph::reveal_opaque(&main_window)");
+if (restoreMainUnderRaster < 0 || failedHandoff.indexOf("DestroyWindow(hwnd)") < restoreMainUnderRaster) {
+  throw new Error("If the initial Board handoff fails after hiding Main, restore its frame before removing the raster.");
+}
+
 const successFocusReveal = hiddenBranch.indexOf("main_focus_morph::reveal_opaque(&focus)");
 const successRelease = hiddenBranch.indexOf(".release()\n        .map_err(|error| recover_main_after_blitz_reveal_failure(&main, &focus, error))?", successFocusReveal);
 const successPanelRequest = hiddenBranch.indexOf(

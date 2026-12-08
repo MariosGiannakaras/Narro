@@ -573,10 +573,23 @@ mod native {
                     handoff_main_to_popup(&main_window, main as Handle, hwnd)?;
                     Ok(hwnd as usize)
                 })();
-                if prepared.is_err() {
+                if let Err(mut error) = prepared {
+                    // A submission or policy-restore error can occur after
+                    // Main is already hidden. Repaint Main under the cover
+                    // before removing it and letting the caller retry.
+                    if unsafe { IsWindowVisible(main as Handle) } == 0 {
+                        if let Err(recovery) = crate::main_focus_morph::reveal_opaque(&main_window)
+                        {
+                            error = CommandError::new(
+                                "FOCUS_ENTRY_RASTER_FAILED",
+                                format!("{error}; restore Main after failed handoff: {recovery}"),
+                            );
+                        }
+                    }
                     unsafe {
                         DestroyWindow(hwnd);
                     }
+                    return Err(error);
                 }
                 prepared
             })?;
