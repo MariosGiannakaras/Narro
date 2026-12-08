@@ -2,9 +2,9 @@
 
 ## December 8 — bulk closure checkpoint
 
-**4/10 milestones accepted; 17 M5–M9 criteria OPEN (1/2/7/5/2).** Thirty-two scoped criteria accepted in the bulk phase, six in the latest continuation. [December 8 Recent Tasks admission and residual review](work-log/2026-12-08-chatgpt-recent-task-admission-and-residual-closure.md). No new native execution or complete source parity.
+**4/10 milestones accepted; 14 M5–M9 criteria OPEN (0/2/7/5/0).** Thirty-five of 49 bulk-phase rows accepted; three additional scoped dispositions (Reports filter, archived previews, populated Done). M5/M9 counted standalone rows exhausted, not final milestone acceptance. [December 8 exact Reports filter admission and residual routing](work-log/2026-12-08-chatgpt-reports-filter-admission-and-final-residual-routing.md).
 
-PR524 228fff2162c579a5f46791b9e61d8969f5823478 exact CI48147347848 **3/3 SUCCESS**, actual new three archives/14 payloads verified, B59 light/dark rendered containment PASS. PR524 current head cb0051c862aa950992291898302193aeb683b18c corrects B25 Reports filter colored initials in both views; CI48159272912 validation/fast PASS, Windows QUEUED; B25 OPEN and current head not yet admitted. PR522 and earlier PR524 source admissions preserved; wrapper PR523 retired. Draft physical holds and independent PR437/A389/B419 remain. No merge, M10 separate approval, M11/M12 inactive. See HANDOFF for exact next action and remaining scope.
+Current draft PR524 `cb0051c862aa950992291898302193aeb683b18c`: exact CI48159272912 **3/3 SUCCESS**, actual new three packages **14/14 payloads verified**, visual16220170144 light/dark Overview/Sessions screenshot/DOM checks PASS. Physical16217358000 / M7 validation16217248448 / M1 diagnostic16220392536 admitted off-host; exact EXE/manifests in receipt and HANDOFF. No new production edit, native execution or merge this continuation. Host Q0 NOT RUN; respect current user PA restriction; no automatic reactivation. Residual 14 routed in [current residual launch sheet](docs/M5_M9_BULK_PHYSICAL_CAPTURE_HANDOFF_2026-11-10.md); independent PR437/A389/B419 physical holds remain. Source-specific native gates, integration and resulting-main validation OPEN. M10 separately gated; M11/M12 inactive.
 
 ## December 8 Windows verification checkpoint
 
