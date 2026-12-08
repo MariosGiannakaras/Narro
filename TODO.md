@@ -2,7 +2,7 @@
 
 ## December 8 Windows verification checkpoint
 
-The local Windows pass advanced M5–M9, including native Timer transitions and restart, a real automatic 5+5 minute Pomodoro cycle, Time's Up → Extend → Done, and Reports persistence and exports. The scope and remaining criteria are in the [December 8 Windows verification checkpoint](work-log/2026-12-08-windows-pre-m10-checkpoint.md). The runtime changes are on draft PR #522. M5–M9 closure and M10 activation remain open. Reuse the mapped Windows evidence before scheduling any repeat acquisition.
+The local Windows pass advanced M5–M9, including native Timer transitions and restart, a real automatic 5+5 minute Pomodoro cycle, Time's Up → Extend → Done, and Reports persistence and exports. The scope and remaining criteria are in the [December 8 Windows verification checkpoint](work-log/2026-12-08-windows-pre-m10-checkpoint.md). The runtime changes are on draft PR #522. M5–M9 closure and M10 activation remain open. See the [row-by-row triage](work-log/2026-12-08-m5-m9-remaining-criteria.md) before scheduling new checks. Reuse the mapped Windows evidence before scheduling any repeat acquisition.
 
 **2026-12-07 — source corrections validated; physical acceptance next:** PR512 Sessions correction and PR509 privacy guard merged, exact-head/resulting-main CI PASS. PR516 combined Focus/Timer/Sessions corrections exact CI/package PASS; historical Focus gap cause uncertain. Selected PR518 adds review-capable tooling, exact-source CI47874928814 3/3 and package admission12/12 PASS. Ready to start corrected-default host Q0; all actual native retests remain OPEN. Preserve PR437/A389/B419 independent gates, no duplicate full default campaign and no checkbox changes without evidence. All 59 outstanding M5–M9 criteria remain OPEN. See [HANDOFF](HANDOFF.md), [launch sheet](docs/M5_M9_BULK_PHYSICAL_CAPTURE_HANDOFF_2026-11-10.md) and [technical admission](work-log/2026-12-07-chatgpt-review-capable-candidate-technical-admission.md).
 
@@ -447,7 +447,7 @@ These requirements apply to every open or reopened roadmap milestone. A later re
 
 **Historical corrective-scope checkpoint (superseded by the current top block and PA01–08 report):** the single-Focus replacement materially affected M1 Gate A, M6 Gate F, multiple M7 acceptance items and M8 Focus-shortcut routing. Current truth is M2–M4 complete; M1 is narrowly reopened by finding27, M5/M6 retain affected visual/source gates, M7 C4 remains open, M8 retains affected acceptance, and M9 remains independently open. Historical PASS evidence remains immutable for the exact code it validated.
 
-- [ ] Implement compact mode by transforming the existing `focusSurface` window; do not create a third persistent webview.
+- [x] Implement compact mode by transforming the existing `focusSurface` window; do not create a third persistent webview. [Windows host and architecture verification](work-log/2026-12-08-m5-m9-remaining-criteria.md).
 - [ ] Make it movable, always-on-top, and absent from normal taskbar presentation where appropriate.
   - Historical evidence: Native drag affordance, focusSurface-scoped drag capability, exact-head PR CI, guarded merge, and resulting-main CI are automated-validated.
   - Historical evidence: Physical Windows validation: Drag PASS; Return button PASS; Always-on-top PASS; no normal taskbar button PASS.
