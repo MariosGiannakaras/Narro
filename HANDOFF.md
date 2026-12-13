@@ -1,5 +1,9 @@
 # Current independent recording review · 2026-11-29
 
+## December 13 — Windows follow-up without HDMI
+
+[Latest native receipt](work-log/2026-12-13-pr524-non-hdmi-windows-followup.md) adds packaged Quick Task Enter/Today/Main consistency, Pomodoro/notification/reminder disclosure and retained values, and Add Session Escape/Enter focus return. Strict M7 cadence and independent source gates remain open. Physical HDMI and other user-dependent checks were outside this pass. PR524 remains held.
+
 ## December 13 — PR524 integrated correction
 
 PR525 merged into the held PR524 branch by fast-forward. Current head \`a3295d0\`. [Exact CI run](https://github.com/MariosGiannakaras/Narro/actions/runs/49074562556). [Integrated Windows follow-up](work-log/2026-12-13-pr524-integrated-windows-followup.md) records CI 3/3, verified package 14/14, host Q0, packaged Fun GIF/two-screen readback/Focus scoped PASS and local Quick Task PASS. Strict frame continuity, enumerated HDMI and independent source gates remain open.
