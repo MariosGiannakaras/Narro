@@ -406,9 +406,20 @@ for (const parent of [
 invariant(
   sections.includes("disabled={busy || !snapshot.focus.pomodoroEnabled}")
     && sections.includes("disabled={busy || !snapshot.alerts.timedAlertsEnabled}")
-    && sections.includes("disabled={busy || !snapshot.alerts.scheduleRemindersEnabled}")
-    && sections.includes("disabled={busy || !snapshot.celebration.showSuccessScreen}"),
-  "visible child controls must remain mutation-gated during saves and parent state changes",
+    && sections.includes("disabled={busy || !snapshot.alerts.scheduleRemindersEnabled}"),
+  "visible duration controls must remain mutation-gated during saves and parent state changes",
+);
+const funGifSwitch = sections.match(/<Switch\s+checked=\{snapshot\.celebration\.funGif\}[\s\S]*?\/>/)?.[0] ?? "";
+invariant(
+  funGifSwitch.includes("disabled={!snapshot.celebration.showSuccessScreen}")
+    && funGifSwitch.includes("saving={busy}"),
+  "Fun GIF must be unavailable when its parent is off and mutation-gated while saving",
+);
+invariant(
+  sections.includes("disabled={disabled}")
+    && sections.includes("aria-disabled={saving || undefined}")
+    && sections.includes("if (!saving) onChange(!checked);"),
+  "switches must keep keyboard focus during the save lock while rejecting repeat activation",
 );
 invariant(themePanel.includes("beforeGeneral") && themePanel.includes("generalChildren"), "Preferences composition slots are missing");
 
