@@ -5,6 +5,10 @@
 Use the [Windows batch workflow](WINDOWS_PHYSICAL_WORKFLOW.md) for grouping, dependency-specific stops, private-content holds and review. A local privacy hold permits independent clean captures while the affected packet awaits disposition.
 
 
+## December 13 — latest selected source after PR526
+
+[Exact package admission and physical results](../work-log/2026-12-13-pr526-integrated-preferences-and-focus.md). Selected PR524 head 87bb65207b5a3a03059bfbdbfc9d0a8b260539c9. Use physical artifact 16675281811, M7 validation 16675336612 and M1 diagnostic 16675885803. Previous packages below are historical. Reuse scoped B17/Focus receipts and the prior Main resize/Snap and M1 quiet results. Preserve the independent strict M7 and enumerated HDMI requirements.
+
 ## December 13 — selected integrated source
 
 **Current PR524 head \`a3295d0e461018a2ed9fd25f973152b8d20b9b98\`.** Exact [CI49074562556](https://github.com/MariosGiannakaras/Narro/actions/runs/49074562556) 3/3 PASS. Physical artifact 16660082815; M7 validation 16660192278; M1 diagnostic 16660342161. Host Q0 and bounded exact-package retest completed. [Package table and scoped Windows results](../work-log/2026-12-13-pr524-integrated-windows-followup.md). Use this revision for subsequent exact-package checks. Retain the strict M7, physical HDMI and independent source conditions below; reuse the later scoped proofs where applicable.

@@ -1,0 +1,17 @@
+# December 13 PR526 integrated Preferences and Focus
+
+PR526 fast-forwarded into the held PR524 integration branch at 87bb65207b5a3a03059bfbdbfc9d0a8b260539c9. GitHub reports PR526 merged and PR524 open as draft. [Exact-head Windows CI 49110362297](https://github.com/MariosGiannakaras/Narro/actions/runs/49110362297) passed all three jobs. The earlier red run required a static contract update for temporary save gating. The complete local frontend preflight and both light/dark CI Preferences keyboard fixtures passed after that update. [Integration-branch CI](https://github.com/MariosGiannakaras/Narro/actions/runs/49165261704) started on the same head after fast-forward.
+
+| Package | Artifact | ZIP SHA-256 | Executable SHA-256 |
+| --- | ---: | --- | --- |
+| Physical | 16675281811 | b03de23cff33c0284f2f7b973f798d27fa6b13ebc9e38ca0b606639bef542dd1 | 21e89c0cc7d830a05a724071b4182d22394d49ee9f676950a1f160c33ae61418 |
+| M7 validation | 16675336612 | 21a1abc89667271fcd0053b790944e33ccefe094e2df61d5a1364c01b925100a | 21e89c0cc7d830a05a724071b4182d22394d49ee9f676950a1f160c33ae61418 |
+| M1 quiet diagnostic | 16675885803 | 1bd3532c192e09aec7863c11222d2ea13ce59a8c259fe746a44cc63430c81fbd | d2d2bc7bbec3812272f98472fd93c010733152bc398ac5fc47368c03992bc3e2 |
+
+Verified the three GitHub ZIP digests and sizes, archive CRC and 14/14 manifested members with source/run/attempt. The exact physical executable launched as PID 23112 and the native trace reported the matching source and observation feature. The bundled controller reported immediate and review delivery. Main was on the primary display at 96 DPI. No Windows display or motion settings changed.
+
+- **M8 B17 Narro packaged native PASS for all five parent controls.** After a parent saved, Tab advanced to the appropriate visible control, and Shift+Tab returned to the parent for keyboard activation. With parents ON, verified Tab reached the Pomodoro work duration, timed-alert interval, notification volume, reminder lead time and Fun GIF respectively. With parents OFF, their child controls disappeared and Tab reached the following independent control. Returned to 25/5-minute Pomodoro, 10-minute manual break, 10-minute timed alerts, Futuristic Ding, 10-minute reminder lead time, Fun GIF enabled and independent Victory Bell. SQLite readback confirmed the original switch states and numeric values. Escape also returned focus to Settings. Authentic external source-rendered parity remains a separate open criterion.
+- **M6/M7 packaged functional smoke PASS.** Opened Test Board, entered Focus and ran Panel → Compact → Expanded → Compact → Panel. Four native motion starts used 500 ms. Home restored the original Main HWND, and Board re-entry reused the same Focus HWND. All exercised presentations preserved the same paused Pomodoro at 24:37 and the existing Quick Task projection. The trace recorded both Board handoff barriers. This run collected no continuous video and does not resolve strict frame continuity or the independent source gates.
+- Prior exact-package pointer Snap, native resize and isolated M1 quiet results remain available in the [Main/M1 receipt](2026-12-13-pr524-main-snap-and-m1-quiet.md). The Preferences-only product diff does not modify Main caption, Focus or Timer code. No duplicate quiet batch was run.
+
+Physical HDMI and tests requiring user intervention were out of scope. PR524 remains held before main merge; no M10 activation.

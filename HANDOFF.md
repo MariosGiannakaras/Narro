@@ -1,5 +1,9 @@
 # Current independent recording review · 2026-11-29
 
+## December 13 — PR526 accepted in the held PR524 branch
+
+[Exact package, native B17 and Focus receipt](work-log/2026-12-13-pr526-integrated-preferences-and-focus.md). Current PR524 head 87bb65207b5a3a03059bfbdbfc9d0a8b260539c9, exact Windows CI 3/3, packages 14/14. All five B17 parent-switch focus and retention paths passed on the packaged Windows executable. The Focus smoke preserved the same paused task and window identities. PR524 stays draft and held before main merge. Strict M7, independent source gates and physical HDMI remain open.
+
 ## December 13 — Main pointer Snap and M1 steady state
 
 [Current Windows receipt](work-log/2026-12-13-pr524-main-snap-and-m1-quiet.md). Actual right/bottom pointer resize and top/upper-right mouse Snap with restore PASS on the admitted PR524 package at 100%. The matching isolated quiet package yielded three valid M1 runs, median 0.059% of total CPU and 237.2 MiB private. Strict M7 and HDMI remain open. PR526 exact-head rerun passed the fast gate and entered Windows packaging.
