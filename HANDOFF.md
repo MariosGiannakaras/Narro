@@ -1,5 +1,9 @@
 # Current independent recording review · 2026-11-29
 
+## December 13 — Fun GIF correction and cold Timer verification
+
+[Draft PR525](https://github.com/MariosGiannakaras/Narro/pull/525) adds the B17 retention fix to the held PR524 branch. Local Windows OFF → restart → ON PASS on \`a3295d0\`, including persisted values. Cold hidden Timer fallback PASS on that build with Windows-managed display removal; toggle after Extend returns to the saved display. [Exact scope and test results](work-log/2026-12-13-gif-retention-and-cold-timer.md). Final packaged integration and an enumerated physical cable event are open.
+
 ## December 9 — current Main chrome and integration checkpoint
 
 **Current owner:** ChatGPT implementation track; native acquisition by Codex under current user authorization. **4/10 milestones accepted; 40/49 scoped bulk criteria accepted, nine remain (0/1/5/3/0).** New Main caption follow-up is separately tracked, not a denominator change.

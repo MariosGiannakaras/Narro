@@ -1,0 +1,13 @@
+# December 13 Fun GIF retention and cold Timer fallback
+
+[Draft PR #525](https://github.com/MariosGiannakaras/Narro/pull/525), head a3295d0e461018a2ed9fd25f973152b8d20b9b98, is stacked on the held PR524 candidate. The Windows debug executable was built locally from that source with the isolated M7Local profile. EXE SHA-256 cdc555ba08b9de615132f19e7ec3a1ce706286cde856b2a9079cc5806b79e577. No new capture, installer, or protected integration was run.
+
+## M8 B17
+
+The [earlier exact-candidate Windows failure](2026-12-13-pr524-windows-residual-results.md) was caused by the patch handler clearing Fun GIF and by persistence treating the dormant combination as invalid. PR525 preserves the saved child value and permits reading and writing it while the parent is off. The UI still hides the child and completion still gates the success panel. The payload format stays the same. A pre-fix executable rejects a saved payload with the parent off and Fun GIF on, so do not roll back such a profile with that combination active. Existing old-format valid profiles load under the new code.
+
+**Local Windows PASS.** Started with both toggles on, turned the parent off, observed the child disappear while Victory Bell stayed available, and verified the stored values were false/true. Restarted the isolated executable in that state, observed the parent off and GIF hidden, then re-enabled the parent. Fun GIF reappeared enabled without changing it separately. The stored values returned to true/true. Rust 489 library and 7 persistence tests passed, including the private-state round trip. Preferences UI and Focus success timing/reaction checks passed. Exact packaged integration and any remaining reference comparison stay open.
+
+## M7 cold hidden shortcut
+
+**Local Windows PASS for the cold fallback against an inactive saved monitor.** With DPI and zoom settings unchanged, saved DISPLAY2, disabled Keep Timer position after restart, switched Windows from Extend to one active primary output and launched a new Narro process. Focus was hidden before Ctrl+Shift+T. The shortcut opened Timer on the primary work area at [2204,16,2544,716] (96 DPI). After restoring Extend, the same Timer remained available on the primary. Toggling it off and on returned the same host to DISPLAY2 at [-445,20,-20,895] (120 DPI), with the same task paused at 00:05. The saved monitor key survived the fallback. The original Automatic preference and two-display layout were restored. This is a Windows active topology test. An enumerated physical HDMI unplug, strict visual continuity and final packaged integration remain open.
