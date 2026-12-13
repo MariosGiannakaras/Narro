@@ -12,7 +12,7 @@
 | M7 validation | 16226432429 | 72985938c25530e86b10839fc4e9d0de8dc22984860b48bd80c4a5b4ecfd1a1a | 13c1437d6065d9d89d4f2d8729a7537b75cad3aa617dd378ddd9f8cf86abf496 |
 | M1 diagnostic (no physical-observability) | 16225577174 | 6f49684bee934b087de219d0f5f1e16cb5089e1bb57fc980808914b6cfce4b85 | b21740eee8ef1ba4450cc7f5e32d10b444491e36f3b9b3be881d3d380581c7aa |
 
-**Current candidate TECHNICALLY ADMITTED; host Q0 NOT RUN.** Manifest/MSI/NSIS/controller/uploader identities in admission receipt.
+**Current candidate TECHNICALLY ADMITTED; host Q0 PASS on Dec9.** Exact package and live Windows acquisition confirmed. The [December 13 Windows receipt](work-log/2026-12-13-pr524-windows-residual-results.md) records the scoped Focus/Timer/Reports and caption passes, B17 Fun GIF retention failure, and incomplete local recording. Physical monitor and independent gates stay open.
 
 **Prior admitted source (HISTORICAL):** cb0051c862aa950992291898302193aeb683b18c CI48159272912 3/3 SUCCESS; physical16217358000, M7 validation16217248448, M1 diagnostic16220392536 (14/14 manifested payloads verified), visual16220170144 PASS. [Exact prior admission receipt](work-log/2026-12-08-chatgpt-reports-filter-admission-and-final-residual-routing.md). Do not select these as current replacement packages. Historical PR522/earlier PR524 receipts retained, PR523 closed/restored, cffa97c run48139130964 historical FAIL.
 
