@@ -13,3 +13,9 @@ The same admitted physical package was used on Windows 10, with the primary disp
 | M7 physical cable enumeration | **NOT RUN.** The current task excludes tests needing the user's physical intervention. The earlier Windows-managed hidden Timer recovery remains scoped to its verified local build. |
 
 The non-HDMI checks above close specific functional evidence gaps. PR524 remains a held draft, and no M10 activation is implied. The recordings used for frame analysis remained local.
+
+## B17 keyboard follow-up
+
+Reproduced the keyboard sequence on the earlier PR524 package: after switching Notification alerts, Tab jumped to Close Preferences. In the corrected PR526 local Windows executable (source ed2abbb919b5943cf1a46fe6c8f7980d3d062963, SHA-256 422021c14a6ba1bd558837d5d7b15e1de1e2cb94548b1edafc824dfb92bc8e39), switching alerts OFF made Tab advance to Schedule reminders. Shift+Tab returned to Notification alerts. Space switched it back ON without losing focus, and Tab advanced to Notification sound volume. Futuristic Ding reappeared. The original ON setting was restored in the isolated M7Local profile.
+
+The local Chromium Preferences fixture passed focus retention while pending and after completion, with repeated activation suppressed. TypeScript, Vite, theme settings, loading layout and overlay checks passed. The fix is on draft [PR526](https://github.com/MariosGiannakaras/Narro/pull/526). Integrated packaged acceptance remains open.

@@ -2,7 +2,7 @@
 
 ## December 13 — Windows follow-up without HDMI
 
-[Latest native receipt](work-log/2026-12-13-pr524-non-hdmi-windows-followup.md) adds packaged Quick Task Enter/Today/Main consistency, Pomodoro/notification/reminder disclosure and retained values, and Add Session Escape/Enter focus return. Strict M7 cadence and independent source gates remain open. Physical HDMI and other user-dependent checks were outside this pass. PR524 remains held.
+[Latest native receipt](work-log/2026-12-13-pr524-non-hdmi-windows-followup.md) adds packaged Quick Task Enter/Today/Main consistency, Pomodoro/notification/reminder disclosure and retained values, and Add Session Escape/Enter focus return. [Draft PR526](https://github.com/MariosGiannakaras/Narro/pull/526) corrects post-toggle keyboard focus; local Windows verification passed. Strict M7 cadence and independent source gates remain open. Physical HDMI and other user-dependent checks were outside this pass. PR524 remains held.
 
 ## December 13 — PR524 integrated correction
 
