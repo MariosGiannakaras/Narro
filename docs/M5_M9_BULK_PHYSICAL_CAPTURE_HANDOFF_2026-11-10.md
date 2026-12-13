@@ -5,7 +5,11 @@
 Use the [Windows batch workflow](WINDOWS_PHYSICAL_WORKFLOW.md) for grouping, dependency-specific stops, private-content holds and review. A local privacy hold permits independent clean captures while the affected packet awaits disposition.
 
 
-## December 8 — selected integrated source and residual closure route
+## December 13 — selected integrated source
+
+**Current PR524 head \`a3295d0e461018a2ed9fd25f973152b8d20b9b98\`.** Exact [CI49074562556](https://github.com/MariosGiannakaras/Narro/actions/runs/49074562556) 3/3 PASS. Physical artifact 16660082815; M7 validation 16660192278; M1 diagnostic 16660342161. Host Q0 and bounded exact-package retest completed. [Package table and scoped Windows results](../work-log/2026-12-13-pr524-integrated-windows-followup.md). Use this revision for subsequent exact-package checks. Retain the strict M7, physical HDMI and independent source conditions below; reuse the later scoped proofs where applicable.
+
+## December 8 — prior package and residual closure route
 
 **Current selected PR524 exact `aa10793df82e61006d33a11a5525f9dba349c871` TECHNICALLY ADMITTED; host Q0 NOT RUN.** [CI48173643621](https://github.com/MariosGiannakaras/Narro/actions/runs/48173643621) attempt1 all three gates SUCCESS; three actual packages, 14/14 payloads independently verified; both themes caption screenshot and DOM PASS. [Exact admission receipt](../work-log/2026-12-09-chatgpt-main-caption-technical-admission.md). These replace all older source/package routes below.
 
