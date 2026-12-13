@@ -134,17 +134,36 @@ fn invalid_update_is_rejected_before_existing_preferences_are_replaced() {
     let original = initialize_preferences(&mut conn, T1).expect("initialize preferences");
 
     let mut invalid = original.payload.clone();
-    invalid.celebration.fun_gif = true;
-    invalid.celebration.show_success_screen = false;
+    invalid.celebration.success_sound_volume_percent = 101;
     assert!(matches!(
         save_preferences(&mut conn, invalid, T2),
-        Err(PreferenceStoreError::FunGifRequiresSuccessScreen)
+        Err(PreferenceStoreError::InvalidVolume(
+            "celebration.success_sound_volume_percent",
+            101
+        ))
     ));
 
     let persisted = get_preferences(&conn)
         .expect("load preferences after rejected update")
         .expect("preferences still exist");
     assert_eq!(persisted, original);
+}
+
+#[test]
+fn fun_gif_preference_can_be_saved_while_success_screen_is_hidden() {
+    let mut conn = Connection::open_in_memory().expect("open in-memory database");
+    run_migrations(&mut conn).expect("migrate database");
+    let mut payload = initialize_preferences(&mut conn, T1)
+        .expect("initialize preferences")
+        .payload;
+    payload.celebration.show_success_screen = false;
+    payload.celebration.fun_gif = true;
+    save_preferences(&mut conn, payload.clone(), T2).expect("save hidden GIF preference");
+
+    let persisted = get_preferences(&conn)
+        .expect("load preferences")
+        .expect("preferences still exist");
+    assert_eq!(persisted.payload, payload);
 }
 
 #[test]
