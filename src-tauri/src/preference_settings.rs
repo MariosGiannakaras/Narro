@@ -287,9 +287,6 @@ fn apply_patch(payload: &mut PreferencesPayload, prepared: &PreparedPatch) {
     }
     if let Some(value) = patch.show_success_screen {
         payload.celebration.show_success_screen = value;
-        if !value {
-            payload.celebration.fun_gif = false;
-        }
     }
     if let Some(value) = patch.fun_gif {
         payload.celebration.fun_gif = value;
@@ -528,18 +525,20 @@ mod tests {
     }
 
     #[test]
-    fn turning_off_success_screen_clears_nested_fun_gif() {
+    fn toggling_success_screen_preserves_saved_fun_gif() {
         let mut payload = PreferencesPayload::default();
         payload.celebration.show_success_screen = true;
         payload.celebration.fun_gif = true;
-        let prepared = prepare_patch(PreferenceSettingsPatch {
-            show_success_screen: Some(false),
-            ..PreferenceSettingsPatch::default()
-        })
-        .expect("prepare patch");
-        apply_patch(&mut payload, &prepared);
-        assert!(!payload.celebration.show_success_screen);
-        assert!(!payload.celebration.fun_gif);
+        for enabled in [false, true] {
+            let prepared = prepare_patch(PreferenceSettingsPatch {
+                show_success_screen: Some(enabled),
+                ..PreferenceSettingsPatch::default()
+            })
+            .expect("prepare patch");
+            apply_patch(&mut payload, &prepared);
+            assert_eq!(payload.celebration.show_success_screen, enabled);
+            assert!(payload.celebration.fun_gif);
+        }
     }
 
     #[test]
