@@ -122,7 +122,8 @@
   transform: translateX(16px);
 }
 
-.preference-settings__switch:disabled {
+.preference-settings__switch:disabled,
+.preference-settings__switch[aria-disabled="true"] {
   cursor: default;
   opacity: 0.5;
 }

@@ -33,11 +33,13 @@ function Switch({
   disabled = false,
   label,
   onChange,
+  saving,
 }: {
   checked: boolean;
   disabled?: boolean;
   label: string;
   onChange: (checked: boolean) => void;
+  saving: boolean;
 }) {
   return (
     <button
@@ -47,8 +49,11 @@ function Switch({
       aria-checked={checked}
       aria-label={label}
       disabled={disabled}
+      aria-disabled={saving || undefined}
       data-switch-state={checked ? "on" : "off"}
-      onClick={() => onChange(!checked)}
+      onClick={() => {
+        if (!saving) onChange(!checked);
+      }}
     >
       <span aria-hidden="true" />
     </button>
@@ -215,7 +220,7 @@ export function BlitzPanelPreferenceSection({
       >
         <Switch
           checked={snapshot.general.rememberTimerPositionOnRestart}
-          disabled={pendingKey !== null}
+          saving={pendingKey !== null}
           label="Keep Floating Timer position after restarting Narro"
           onChange={(rememberTimerPositionOnRestart) =>
             onSave({ rememberTimerPositionOnRestart }, "timerPositionRestart")}
@@ -241,7 +246,7 @@ export function GeneralPreferenceRows({
       >
         <Switch
           checked={snapshot.general.openOnLogin}
-          disabled={pendingKey !== null}
+          saving={pendingKey !== null}
           label="Start Narro with Windows"
           onChange={(openOnLogin) => onSave({ openOnLogin }, "openOnLogin")}
         />
@@ -249,7 +254,7 @@ export function GeneralPreferenceRows({
       <Row title="Hide EST / Time Taken" detail="Keep task timing quieter until you hover or focus a task.">
         <Switch
           checked={snapshot.general.hideTaskTimes}
-          disabled={pendingKey !== null}
+          saving={pendingKey !== null}
           label="Hide task EST and Time Taken"
           onChange={(hideTaskTimes) => onSave({ hideTaskTimes }, "hideTaskTimes")}
         />
@@ -257,7 +262,7 @@ export function GeneralPreferenceRows({
       <Row infoGlyph title="Auto-parse EST from title" detail="Recognize a supported estimate suffix when creating a task.">
         <Switch
           checked={snapshot.general.autoParseEstFromTitle}
-          disabled={pendingKey !== null}
+          saving={pendingKey !== null}
           label="Auto-parse EST from task title"
           onChange={(autoParseEstFromTitle) => onSave({ autoParseEstFromTitle }, "autoParseEst")}
         />
@@ -303,7 +308,7 @@ export function LowerPreferenceSections({
         <Row title="Pomodoros" detail="Use sprint and break durations instead of task EST for new Focus starts.">
           <Switch
             checked={snapshot.focus.pomodoroEnabled}
-            disabled={busy}
+            saving={busy}
             label="Enable Pomodoros"
             onChange={(pomodoroEnabled) => onSave({ pomodoroEnabled }, "pomodoro")}
           />
@@ -339,7 +344,7 @@ export function LowerPreferenceSections({
         <Row title="Scrolling title on live timer" detail="Scroll long live-task titles instead of keeping them truncated.">
           <Switch
             checked={snapshot.focus.scrollingTitle}
-            disabled={busy}
+            saving={busy}
             label="Scrolling title on live timer"
             onChange={(scrollingTitle) => onSave({ scrollingTitle }, "scrollingTitle")}
           />
@@ -356,7 +361,7 @@ export function LowerPreferenceSections({
         <Row title="Timed alerts during a task" detail="Enable periodic local reminders while focused.">
           <Switch
             checked={snapshot.alerts.timedAlertsEnabled}
-            disabled={busy}
+            saving={busy}
             label="Timed task alerts"
             onChange={(timedAlertsEnabled) => onSave({ timedAlertsEnabled }, "timedAlerts")}
           />
@@ -401,7 +406,7 @@ export function LowerPreferenceSections({
         <Row title="Animated flash on timer" detail="Briefly highlight the active task and timer when a timed alert occurs.">
           <Switch
             checked={snapshot.alerts.animatedTimerFlash}
-            disabled={busy}
+            saving={busy}
             label="Animated timer flash"
             onChange={(animatedTimerFlash) => onSave({ animatedTimerFlash }, "timerFlash")}
           />
@@ -411,7 +416,7 @@ export function LowerPreferenceSections({
         <Row title="Notification alerts" detail="Allow local Windows notification alerts for relevant timer events.">
           <Switch
             checked={snapshot.alerts.notificationAlertsEnabled}
-            disabled={busy}
+            saving={busy}
             label="Notification alerts"
             onChange={(notificationAlertsEnabled) => onSave({ notificationAlertsEnabled }, "notificationAlerts")}
           />
@@ -453,7 +458,7 @@ export function LowerPreferenceSections({
         <Row title="Schedule reminders" detail="Enable local reminders for scheduled tasks.">
           <Switch
             checked={snapshot.alerts.scheduleRemindersEnabled}
-            disabled={busy}
+            saving={busy}
             label="Schedule reminders"
             onChange={(scheduleRemindersEnabled) => onSave({ scheduleRemindersEnabled }, "scheduleReminders")}
           />
@@ -482,7 +487,7 @@ export function LowerPreferenceSections({
         <Row title="Show success screen" detail="Show a completion message with options for what to do next.">
           <Switch
             checked={snapshot.celebration.showSuccessScreen}
-            disabled={busy}
+            saving={busy}
             label="Show success screen"
             onChange={(showSuccessScreen) => onSave({ showSuccessScreen }, "successScreen")}
           />
@@ -492,7 +497,8 @@ export function LowerPreferenceSections({
         <Row title="Fun GIF" detail="Show a brief offline celebration animation on the success screen." nested>
           <Switch
             checked={snapshot.celebration.funGif}
-            disabled={busy || !snapshot.celebration.showSuccessScreen}
+            disabled={!snapshot.celebration.showSuccessScreen}
+            saving={busy}
             label="Fun GIF on success screen"
             onChange={(funGif) => onSave({ funGif }, "funGif")}
           />
@@ -528,7 +534,7 @@ export function LowerPreferenceSections({
             )}
             <Switch
               checked={snapshot.celebration.successSoundEnabled}
-              disabled={busy}
+              saving={busy}
               label="Success sound effect"
               onChange={(successSoundEnabled) => onSave(
                 { successSoundEnabled },
