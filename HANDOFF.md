@@ -1,5 +1,9 @@
 # Current independent recording review · 2026-11-29
 
+## December 13 — Main pointer Snap and M1 steady state
+
+[Current Windows receipt](work-log/2026-12-13-pr524-main-snap-and-m1-quiet.md). Actual right/bottom pointer resize and top/upper-right mouse Snap with restore PASS on the admitted PR524 package at 100%. The matching isolated quiet package yielded three valid M1 runs, median 0.059% of total CPU and 237.2 MiB private. Strict M7 and HDMI remain open. PR526 exact-head rerun passed the fast gate and entered Windows packaging.
+
 ## December 13 — Windows follow-up without HDMI
 
 [Latest native receipt](work-log/2026-12-13-pr524-non-hdmi-windows-followup.md) adds packaged Quick Task Enter/Today/Main consistency, Pomodoro/notification/reminder disclosure and retained values, and Add Session Escape/Enter focus return. [Draft PR526](https://github.com/MariosGiannakaras/Narro/pull/526) corrects post-toggle keyboard focus; local Windows verification passed. Strict M7 cadence and independent source gates remain open. Physical HDMI and other user-dependent checks were outside this pass. PR524 remains held.
