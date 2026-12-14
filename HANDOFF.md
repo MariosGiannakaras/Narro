@@ -1,5 +1,9 @@
 # Current independent recording review · 2026-11-29
 
+## December 14 — exact Windows Focus capture and original Preferences review
+
+[Windows capture, source comparison and branch package receipt](work-log/2026-12-14-pr524-m7-capture-and-b17-source-review.md). Exact admitted PR524 build at 87bb652 passed the exercised Focus routes, paused identity and settled no-horizontal-overflow checks. Six recorded windows had no predominantly white header after arrival; strict continuity and OBS01 remain INCONCLUSIVE because capture timestamps repeated and positive gaps reached 31 ms. Original B17 evidence corroborates the tested hierarchy and Pomodoro disclosure. Branch CI passed 3/3 and its rebuilt packages verified 14/14; the host verdict is scoped to the previously admitted physical EXE. PR524 remains held.
+
 ## December 13 — PR526 accepted in the held PR524 branch
 
 [Exact package, native B17 and Focus receipt](work-log/2026-12-13-pr526-integrated-preferences-and-focus.md). Current PR524 head 87bb65207b5a3a03059bfbdbfc9d0a8b260539c9, exact Windows CI 3/3, packages 14/14. All five B17 parent-switch focus and retention paths passed on the packaged Windows executable. The Focus smoke preserved the same paused task and window identities. PR524 stays draft and held before main merge. Strict M7, independent source gates and physical HDMI remain open.
