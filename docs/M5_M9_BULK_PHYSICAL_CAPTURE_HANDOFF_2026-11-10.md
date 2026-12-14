@@ -1,5 +1,9 @@
 # M5–M9 bulk native physical capture — executable launch sheet
 
+## December 15 — exact PR524 Focus, Timer and display placement batch
+
+[Verified exact Windows batch](../work-log/2026-12-15-pr524-windows-placement-batch.md). Reuse the physical 16698643339 primary selection and 100% placement evidence, current Focus/Timer functional endpoints and prior unaffected receipts. Keep HDMI/restart, strict continuity and independent source evidence separate. Eight counted rows remain.
+
 ## December 14 — exact PR524 Notes, Focus and Main lifecycle
 
 Current exact PR524 artifact 16698643339 has a [verified Windows functional receipt](../work-log/2026-12-14-pr524-m6-notes-main-recreation.md). Reuse Notes ownership, Main readback, list selection, paused identity, primary/right readback and Main recreation. B17 is scoped accepted from current source/rendered and packaged receipts, leaving eight counted rows. Keep independent and strict M7 gates, HDMI/topology and resulting-main integration open. The older tables remain historical checkpoints.

@@ -1,5 +1,9 @@
 # Current independent recording review · 2026-11-29
 
+## December 15 — exact PR524 Focus, Timer and display placement batch
+
+[December 15 Windows receipt](work-log/2026-12-15-pr524-windows-placement-batch.md). Exact artifact 16698643339 passed Focus/Timer endpoints, paused identity, primary display selection and Left/Right placement. Automatic/Right restored. U-R04/U-R05 have supplementary current-source primary evidence and remain integration-only. Native drag INCONCLUSIVE in this run. Strict continuity/OBS01, independent source verdicts, real HDMI/topology, tray Quit and PR524 integration remain open. **41/49 scoped criteria accepted; eight remain.**
+
 ## December 14 — exact PR524 Notes, Focus and Main lifecycle
 
 [December 14 exact Windows receipt](work-log/2026-12-14-pr524-m6-notes-main-recreation.md). The exact artifact 16698643339 passed Notes Focus→Main persistence, Test list and paused identity, primary/right readback, and Main destroy/recreate via single-instance invocation with the same surviving Focus HWND. B17 reconciled to **41/49 scoped criteria accepted; eight open (0/1/5/2/0)**. M6 topology, strict M7/OBS01, independent source verdicts, physical HDMI and PR524 integration remain open.
