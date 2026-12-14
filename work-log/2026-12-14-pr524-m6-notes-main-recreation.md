@@ -1,0 +1,17 @@
+# December 14 exact Windows M6 and Main lifecycle follow-up
+
+Selected [PR524](https://github.com/MariosGiannakaras/Narro/pull/524) exact head `87bb65207b5a3a03059bfbdbfc9d0a8b260539c9`. Branch-CI physical artifact 16698643339, [CI49165261704](https://github.com/MariosGiannakaras/Narro/actions/runs/49165261704), EXE SHA256 `9f4cf64806f34f56af48500601547c758eda77fecc6a9f9af07a8eec3598eb01`. The admitted binary reported the exact source and physical-observability feature in PID 16608. Current Windows configuration and existing displays were used.
+
+| Acceptance scope | On-host result |
+|---|---|
+| Focus list, paused identity and existing Quick Task projection | **PASS.** Board entered Focus. Switching All Lists to Test narrowed the queue, displayed the existing Quick Task in Today and kept the same M7 C5 CI873 synthetic task paused at 24:37. |
+| Notes ownership and Main consistency | **PASS.** Saved one synthetic note from Focus, read it back from the same paused card in Main, and independently confirmed one SQLite note joined to the original task. |
+| Main close, destruction, recreation and Focus survival | **PASS with single-instance invocation.** Main restored from Focus first used HWND 1837526. Its caption Close destroyed that HWND at trace sequence 1431 while PID 16608 remained active. Launching the same EXE again returned a new Main HWND 853414 in PID 16608. Re-entry used the original Focus HWND 1114230, the selected Test list, and the same paused 24:37. The before/after raster handoff markers are 477/480 and 2050/2053. |
+| Current monitor and edge readback | **PASS for observed configuration.** Quick Preferences showed Automatic primary and Right selected, with correctly named LG ULTRAGEAR and LG TV cards and distinct thumbnails. This is supplementary readback for U-R04/U-R05. Their prior physical placement evidence remains in the ledger and their resulting-main integration gates remain open. |
+| Remaining coverage | **NOT RUN** on this pass for physical HDMI/topology, tray-menu Show/Quit, and strict M7/OBS01 frame continuity. The held PR524 and independent source gates retain their previous dispositions. |
+
+The focused M6 results close these functional paths. The combined M6 integration row still includes topology and other required runtime scope. Main caption close/recreate is now evidenced via single-instance invocation. Direct tray-menu actions remain unverified.
+
+B17 is already checked in the acceptance ledger. The [live source and package receipts](2026-12-14-pr524-gdi-and-blitzit-b17.md) confirm all five parent disclosures and same-session child retention. Narro post-save focus is covered by the [exact build receipt](2026-12-13-pr526-integrated-preferences-and-focus.md). This reconciles the stale scoped bulk count to **41/49 accepted, eight open (0/1/5/2/0)**. Original source restart and keyboard parity retain their stated limits. This updates the scoped row count. The milestone count remains 4/10.
+
+The [verified draft evidence](https://github.com/MariosGiannakaras/Narro/releases/tag/untagged-06608ca62b6b734de6a9) contains 10 files, asset 879519393, 86,380 bytes and ZIP SHA256 `7357db124947b20b9bf522ebb74ee51be713ed81cca0041f387c052fc4017928`. It includes exact package admission, native trace and the scope receipt. There was no video in this functional pass. The synthetic note remains in the QA task. The owned runtime was stopped after checking. No product code change, merge, or M10 activation.

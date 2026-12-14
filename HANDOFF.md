@@ -1,5 +1,9 @@
 # Current independent recording review · 2026-11-29
 
+## December 14 — exact PR524 Notes, Focus and Main lifecycle
+
+[December 14 exact Windows receipt](work-log/2026-12-14-pr524-m6-notes-main-recreation.md). The exact artifact 16698643339 passed Notes Focus→Main persistence, Test list and paused identity, primary/right readback, and Main destroy/recreate via single-instance invocation with the same surviving Focus HWND. B17 reconciled to **41/49 scoped criteria accepted; eight open (0/1/5/2/0)**. M6 topology, strict M7/OBS01, independent source verdicts, physical HDMI and PR524 integration remain open.
+
 ## December 14 — exact PR524 high-cadence Windows capture
 
 [Windows Graphics Capture and historical source receipt](work-log/2026-12-14-pr524-wgc-gate7-followup.md). Exact artifact 16698643339 passed the exercised Focus endpoints and preserved the paused task at 24:37. Both recordings are verified in the access-controlled draft. The later six-window capture peaks at 14 ms between frames on the 144 Hz display, leaving strict M7 and OBS01 inconclusive. The old PR419/437 rectangular stage blits are corrected in the tested PR524 source. Independent source verdicts, the HDMI case and the PR524 merge hold remain.

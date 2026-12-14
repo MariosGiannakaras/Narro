@@ -1,5 +1,9 @@
 # M5–M9 bulk native physical capture — executable launch sheet
 
+## December 14 — exact PR524 Notes, Focus and Main lifecycle
+
+Current exact PR524 artifact 16698643339 has a [verified Windows functional receipt](../work-log/2026-12-14-pr524-m6-notes-main-recreation.md). Reuse Notes ownership, Main readback, list selection, paused identity, primary/right readback and Main recreation. B17 is scoped accepted from current source/rendered and packaged receipts, leaving eight counted rows. Keep independent and strict M7 gates, HDMI/topology and resulting-main integration open. The older tables remain historical checkpoints.
+
 **Windows physical checks (current host, 2026-12-08).** Run each physical scenario once on the current Windows configuration with the user's usual visual effects and animations enabled, Windows display scaling at 100%, and Narro/WebView zoom at 100%. Verify and record the actual settings before capture. Preserve system preferences and omit forced motion flags, alternate zoom levels and duplicate normal/reduced-motion runs. This rule supersedes older capture matrices and handoffs for this host. Report coverage only for the configuration observed.
 
 Use the [Windows batch workflow](WINDOWS_PHYSICAL_WORKFLOW.md) for grouping, dependency-specific stops, private-content holds and review. A local privacy hold permits independent clean captures while the affected packet awaits disposition.
