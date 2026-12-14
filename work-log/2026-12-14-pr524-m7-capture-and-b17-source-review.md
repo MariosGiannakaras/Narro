@@ -17,7 +17,7 @@ A 90-second Desktop Duplication crop requested 144 fps against our Notepad backd
 | Compact → Panel | 102 | 28 ms | 0 |
 | Board re-entry | 102 | 29 ms | 0 |
 
-Sampled visual review showed the Board raster followed by the expected Panel on both entries and the intended compact/expanded endpoints. Panel body compression recurred in the protected intermediate staging; earlier analysis identifies tall cleanplate scaling as its source. Strict Gate7 and OBS01 remain **INCONCLUSIVE**. The cropped recorder had 1,546 non-increasing timestamp pairs over 9,941 frames, including 90 in the six reviewed windows. The capture cannot resolve every display refresh, ordinary-speed perceptibility or the full-screen outgoing Main handoff. The original MKV and technical traces remain local. The independent PR389/419/437 source verdicts are unchanged. Physical HDMI was outside the run.
+Sampled visual review showed the Board raster followed by the expected Panel on both entries and the intended compact/expanded endpoints. Panel body compression recurred in the protected intermediate staging; earlier analysis identifies tall cleanplate scaling as its source. Strict Gate7 and OBS01 remain **INCONCLUSIVE**. The cropped recorder had 1,546 non-increasing timestamp pairs over 9,941 frames, including 90 in the six reviewed windows. The capture cannot resolve every display refresh, ordinary-speed perceptibility or the full-screen outgoing Main handoff. The original MKV, technical traces and analysis were uploaded together in the verified draft release linked below. The independent PR389/419/437 source verdicts are unchanged. Physical HDMI was outside the run.
 
 ## B17 original Blitzit comparison
 
@@ -34,3 +34,9 @@ Reviewed the protected original VE-014 Preferences tutorial and current v2.6.69 
 | M1 diagnostic | 16698697667 | 063ca6146450a04bb19d8ce8447b86535f8569ee0ed5c96694d003d25fb2f582 |
 
 These executables have different hashes from the previously admitted dispatch artifacts, so branch-CI artifact verification is technical admission only. The physical verdict in this receipt belongs to artifact 16675281811. PR524 remained held before main merge and M10 remains inactive.
+
+## Verified delivery
+
+GitHub draft release 481226195, asset 878317535, 28 manifested files, 4483454 bytes. ZIP SHA-256 796f83b420a545ac5209996f2a975ae83da9984cba1c5bd374617791709a5230. [Draft evidence release](https://github.com/MariosGiannakaras/Narro/releases/tag/untagged-5b02190bbb05dc5b99d2).
+
+The frozen packet preserves the incomplete timing verdict, original recording and indices, technical traces, derived reference review, and candidate provenance.
