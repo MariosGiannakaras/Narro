@@ -1,5 +1,9 @@
 # TODO - existing M1-M12 requirements and acceptance ledger
 
+## December 14 — Windows M7 follow-up
+
+[Windows Graphics Capture and historical source receipt](work-log/2026-12-14-pr524-wgc-gate7-followup.md). Exercised Focus endpoints and paused identity PASS on exact PR524. Strict M7 refresh-level continuity and OBS01 remain INCONCLUSIVE. Independent source gates and physical HDMI remain open. No milestone checkbox change.
+
 **2026-12-08 — current bulk closure checkpoint:** 4/10 milestones accepted; **9 M5–M9 criteria OPEN (0/1/5/3/0)** after forty scoped reference/control acceptances using actual original screenshots, CI fixture and prior native receipts. Independent physical-before-merge and exact integration gates remain OPEN; no new native execution or complete-source-parity claim. See [December 8 direct reference review](work-log/2026-12-08-chatgpt-bulk-closure-integration-and-static-review.md) , [Preferences/Reports follow-up](work-log/2026-12-08-chatgpt-preferences-reports-reference-closure.md) and current HANDOFF. M10 separate approval; M11/M12 inactive.
 
 [December 8 Reports and sound receipt](work-log/2026-12-08-chatgpt-reports-and-success-local-disposition.md): five additional scoped Narro-local control/date/metric/focus acceptances; source-unknown register remains authoritative.

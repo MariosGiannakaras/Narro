@@ -1,5 +1,9 @@
 # Current independent recording review · 2026-11-29
 
+## December 14 — exact PR524 high-cadence Windows capture
+
+[Windows Graphics Capture and historical source receipt](work-log/2026-12-14-pr524-wgc-gate7-followup.md). Exact artifact 16698643339 passed the exercised Focus endpoints and preserved the paused task at 24:37. Both recordings are verified in the access-controlled draft. The later six-window capture peaks at 14 ms between frames on the 144 Hz display, leaving strict M7 and OBS01 inconclusive. The old PR419/437 rectangular stage blits are corrected in the tested PR524 source. Independent source verdicts, the HDMI case and the PR524 merge hold remain.
+
 ## December 14 — live source B17 and exact branch-CI GDI verification
 
 [Live Blitzit and Windows GDI receipt](work-log/2026-12-14-pr524-gdi-and-blitzit-b17.md). Both Narro and installed Blitzit v2.6.69 passed all five B17 rendered disclosure and retained-child-value paths. Exact branch-CI physical artifact 16698643339 passed the exercised Focus routes and paused identity. GDI produced monotonic timestamps at approximately 60 fps, leaving strict M7 open at the current display refresh. Original PR389/419/437 receipts are reverified and retain independent verdicts. The monitor no-preview renderer fallback passed in both themes. PR524 remains held before main merge.
