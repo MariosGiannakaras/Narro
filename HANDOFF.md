@@ -1,5 +1,9 @@
 # Current independent recording review · 2026-11-29
 
+## December 14 — live source B17 and exact branch-CI GDI verification
+
+[Live Blitzit and Windows GDI receipt](work-log/2026-12-14-pr524-gdi-and-blitzit-b17.md). Both Narro and installed Blitzit v2.6.69 passed all five B17 rendered disclosure and retained-child-value paths. Exact branch-CI physical artifact 16698643339 passed the exercised Focus routes and paused identity. GDI produced monotonic timestamps at approximately 60 fps, leaving strict M7 open at the current display refresh. Original PR389/419/437 receipts are reverified and retain independent verdicts. The monitor no-preview renderer fallback passed in both themes. PR524 remains held before main merge.
+
 ## December 14 — exact Windows Focus capture and original Preferences review
 
 [Windows capture, source comparison and branch package receipt](work-log/2026-12-14-pr524-m7-capture-and-b17-source-review.md). Exact admitted PR524 build at 87bb652 passed the exercised Focus routes, paused identity and settled no-horizontal-overflow checks. Six recorded windows had no predominantly white header after arrival; strict continuity and OBS01 remain INCONCLUSIVE because capture timestamps repeated and positive gaps reached 31 ms. Original B17 evidence corroborates the tested hierarchy and Pomodoro disclosure. Branch CI passed 3/3 and its rebuilt packages verified 14/14; the host verdict is scoped to the previously admitted physical EXE. PR524 remains held.
