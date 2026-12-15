@@ -1,5 +1,11 @@
 # Current independent recording review · 2026-11-29
 
+**2026-12-15 — current M1–M9 closure checkpoint:** M1–M4 accepted (**4/10**); **41/49 scoped M5–M9 criteria accepted; eight OPEN (0/1/5/2/0)**. M5/M9 counted standalone rows exhausted, not milestone closure. PR524 remains a held draft, exact head `183116e0317e786282190cb14504d63777c61153`, [CI49479718429](https://github.com/MariosGiannakaras/Narro/actions/runs/49479718429) **3/3 SUCCESS**. Physical artifact 16851373806 (ZIP SHA256 `727c9ec341004071c2feb217da9c1848f33fd9176fe95f4c70c3bdaf65568039`, EXE SHA256 `57e05386b89e8d8cf0f4fbedf7529b5b8188eca811914f992332c326f48ab896`) exact packaged ordinary Panel row correction PASS and diagnostic shutdown/new-PID paused-task recovery PASS. Strict M7/OBS01 INCONCLUSIVE; fresh pointer drag INCONCLUSIVE; actual tray Quit/dragged-position ON/OFF and real enumerated HDMI/topology NOT RUN on this package. M8 U-R04/U-R05 native evidence accepted within scope; integration-only OPEN. Independent PR389 INCONCLUSIVE and PR419/437 historical FAIL remain source-specific and held. Main chrome follow-up separate. User reports Codex has completed available work; remaining host actions need user assistance. ChatGPT owns independent source/evidence/integration work; do not rerun or simulate blocked host cases. [December 15 repository-side readiness review](work-log/2026-12-15-chatgpt-residual-source-integration-readiness.md). M10 requires separate approval; M11/M12 inactive.
+
+Source and exact CI green; no new confirmed ordinary-use product failure from the scoped row correction review. Explicit merge holds remain. See [HANDOFF](HANDOFF.md) for the one current route.
+
+The dated snapshots below are historical evidence, not current candidate instructions, counters, permissions, or a duplicate work queue. The current block above and current HANDOFF override their old state claims. Durable requirements and actual scoped evidence remain in force.
+
 ## December 9 — Main caption / bulk closure checkpoint
 
 **4/10 milestones accepted; 40/49 scoped criteria accepted; nine original M5–M9 criteria OPEN (0/1/5/3/0).** Two already native PASS, integration-only OPEN. Additional user-requested Main caption acceptance separately tracked, no denominator change.

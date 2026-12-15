@@ -16,4 +16,4 @@
 
 Old executable packets, kickoff prompts, duplicate tracker snapshots and closed cleanup metadata are retired from the current checkout. Git preserves exact dated content; these are not alternate controllers. Retained work logs document source/validation facts and limits, not a current NEXT queue. Four Markdown files bundled into validated artifacts remain real build inputs under CI_VALIDATION_STRATEGY.
 
-Application roles remain default437, independent A389/B419, upstream431/436 and design418. Recheck live heads; no branch merge, optional activation or acceptance follows from this index.
+Current integrated candidate: held PR524; see HANDOFF for exact source and artifacts. Historical default PR437, independent A389/B419 and upstream PR431/436/design418 retain their source-specific dispositions and holds. Recheck live heads; no branch merge, optional activation or acceptance follows from this index.
