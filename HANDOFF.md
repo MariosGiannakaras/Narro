@@ -1,5 +1,9 @@
 # Current independent recording review · 2026-11-29
 
+## December 15 — M7 Panel row correction passed in local Windows build
+
+[December 15 local Windows retest](work-log/2026-12-15-pr524-m7-native-row-fix.md). Exact source `183116e0317e786282190cb14504d63777c61153` at 100% passed the formerly visible Panel task row distortion on a local instrumented debug build. Native shutdown handler with CLOSED trace and new-PID paused-task recovery PASS via diagnostic probe. Pointer drag inconclusive; tray-menu path, moved-position retention and packaged Windows acceptance remain open. HDMI deferred.
+
 ## December 15 — M7 Panel row correction in draft PR524
 
 Exact draft [PR524](https://github.com/MariosGiannakaras/Narro/pull/524) head `183116e0317e786282190cb14504d63777c61153` now crops the taller Panel plate at native scale as the envelope changes. [CI run 49479718429](https://github.com/MariosGiannakaras/Narro/actions/runs/49479718429). See [the correction and retest checkpoint](work-log/2026-12-15-pr524-m7-native-row-fix.md). This supersedes the older selected candidate for future native verification. Exact artifact and affected physical acceptance are pending at this checkpoint. The historical visible FAIL is retained.
