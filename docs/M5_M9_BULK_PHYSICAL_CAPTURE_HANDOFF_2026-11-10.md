@@ -1,5 +1,16 @@
 # M5–M9 bulk native physical capture — executable launch sheet
 
+## December 15 — optional PTS review helper (pending independent CI/merge)
+
+[PR527](https://github.com/MariosGiannakaras/Narro/pull/527) adds a read-only timestamp mode to the existing optional frame analyzer. Use only a verified version of the script after admission; no new capture or product build is required to analyze a frozen packet. For the original controller CSV (not arbitrary custom WGC sidecars), run with the actual observed display refresh and media timestamp time-base in milliseconds, and each actual trace-aligned interval in video PTS seconds. Example only:
+
+```sh
+python scripts/analyze-focus-transition-frames.py --pts-csv media/video-pts.csv --refresh-hz 144 --timestamp-quantum-ms 1 --interval 0.02 0.20
+```
+
+Use repeated --interval flags for the required transition windows. Obtain the time-base from the actual original media/ffprobe stream, not guessed output decimal digits or requested recording FPS. Never interpolate, deduplicate, sort, or resample the original timestamps to pass. TIMING_COMPATIBLE_ONLY is not strict Gate7/OBS01 PASS; inspect original optical frames and alignment/coverage separately. INCONCLUSIVE includes gaps, duplicate timestamps, coarse resolution or unbracketed/missing samples. Existing 14–21 ms gaps at 144 Hz stay inconclusive; this helper does not repair acquisition. No changes to the exact PR524 physical package or outstanding native holds. [Review receipt](../work-log/2026-12-15-chatgpt-m7-pts-diagnostic-prephysical.md).
+
+
 **2026-12-15 — current M1–M9 closure checkpoint:** M1–M4 accepted (**4/10**); **41/49 scoped M5–M9 criteria accepted; eight OPEN (0/1/5/2/0)**. M5/M9 counted standalone rows exhausted, not milestone closure. PR524 remains a held draft, exact head `183116e0317e786282190cb14504d63777c61153`, [CI49479718429](https://github.com/MariosGiannakaras/Narro/actions/runs/49479718429) **3/3 SUCCESS**. Physical artifact 16851373806 (ZIP SHA256 `727c9ec341004071c2feb217da9c1848f33fd9176fe95f4c70c3bdaf65568039`, EXE SHA256 `57e05386b89e8d8cf0f4fbedf7529b5b8188eca811914f992332c326f48ab896`) exact packaged ordinary Panel row correction PASS and diagnostic shutdown/new-PID paused-task recovery PASS. Strict M7/OBS01 INCONCLUSIVE; fresh pointer drag INCONCLUSIVE; actual tray Quit/dragged-position ON/OFF and real enumerated HDMI/topology NOT RUN on this package. M8 U-R04/U-R05 native evidence accepted within scope; integration-only OPEN. Independent PR389 INCONCLUSIVE and PR419/437 historical FAIL remain source-specific and held. Main chrome follow-up separate. User reports Codex has completed available work; remaining host actions need user assistance. ChatGPT owns independent source/evidence/integration work; do not rerun or simulate blocked host cases. [December 15 repository-side readiness review](../work-log/2026-12-15-chatgpt-residual-source-integration-readiness.md). M10 requires separate approval; M11/M12 inactive.
 
 ## Remaining closure route (current, not a new test campaign)
