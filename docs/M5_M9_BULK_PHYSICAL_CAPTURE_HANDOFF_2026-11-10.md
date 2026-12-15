@@ -1,8 +1,8 @@
 # M5–M9 bulk native physical capture — executable launch sheet
 
-## December 15 — optional PTS review helper (merged; resulting-main CI pending)
+## December 15 — optional PTS review helper (merged and validated)
 
-[PR527](https://github.com/MariosGiannakaras/Narro/pull/527) passed exact-head CI 3/3 and merged at `adadecf8eec6f5ebdbb09c115f6e2fb01c7509a6`; [resulting-main CI49500484194](https://github.com/MariosGiannakaras/Narro/actions/runs/49500484194) is pending. The merged tool adds a read-only timestamp mode to the existing optional frame analyzer. Use only a verified version of the script after admission; no new capture or product build is required to analyze a frozen packet. For the original controller CSV (not arbitrary custom WGC sidecars), run with the actual observed display refresh and media timestamp time-base in milliseconds, and each actual trace-aligned interval in video PTS seconds. Example only:
+[PR527](https://github.com/MariosGiannakaras/Narro/pull/527) passed exact-head CI 3/3 and merged at `adadecf8eec6f5ebdbb09c115f6e2fb01c7509a6`; [resulting-main CI49500484194](https://github.com/MariosGiannakaras/Narro/actions/runs/49500484194) passed 3/3 on the exact merge SHA. The merged tool adds a read-only timestamp mode to the existing optional frame analyzer. The verified main version is available for offline review; no new capture or product build is required to analyze a frozen packet. For the original controller CSV (not arbitrary custom WGC sidecars), run with the actual observed display refresh and media timestamp time-base in milliseconds, and each actual trace-aligned interval in video PTS seconds. Example only:
 
 ```sh
 python scripts/analyze-focus-transition-frames.py --pts-csv media/video-pts.csv --refresh-hz 144 --timestamp-quantum-ms 1 --interval 0.02 0.20
