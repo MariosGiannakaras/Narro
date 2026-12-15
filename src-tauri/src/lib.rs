@@ -3081,6 +3081,16 @@ pub(crate) fn show_current_focus_surface(app_handle: &tauri::AppHandle) -> Comma
     } else {
         apply_focus_surface_presentation_internal(app_handle, presentation, None)?;
     }
+    // A minimized HWND can still report visible. Restore it before asking
+    // Windows to focus it, so Find Timer actually brings it back on screen.
+    if window
+        .is_minimized()
+        .map_err(|error| map_window_error(FOCUS_SURFACE_LABEL, "read minimized state", error))?
+    {
+        window
+            .unminimize()
+            .map_err(|error| map_window_error(FOCUS_SURFACE_LABEL, "restore", error))?;
+    }
     show_and_focus(&window)
 }
 
