@@ -140,7 +140,7 @@ pub(crate) fn compose_single_semantic_surface(
     let copied_rows = visible.height.min(source.size.height) as usize;
     let background_offset =
         (source.size.height as usize - 1) * source_stride + (source.size.width as usize / 2) * 4;
-    let background = &source.bgra[background_offset..background_offset + 4];
+    let background = source.bgra[background_offset..].as_chunks::<4>().0[0];
     let mut frame = vec![0; count];
     for (y, row) in frame.chunks_exact_mut(visible_stride).enumerate() {
         let painted_width = if y < copied_rows {
@@ -150,9 +150,7 @@ pub(crate) fn compose_single_semantic_surface(
         } else {
             0
         };
-        for pixel in row[painted_width..].chunks_exact_mut(4) {
-            pixel.copy_from_slice(background);
-        }
+        row[painted_width..].as_chunks_mut::<4>().0.fill(background);
     }
     Ok(frame)
 }
