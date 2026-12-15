@@ -1,5 +1,9 @@
 # Current independent recording review · 2026-11-29
 
+## December 15 — M7 ordinary Panel row correction passed in exact CI package
+
+[December 15 exact packaged Windows retest](work-log/2026-12-15-pr524-m7-native-row-fix.md#exact-ci-package-on-windows). Current PR524 head `183116e0317e786282190cb14504d63777c61153`, exact CI 3/3 and physical artifact 16851373806. Ordinary 100% reproduction PASS on the original synthetic task, paused 24:37. Diagnostic normal shutdown and new-PID state restoration PASS. Pointer drag inconclusive; tray menu and moved-position restart policy still unverified. Strict per-refresh, independent source verdicts and HDMI remain separate open scopes.
+
 ## December 15 — M7 Panel row correction passed in local Windows build
 
 [December 15 local Windows retest](work-log/2026-12-15-pr524-m7-native-row-fix.md). Exact source `183116e0317e786282190cb14504d63777c61153` at 100% passed the formerly visible Panel task row distortion on a local instrumented debug build. Native shutdown handler with CLOSED trace and new-PID paused-task recovery PASS via diagnostic probe. Pointer drag inconclusive; tray-menu path, moved-position retention and packaged Windows acceptance remain open. HDMI deferred.

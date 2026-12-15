@@ -1,5 +1,9 @@
 # M5–M9 bulk native physical capture — executable launch sheet
 
+## December 15 — M7 ordinary Panel row correction passed in exact CI package
+
+[Exact retest and proof](../work-log/2026-12-15-pr524-m7-native-row-fix.md#exact-ci-package-on-windows). Select physical artifact 16851373806 at `183116e0317e786282190cb14504d63777c61153`. Earlier candidate 16698643339 is historical for changed Panel motion.
+
 ## December 15 — exact PR524 Focus, Timer and display placement batch
 
 [Verified exact Windows batch](../work-log/2026-12-15-pr524-windows-placement-batch.md). Reuse the physical 16698643339 primary selection and 100% placement evidence, current Focus/Timer functional endpoints and prior unaffected receipts. Keep HDMI/restart, strict continuity and independent source evidence separate. Eight counted rows remain.
