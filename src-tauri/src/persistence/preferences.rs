@@ -21,7 +21,6 @@ pub enum PreferenceStoreError {
     InvalidSoundId(&'static str),
     InvalidDuration(&'static str, u32),
     InvalidVolume(&'static str, u8),
-    FunGifRequiresSuccessScreen,
     MissingAfterWrite,
 }
 
@@ -68,9 +67,6 @@ impl Display for PreferenceStoreError {
                     formatter,
                     "preference volume is invalid for {field}: {percent}"
                 )
-            }
-            Self::FunGifRequiresSuccessScreen => {
-                formatter.write_str("fun GIF preference requires the success screen to be enabled")
             }
             Self::MissingAfterWrite => {
                 formatter.write_str("preferences disappeared after persistence write")
@@ -204,9 +200,6 @@ pub fn validate_preferences(payload: &PreferencesPayload) -> Result<(), Preferen
         "celebration.success_sound_volume_percent",
         payload.celebration.success_sound_volume_percent,
     )?;
-    if payload.celebration.fun_gif && !payload.celebration.show_success_screen {
-        return Err(PreferenceStoreError::FunGifRequiresSuccessScreen);
-    }
     Ok(())
 }
 
@@ -347,16 +340,6 @@ mod tests {
     use crate::persistence::run_migrations;
 
     const NOW: &str = "2026-09-05T14:00:00Z";
-
-    #[test]
-    fn invalid_nested_celebration_state_is_rejected() {
-        let mut payload = PreferencesPayload::default();
-        payload.celebration.fun_gif = true;
-        assert!(matches!(
-            validate_preferences(&payload),
-            Err(PreferenceStoreError::FunGifRequiresSuccessScreen)
-        ));
-    }
 
     #[test]
     fn invalid_duration_and_control_token_are_rejected() {

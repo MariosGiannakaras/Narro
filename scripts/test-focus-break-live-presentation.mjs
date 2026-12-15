@@ -50,6 +50,12 @@ assert(panel.includes("key={liveTask.id}"),
 assert(panel.includes("const doneTasks = board.done.tasks;")
   && panel.includes("{board.done.count}/{totalCount} Done"),
   "completed task progress stays tied to the authoritative Board even if a real closed Break is shown as separate session history");
+const liveActions = fs.readFileSync("src/FocusLiveActions.tsx", "utf8");
+assert.match(
+  liveActions,
+  /<div hidden=\{timerState === "break"\} inert=\{timerState === "break"\}>\s*<FocusLiveSubtasks[\s\S]*?interactionPending=\{timerState === "break"\}[\s\S]*?<\/div>/,
+  "Keep the interrupted work draft mounted but hidden/inert and block subtask mutations during Break",
+);
 console.log("U21 Focus Break presentation is view-only and the suspended task stays noninteractive.");
 // U23 planned duration belongs to the active Break, not cumulative/remaining ledger.
 const breakTimer = {

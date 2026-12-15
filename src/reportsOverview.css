@@ -168,9 +168,36 @@
   border-color: var(--color-accent-solid);
 }
 
-.reports-overview__list-badges { display: inline-flex; align-items: center; min-width: 1.5rem; margin-right: auto; }
-.reports-overview__list-badge { --report-list-badge-color: var(--color-accent-solid); flex: 0 0 .85rem; display: inline-block; width: .85rem; height: .85rem; border: 1px solid var(--color-surface-raised); border-radius: var(--radius-control); background: var(--report-list-badge-color); }
-.reports-overview__list-badge + .reports-overview__list-badge { margin-left: -.3rem; }
+.reports-overview__list-badges {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  margin-right: auto;
+}
+
+/* Reuse the existing Board/Focus initial-chip sizing and typography. Do not
+   overlap initials: each selected list remains distinguishable by text. */
+.reports-overview__list-badge {
+  --report-list-badge-color: var(--color-accent-solid);
+  --report-list-badge-foreground: var(--color-text-primary);
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 1.35rem;
+  width: 1.35rem;
+  height: 1.35rem;
+  overflow: hidden;
+  border: 1px solid var(--color-surface-raised);
+  border-radius: var(--radius-control);
+  background: var(--report-list-badge-color);
+  color: var(--report-list-badge-foreground);
+  font-size: var(--font-size-metadata);
+  font-weight: var(--font-weight-semibold);
+  line-height: 1;
+}
+
+.reports-overview__list-menu .reports-overview__list-badges {
+  margin-right: 0;
+}
 
 .reports-overview__list-menu {
   position: absolute;
@@ -213,7 +240,6 @@
   font-weight: 700;
 }
 
-.reports-overview__list-menu i,
 .reports-overview__list-time-name i {
   width: 10px;
   height: 10px;
