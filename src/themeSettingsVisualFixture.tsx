@@ -109,7 +109,8 @@ const preferenceMonitors: MonitorDescriptor[] = [
   {
     key: "fixture-monitor-secondary",
     index: 1,
-    name: "Secondary display",
+    name: String.raw`\\.\DISPLAY2`,
+    friendlyName: "LG UltraFine 27UP850K",
     scaleFactor: 1.25,
     position: { x: 1920, y: 0 },
     size: { width: 2560, height: 1440 },
@@ -176,7 +177,6 @@ flushSync(() => {
           monitors={preferenceMonitors}
           pendingKey={null}
           onSave={() => undefined}
-          onRefreshMonitors={() => undefined}
         />
       )}
       generalChildren={(

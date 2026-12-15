@@ -24,7 +24,6 @@ type CommonProps = {
     patch: PreferenceSettingsPatch,
     key: PreferencePendingKey,
   ) => void | Promise<boolean>;
-  onRefreshMonitors: () => void;
 };
 
 const MINUTE_OPTIONS = [5, 10, 15, 20, 25, 30, 45, 60] as const;
@@ -113,7 +112,7 @@ function DurationSelect({
 }
 
 function monitorLabel(monitor: MonitorDescriptor): string {
-  const name = monitor.name?.trim() || `Display ${monitor.index + 1}`;
+  const name = monitor.friendlyName?.trim() || `Display ${monitor.index + 1}`;
   return `${name} · ${monitor.size.width}×${monitor.size.height} · ${Math.round(monitor.scaleFactor * 100)}%`;
 }
 
@@ -122,7 +121,6 @@ export function BlitzPanelPreferenceSection({
   monitors,
   pendingKey,
   onSave,
-  onRefreshMonitors,
 }: CommonProps) {
   const selected = snapshot.general.selectedMonitorKey ?? "";
   const resolvedSelectedMonitor = selected ? findSelectedMonitor(selected, monitors) : null;
@@ -135,9 +133,6 @@ export function BlitzPanelPreferenceSection({
           <p className="theme-settings__section-kicker type-metadata">Window placement</p>
           <h2 id="preferences-blitz-panel-title" className="type-section-title">Blitz Panel</h2>
         </div>
-        <button type="button" className="preference-settings__refresh motion-interactive" onClick={onRefreshMonitors}>
-          Refresh displays
-        </button>
       </div>
       <Row
         title="Monitor"
@@ -171,13 +166,17 @@ export function BlitzPanelPreferenceSection({
                   onClick={() => onSave({ selectedMonitorKey: monitor.key }, "monitor")}>
                   <span className="preference-settings__monitor-preview" aria-hidden="true">
                     <span className="preference-settings__monitor-preview-screen">
-                      <span data-preference-monitor-dimensions="true">
-                        {monitor.size.width}×{monitor.size.height}
-                      </span>
+                      {monitor.desktopPreviewDataUrl ? (
+                        <img src={monitor.desktopPreviewDataUrl} alt="" draggable={false} data-preference-monitor-desktop-preview="true" />
+                      ) : (
+                        <span data-preference-monitor-dimensions="true">
+                          {monitor.size.width}×{monitor.size.height}
+                        </span>
+                      )}
                     </span>
                   </span>
-                  <strong>Screen {monitor.index + 1}</strong>
-                  <span className="type-metadata">{monitor.name?.trim() || `Display ${monitor.index + 1}`}</span>
+                  <strong>{monitor.friendlyName?.trim() || `Screen ${monitor.index + 1}`}</strong>
+                  <span className="type-metadata">{monitor.size.width}×{monitor.size.height}</span>
                 </button>
               );
             })}
