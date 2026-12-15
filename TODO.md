@@ -1,5 +1,9 @@
 # TODO - existing M1-M12 requirements and acceptance ledger
 
+## December 15 — M7 ordinary-use visual finding at 100%
+
+[December 15 ordinary-use M7 receipt](work-log/2026-12-15-pr524-m7-ordinary-visual-verdict.md). Track the Panel body resampling symptom in the existing M7 transition row. Ordinary visual FAIL, settled endpoints PASS, strict per-refresh evidence INCONCLUSIVE. Drag/normal Quit still open and HDMI deferred.
+
 ## December 15 — exact PR524 Focus, Timer and display placement batch
 
 [December 15 Windows receipt](work-log/2026-12-15-pr524-windows-placement-batch.md). Exact-package primary display selection, edge placement and paused Focus/Timer endpoints PASS. Fresh drag and strict recording inconclusive. The checklist remains 41/49 and prior positive scope is preserved.

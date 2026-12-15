@@ -1,5 +1,9 @@
 # Current independent recording review · 2026-11-29
 
+## December 15 — M7 ordinary-use visual finding at 100%
+
+[December 15 ordinary-use M7 receipt](work-log/2026-12-15-pr524-m7-ordinary-visual-verdict.md). Exact artifact 16698643339 shows a visible temporary compression of list text during Panel ↔ Compact with system motion and 100% scaling/zoom. Ordinary visual criterion FAIL; exercised endpoints and paused 24:37 PASS. Strict per-refresh coverage remains INCONCLUSIVE. Drag and normal Quit/relaunch were conditional and not run; physical HDMI deferred. PR524 remains held and the count stays 41/49.
+
 ## December 15 — exact PR524 Focus, Timer and display placement batch
 
 [December 15 Windows receipt](work-log/2026-12-15-pr524-windows-placement-batch.md). Exact artifact 16698643339 passed Focus/Timer endpoints, paused identity, primary display selection and Left/Right placement. Automatic/Right restored. U-R04/U-R05 have supplementary current-source primary evidence and remain integration-only. Native drag INCONCLUSIVE in this run. Strict continuity/OBS01, independent source verdicts, real HDMI/topology, tray Quit and PR524 integration remain open. **41/49 scoped criteria accepted; eight remain.**
