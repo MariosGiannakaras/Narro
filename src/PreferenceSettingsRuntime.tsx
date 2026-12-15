@@ -45,7 +45,6 @@ type PreferenceSettingsRuntimeValue = {
   pendingKey: PreferencePendingKey | null;
   error: string | null;
   save: (patch: PreferenceSettingsPatch, key: PreferencePendingKey) => Promise<boolean>;
-  refreshMonitors: () => Promise<void>;
   retryInitialLoad: () => void;
 };
 
@@ -61,16 +60,6 @@ export function PreferenceSettingsRuntimeProvider({ children }: { children: Reac
   // Synchronous admission owner: React pendingKey only publishes on a later render.
   const saveInFlightRef = useRef(false);
   const initialReadInFlightRef = useRef(false);
-
-  const refreshMonitors = async () => {
-    try {
-      const next = await listPreferenceMonitors();
-      setMonitors(next);
-      setError(null);
-    } catch (failure: unknown) {
-      setError(formatInvokeError(failure));
-    }
-  };
 
   useEffect(() => {
     let disposed = false;
@@ -148,7 +137,7 @@ export function PreferenceSettingsRuntimeProvider({ children }: { children: Reac
 
   return (
     <PreferenceSettingsRuntimeContext.Provider
-      value={{ snapshot, monitors, loading, pendingKey, error, save, refreshMonitors, retryInitialLoad }}
+      value={{ snapshot, monitors, loading, pendingKey, error, save, retryInitialLoad }}
     >
       {children}
     </PreferenceSettingsRuntimeContext.Provider>

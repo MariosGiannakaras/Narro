@@ -53,6 +53,10 @@ export type MonitorDescriptor = {
   key: string;
   index: number;
   name: string | null;
+  /** Real model name when Windows supplies one; not a persistence identity. */
+  friendlyName?: string | null;
+  /** Read-only, ephemeral local desktop thumbnail; never stored. */
+  desktopPreviewDataUrl?: string | null;
   scaleFactor: number;
   position: PhysicalPoint;
   size: PhysicalSize;
