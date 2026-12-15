@@ -260,6 +260,28 @@ invariant(
   "explicit Focus and Find Timer reveal must restore a minimized native window before focusing it",
 );
 
+const rememberStart = placement.indexOf("fn remember_visible_timer_position(");
+const rememberEnd = placement.indexOf("pub fn restore_for_timer(", rememberStart);
+const rememberTimerPosition = placement.slice(rememberStart, rememberEnd);
+const minimizedSaveGuard = rememberTimerPosition.indexOf(".is_minimized()");
+const readCurrentTimerRect = rememberTimerPosition.indexOf("current_visible_rect(");
+invariant(
+  rememberStart >= 0 && rememberEnd > rememberStart && minimizedSaveGuard >= 0 && readCurrentTimerRect > minimizedSaveGuard,
+  "saving Timer placement must reject minimized HWNDs before reading their parked geometry",
+);
+
+const queueRecovery = topology.indexOf("fn schedule_display_recovery()");
+const recoveryCallback = topology.indexOf("run_on_main_thread(move ||", queueRecovery);
+const callbackSuspended = topology.indexOf("if display_recovery_suspended()", recoveryCallback);
+const releasePending = topology.indexOf("RECOVERY_PENDING.store(false", callbackSuspended);
+const recheckSuspension = topology.indexOf("if !display_recovery_suspended()", releasePending);
+const consumeDirty = topology.indexOf("RECOVERY_DIRTY.store(false", recoveryCallback);
+invariant(
+  queueRecovery >= 0 && recoveryCallback >= 0 && callbackSuspended >= 0
+    && releasePending > callbackSuspended && recheckSuspension > releasePending && consumeDirty > recheckSuspension,
+  "queued display recovery must recheck move protection before consuming the topology event",
+);
+
 const trayQuitBranch = lib.indexOf('} else if event.id() == "quit" {');
 const trayQuitSave = shutdown.indexOf("floating_placement::save_if_timer_visible(&app)");
 const timerFlush = shutdown.indexOf("service.checkpoint_before_normal_exit(&app)?");
