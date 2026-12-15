@@ -518,17 +518,32 @@ pub(crate) fn compose_panel(
     if eased <= 0.0 || eased >= 1.0 {
         return focus_mode_raster::compose(outgoing, incoming, visible, eased);
     }
-    // The taller cleanplate owns the entire intermediate envelope. The
-    // shorter view is physically clipped to its real source/target extent.
-    // Blending two *fully resampled* screenshots would ghost the short
-    // Timer shell below its 110px boundary during Panel contraction.
+    // Reveal the taller plate at its native pixel scale as the envelope
+    // changes. Resampling its full height flattens every task row into
+    // the shrinking window and stretches the rows back on expansion.
     let expanding = to_height > from_height;
     let (full_plate, short_plate, opacity, short_height) = if expanding {
         (to_plate, from_plate, 1.0 - eased, from_height)
     } else {
         (from_plate, to_plate, eased, to_height)
     };
-    let mut frame = focus_mode_raster::compose(full_plate, full_plate, visible, eased)?;
+    if visible.width == 0
+        || visible.height == 0
+        || visible.width > full_plate.size.width
+        || visible.height > full_plate.size.height
+    {
+        return Err(invalid("Panel Motion v4 envelope exceeds the taller plate"));
+    }
+    let source_stride = full_plate.size.width as usize * 4;
+    let visible_stride = visible.width as usize * 4;
+    let mut frame = Vec::with_capacity(visible_stride * visible.height as usize);
+    for row in full_plate
+        .bgra
+        .chunks_exact(source_stride)
+        .take(visible.height as usize)
+    {
+        frame.extend_from_slice(&row[..visible_stride]);
+    }
     let short_rect = Rect {
         x: 0.0,
         y: 0.0,
@@ -750,6 +765,50 @@ mod tests {
         let mut invalid_layout = l;
         invalid_layout.timer.to.x = 40.0;
         assert!(invalid_layout.validate_for_native(700.0, 110.0).is_err());
+    }
+
+    #[test]
+    fn panel_task_rows_keep_their_native_pixels_in_both_directions() {
+        for (width, panel_height, compact_height) in [(340, 700, 110), (425, 875, 138)] {
+            let capture = |height, byte| Image {
+                size: tauri::PhysicalSize::new(width, height),
+                bgra: [byte, byte, byte, 255].repeat((width * height) as usize),
+            };
+            let mut panel = capture(panel_height, 33);
+            let timer = capture(compact_height, 44);
+            let stride = width as usize * 4;
+            let task_row = 190;
+            for y in task_row..task_row + 3 {
+                panel.bgra[y * stride..y * stride + 3].fill(200);
+            }
+            // This later row must stay out of an envelope that has not
+            // reached it, even when it is the final row in the tall plate.
+            let bottom = (panel_height as usize - 1) * stride;
+            panel.bgra[bottom..bottom + 3].fill(230);
+            let title = rect(10.0, 20.0, 90.0, 20.0);
+            let clock = rect(250.0, 20.0, 60.0, 20.0);
+            let layout = PanelLayout {
+                title: SharedRect {
+                    from: title.clone(),
+                    to: title,
+                },
+                timer: SharedRect {
+                    from: clock.clone(),
+                    to: clock,
+                },
+            };
+            let visible = tauri::PhysicalSize::new(width, 300);
+            for (from, to) in [(&panel, &timer), (&timer, &panel)] {
+                let frame = compose_panel(from, to, from, to, visible, 0.5, &layout).unwrap();
+                let blue = |y| frame[y * stride];
+                assert_eq!(blue(task_row - 1), 33);
+                for y in task_row..task_row + 3 {
+                    assert_eq!(blue(y), 200);
+                }
+                assert_eq!(blue(task_row + 3), 33);
+                assert_eq!(blue(299), 33);
+            }
+        }
     }
 
     #[test]
