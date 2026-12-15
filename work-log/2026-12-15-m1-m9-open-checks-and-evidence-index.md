@@ -23,6 +23,14 @@ Repository snapshot `4d35629b59dc0e0734b517456ca20352e8ae3fc9`. [PR524](https://
 - **HDMI preflight only.** Windows currently reports both LG displays active. The LG TV is the reported HDMI-connected display. An enumerated disconnect/reconnect was not performed. Actual drag and tray menu actions require operator input after native automation could not establish movement or target the tray.
 - The [verified combined review batch](https://github.com/MariosGiannakaras/Narro/releases/tag/untagged-1b264a857bab4d9052e4) contains the native Find Timer recording, calibration clip, raw frame timing, 19-window analysis, source and window-state readbacks, and machine-readable original-packet index. Asset 884785769, 30 files, ZIP SHA256 `1d8a658ed91b7f0551887b8fbc9d74ce685ac9361adc2dba9f368ba7e69d69a7`.
 
+## Find Timer correction and local physical retest
+
+[Draft PR529](https://github.com/MariosGiannakaras/Narro/pull/529) head `5230e47eedf5dea8de2fff94f99fccff725cd91a` explicitly restores an iconic Focus HWND before focusing it. The PR is stacked on the held PR524 branch and leaves its admitted source unchanged. Focus architecture and shortcut contract checks passed locally. [Exact Windows CI dispatch](https://github.com/MariosGiannakaras/Narro/actions/runs/49530184801).
+
+**Local physical PASS.** The instrumented debug executable used the isolated M7Local profile, SHA256 `5fcb31fe5d5b465dd759b3aea9d85906f8bc440038915be6b0b6b46d9951faff`. Ctrl+Shift+T opened the Compact Timer from a cold session on the active primary. At 100% and normal motion, Ctrl+Shift+P restored HWND 985760 after native Minimize. IsIconic changed true→false, foreground changed from Notepad to the original Timer HWND, and the same paused fixture stayed at 00:05 at [2204,16,2544,716]. Physical HDMI and a cold fallback against an absent preferred display remain separate. The exact branch package and final integration remain open.
+
+[Verified corrective retest packet](https://github.com/MariosGiannakaras/Narro/releases/tag/untagged-bab58a442603986fe966) contains the reviewed Timer-only video, original frame times, trace and before/after native window readback. Asset 884805016, 14 files, ZIP SHA256 `29f18e1d23a7a6ccd9b4eebcd4ff4b5cb99bd8e6d7d1da36b0495d4da746eab6`. The full local video includes an unrelated application behind the Timer and is held locally. The previous PR524 failure original already remains available in its audited batch.
+
 ## Verified original packets
 
 The recordings and native logs are stored together in their original draft release archives. A chat with ordinary read access can review this Markdown index and linked work logs. Opening the draft media requires an authenticated GitHub session with draft-release access or an attached copy of the authorized ZIP. Raw desktop evidence remains in access-controlled draft releases.

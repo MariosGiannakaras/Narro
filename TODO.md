@@ -6,6 +6,10 @@ The six counted requirements and separate Main chrome follow-up retain their exi
 
 The dated snapshots below are historical evidence, not current candidate instructions, counters, permissions, or a duplicate work queue. The current block above and current HANDOFF override their old state claims. Durable requirements and actual scoped evidence remain in force.
 
+## December 15 — Find Timer minimized recovery
+
+PR524 exact reproduction FAIL. Draft PR529 local physical retest PASS with the same restored HWND and paused state in the isolated QA profile. Exact-package acceptance remains open. See [Consolidated open checks and evidence index](work-log/2026-12-15-m1-m9-open-checks-and-evidence-index.md).
+
 ## December 15 — M7 ordinary Panel row correction passed in exact CI package
 
 [December 15 exact packaged Windows retest](work-log/2026-12-15-pr524-m7-native-row-fix.md#exact-ci-package-on-windows). Current PR524 head `183116e0317e786282190cb14504d63777c61153`, exact CI 3/3 and physical artifact 16851373806. Ordinary 100% reproduction PASS on the original synthetic task, paused 24:37. Diagnostic normal shutdown and new-PID state restoration PASS. Pointer drag inconclusive; tray menu and moved-position restart policy still unverified. Strict per-refresh, independent source verdicts and HDMI remain separate open scopes.

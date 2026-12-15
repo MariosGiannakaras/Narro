@@ -4,7 +4,7 @@
 
 **Owner/phase:** ChatGPT repository implementation and evidence review — PR528 complete; remaining M6/M7 BLOCKED on residual source-specific native acceptance; Windows Codex/user-assisted acquisition for unavailable host cases. Last recorded source operation: Dec15 exact packaged row regression PASS. No live Codex process is inferred.
 
-[Consolidated open checks and evidence index](work-log/2026-12-15-m1-m9-open-checks-and-evidence-index.md). Current source review has six open rows. The new exact packaged Find Timer minimized-window failure is under correction in draft PR529. The 19 prior trace windows and new Desktop Duplication calibration retain INCONCLUSIVE cadence. The batch includes recorded evidence and verified draft pointers.
+[Consolidated open checks and evidence index](work-log/2026-12-15-m1-m9-open-checks-and-evidence-index.md). Current source review has six open rows. The exact packaged Find Timer minimized-window failure now passes on a local build of draft PR529. Exact package and final integration remain open. The 19 prior trace windows and new Desktop Duplication calibration retain INCONCLUSIVE cadence. The batch includes recorded evidence and verified draft pointers.
 
 ## Remaining closure route (current, not a new test campaign)
 
