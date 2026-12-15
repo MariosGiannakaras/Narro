@@ -595,6 +595,17 @@ fn schedule_display_recovery() {
     tauri::async_runtime::spawn(async move {
         let recovery_handle = app_handle.clone();
         if let Err(error) = app_handle.run_on_main_thread(move || {
+            // A drag or a protected Focus transition can start after this pass
+            // was queued. Keep DIRTY set until the window can safely move.
+            if display_recovery_suspended() {
+                RECOVERY_PENDING.store(false, Ordering::Release);
+                // The guard may have dropped while PENDING was still true.
+                // Recheck after releasing it so that wake-up is not lost.
+                if !display_recovery_suspended() {
+                    schedule_display_recovery();
+                }
+                return;
+            }
             // This pass observes the latest topology at execution time. If another display
             // event arrives while recovery is running, RECOVERY_DIRTY becomes true again and
             // schedules a follow-up pass after the current one releases RECOVERY_PENDING.

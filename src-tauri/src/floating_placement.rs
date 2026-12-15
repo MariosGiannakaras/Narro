@@ -727,6 +727,11 @@ fn remember_visible_timer_position(
     if !window
         .is_visible()
         .map_err(|error| placement_error("read Timer visibility", error))?
+        // Windows keeps WS_VISIBLE set on an iconic window and can report
+        // its parked position (-32000, -32000) as the current outer rect.
+        || window
+            .is_minimized()
+            .map_err(|error| placement_error("read Timer minimized state", error))?
     {
         return Ok(false);
     }
