@@ -250,6 +250,16 @@ invariant(
     && lib.indexOf('"validate diagnostic app data isolation"') < lib.indexOf("std::fs::create_dir_all(&app_dir)"),
   "diagnostic persistence startup must fail closed before creating/opening SQLite outside the diagnostic app-data namespace",
 );
+const revealFocusStart = lib.indexOf("fn show_current_focus_surface(");
+const revealFocus = lib.slice(revealFocusStart, lib.indexOf("fn focus_surface_show(", revealFocusStart));
+const restoreVisibility = revealFocus.indexOf(".is_minimized()");
+const restoreWindow = revealFocus.indexOf(".unminimize()", restoreVisibility);
+const focusRevealed = revealFocus.indexOf("show_and_focus(&window)", restoreWindow);
+invariant(
+  revealFocusStart >= 0 && restoreVisibility >= 0 && restoreWindow > restoreVisibility && focusRevealed > restoreWindow,
+  "explicit Focus and Find Timer reveal must restore a minimized native window before focusing it",
+);
+
 const trayQuitBranch = lib.indexOf('} else if event.id() == "quit" {');
 const trayQuitSave = shutdown.indexOf("floating_placement::save_if_timer_visible(&app)");
 const timerFlush = shutdown.indexOf("service.checkpoint_before_normal_exit(&app)?");
