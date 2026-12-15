@@ -1,5 +1,9 @@
 # Current independent recording review · 2026-11-29
 
+## December 15 — M7 Panel row correction in draft PR524
+
+Exact draft [PR524](https://github.com/MariosGiannakaras/Narro/pull/524) head `183116e0317e786282190cb14504d63777c61153` now crops the taller Panel plate at native scale as the envelope changes. [CI run 49479718429](https://github.com/MariosGiannakaras/Narro/actions/runs/49479718429). See [the correction and retest checkpoint](work-log/2026-12-15-pr524-m7-native-row-fix.md). This supersedes the older selected candidate for future native verification. Exact artifact and affected physical acceptance are pending at this checkpoint. The historical visible FAIL is retained.
+
 ## December 15 — M7 ordinary-use visual finding at 100%
 
 [December 15 ordinary-use M7 receipt](work-log/2026-12-15-pr524-m7-ordinary-visual-verdict.md). Exact artifact 16698643339 shows a visible temporary compression of list text during Panel ↔ Compact with system motion and 100% scaling/zoom. Ordinary visual criterion FAIL; exercised endpoints and paused 24:37 PASS. Strict per-refresh coverage remains INCONCLUSIVE. Drag and normal Quit/relaunch were conditional and not run; physical HDMI deferred. PR524 remains held and the count stays 41/49.

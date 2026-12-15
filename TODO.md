@@ -1,5 +1,9 @@
 # TODO - existing M1-M12 requirements and acceptance ledger
 
+## December 15 — M7 Panel row correction
+
+Exact draft [PR524](https://github.com/MariosGiannakaras/Narro/pull/524) head `183116e0317e786282190cb14504d63777c61153` now crops the taller Panel plate at native scale as the envelope changes. [CI run 49479718429](https://github.com/MariosGiannakaras/Narro/actions/runs/49479718429). See [the correction and retest checkpoint](work-log/2026-12-15-pr524-m7-native-row-fix.md). Exact ordinary-use verification, drag and Quit/restart remain open. HDMI deferred.
+
 ## December 15 — M7 ordinary-use visual finding at 100%
 
 [December 15 ordinary-use M7 receipt](work-log/2026-12-15-pr524-m7-ordinary-visual-verdict.md). Track the Panel body resampling symptom in the existing M7 transition row. Ordinary visual FAIL, settled endpoints PASS, strict per-refresh evidence INCONCLUSIVE. Drag/normal Quit still open and HDMI deferred.
