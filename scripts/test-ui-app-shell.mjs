@@ -114,4 +114,5 @@ for (const [needle, label] of [
 }
 
 await import("./test-home-list-mutation-gate.mjs");
+await import("./test-main-titlebar.mjs");
 console.log("App shell/navigation contract checks passed.");

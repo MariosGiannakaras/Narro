@@ -61,6 +61,7 @@ const preferenceSnapshot: PreferenceSettingsSnapshot = {
   general: {
     selectedMonitorKey: "fixture-monitor-secondary",
     focusPanelSide: "right",
+    rememberTimerPositionOnRestart: false,
     openOnLogin: true,
     autostartEnabled: true,
     hideTaskTimes: true,
@@ -95,6 +96,26 @@ const preferenceSnapshot: PreferenceSettingsSnapshot = {
   },
   localSoundCatalogAvailable: true,
 };
+
+let settleNotificationSave: (() => void) | null = null;
+function FixtureLowerPreferences() {
+  const [saving, setSaving] = useState(false);
+  return (
+    <LowerPreferenceSections
+      snapshot={preferenceSnapshot}
+      pendingKey={saving ? "notificationAlerts" : null}
+      onSave={(_patch, key) => {
+        if (!preferencesDialog || key !== "notificationAlerts") return;
+        if (settleNotificationSave) throw new Error("Duplicate notification save.");
+        setSaving(true);
+        settleNotificationSave = () => {
+          setSaving(false);
+          settleNotificationSave = null;
+        };
+      }}
+    />
+  );
+}
 
 const preferenceMonitors: MonitorDescriptor[] = [
   {
@@ -194,11 +215,7 @@ flushSync(() => {
         />
       )}
     >
-      <LowerPreferenceSections
-        snapshot={preferenceSnapshot}
-        pendingKey={null}
-        onSave={() => undefined}
-      />
+      <FixtureLowerPreferences />
       <WindowsShortcutSettingsPanelView
         snapshot={shortcutSnapshot}
         onChange={() => undefined}
@@ -235,6 +252,20 @@ window.requestAnimationFrame(async () => {
         if (!settleThemeSave) throw new Error('Missing pending fixture theme save.');
         flushSync(() => settleThemeSave!(failed));
       });
+      const notification = document.querySelector<HTMLButtonElement>('[role="switch"][aria-label="Notification alerts"]');
+      if (!notification) throw new Error("Missing notification preference switch.");
+      notification.focus();
+      flushSync(() => notification.click());
+      if (document.activeElement !== notification || notification.getAttribute("aria-disabled") !== "true") {
+        throw new Error("Notification save must keep keyboard focus on its unavailable switch.");
+      }
+      flushSync(() => notification.click());
+      if (!settleNotificationSave) throw new Error("Missing pending notification save.");
+      flushSync(() => settleNotificationSave!());
+      if (document.activeElement !== notification || notification.hasAttribute("aria-disabled")) {
+        throw new Error("Notification save completion must preserve focus and re-enable its switch.");
+      }
+      document.querySelector<HTMLButtonElement>('[data-preferences-close="true"]')?.focus();
       document.documentElement.dataset.themeSettingsKeyboardPass = 'true';
     } catch (error) {
       document.documentElement.dataset.themeSettingsKeyboardError = String(error);

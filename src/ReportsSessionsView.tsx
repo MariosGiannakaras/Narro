@@ -845,7 +845,7 @@ export function ReportsSessionsView({
                     onClick={() => onToggleListSelection(option.id)}
                   >
                     <span className="reports-overview__list-check">{selected ? <ActionIcon name="check" /> : null}</span>
-                    <i style={{ backgroundColor: option.color ?? "var(--color-accent-solid)" }} aria-hidden="true" />
+                    <ReportListBadges options={option.id === null ? listOptions : [option]} selectedListIds={[]} />
                     {option.title}
                   </button>
                 );

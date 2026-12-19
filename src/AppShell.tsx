@@ -8,6 +8,7 @@ import { listenForBoardInvalidation } from "./boardInvalidation";
 import { formatInvokeError } from "./diagnosticApi";
 import { HomeDashboard, type HomeListCardSnapshot } from "./HomeDashboard";
 import { ListBoard } from "./ListBoard";
+import { MainTitleBar } from "./MainTitleBar";
 import type { ListBoardRequestTarget } from "./listBoardApi";
 import { ListEditorModal } from "./ListEditorModal";
 import {
@@ -334,6 +335,7 @@ export function AppShell({ children, fixtureMode = false, homeContent }: AppShel
         data-app-shell="main"
         data-active-destination={activeDestination}
       >
+        <MainTitleBar fixtureMode={fixtureMode} />
         <aside className="app-shell__sidebar" aria-label="List navigation">
           <div className="app-shell__brand" role="img" aria-label="Narro">
             <img className="app-shell__brand-logo app-shell__brand-logo--light" src={narroLogoLight} alt="" aria-hidden="true" />

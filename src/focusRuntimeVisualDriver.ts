@@ -109,8 +109,12 @@ export function startFocusRuntimeVisualDriver() {
     await sleep(250);
     await seedActiveRuntimeFocus();
     await sleep(100);
-    await invoke("main_window_hide");
-    await sleep(100);
+    // The normal entry path must start with a visible Main. Verify the
+    // return through the native Home boundary before starting Timer fixtures.
+    await invoke("main_window_show");
+    await invoke("present_focus_for_blitz", { reducedMotion: false });
+    await waitForPresentation("panel");
+    await invoke("focus_surface_exit_to_main");
     await invoke("present_focus_for_blitz", { reducedMotion: false });
     await waitForPresentation("panel");
 

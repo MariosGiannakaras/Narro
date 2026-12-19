@@ -1,0 +1,65 @@
+/* Title-less caption strip from the Windows source reference; only Main. */
+.main-titlebar {
+  grid-column: 1 / -1;
+  display: flex;
+  height: 1.75rem;
+  min-width: 0;
+  background: var(--color-canvas);
+  color: var(--color-text-secondary);
+  user-select: none;
+  position: relative;
+}
+.main-titlebar__drag {
+  flex: 1 1 auto;
+  min-width: 0;
+  app-region: drag;
+}
+.main-titlebar__controls {
+  display: flex;
+  flex: 0 0 auto;
+  app-region: no-drag;
+}
+.main-titlebar__controls button {
+  display: grid;
+  place-items: center;
+  flex: 0 0 2.5rem;
+  width: 2.5rem;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+}
+.main-titlebar__controls button svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1;
+  pointer-events: none;
+}
+.main-titlebar__controls button:hover:not([aria-disabled="true"]) {
+  background: var(--color-surface-interactive-hover);
+  color: var(--color-text-primary);
+}
+.main-titlebar__controls button[data-window-action="close"]:hover:not([aria-disabled="true"]) {
+  background: var(--color-destructive-surface);
+  color: var(--color-destructive);
+}
+.main-titlebar__controls button:focus-visible {
+  outline-offset: -2px;
+}
+.main-titlebar__controls button[aria-disabled="true"] { cursor: default; opacity: .65; }
+.main-titlebar__error {
+  position: absolute;
+  top: 100%;
+  right: var(--space-2);
+  z-index: 81;
+  max-width: min(28rem, calc(100vw - 2rem));
+  padding: var(--space-2);
+  background: var(--color-surface-raised);
+  color: var(--color-destructive);
+  border: 1px solid var(--color-destructive);
+  border-radius: var(--radius-control);
+  overflow-wrap: anywhere;
+}

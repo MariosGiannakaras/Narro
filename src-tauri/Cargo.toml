@@ -18,7 +18,6 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [features]
-# Deliberately absent from default/release builds. Only the physical-test overlay enables it.
 physical-observability = ["rusqlite/hooks"]
 
 [dependencies]
