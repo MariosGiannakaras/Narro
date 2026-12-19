@@ -10,6 +10,8 @@ The implementing agent owns the quality threshold and decides when a change is g
 
 Prioritize issues that a user notices in ordinary use or that affect correctness, responsiveness, readability, accessibility, input, task and timer state, or persistence. Treat differences detectable only through zoom, slow motion, frame stepping or a synthetic metric as diagnostic observations when ordinary use is satisfactory. Record a short rationale and defer negligible-impact issues. After repeated attempts without a meaningful gain, stop iterating and move to the next user-impacting issue. Reopen when practical impact is demonstrated or the affected behavior regresses.
 
+Reuse previously accepted evidence for its applicable scope before scheduling captures. Skip scenarios that already passed; retest a changed behavior, a demonstrated regression, or an explicitly outstanding criterion whose evidence is still missing. A new build alone does not justify repeating every passed scenario.
+
 Apply this threshold across all milestones. Scope any PASS to the checks actually performed. A deferred observation leaves untested functional behavior open. Follow any specific acceptance requirement the user explicitly keeps in force.
 
 ## Purpose
