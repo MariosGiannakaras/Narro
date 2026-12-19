@@ -289,9 +289,37 @@ invariant(monitorCss.includes('.preference-settings__monitor-option[data-selecte
   && monitorCss.includes('linear-gradient(125deg, var(--color-accent-start), var(--color-accent-end)) border-box'),
   "monitor selected border must use calibrated existing accent gradient",
 );
+invariant(
+  sections.includes("with a small top and side gap.")
+    && !sections.includes("work-area edge."),
+  "Panel placement Preferences copy must reflect the nonzero native edge inset, not claim flush alignment",
+);
+invariant(
+  sections.includes('checked={snapshot.general.rememberTimerPositionOnRestart}')
+    && sections.includes('onSave({ rememberTimerPositionOnRestart }, "timerPositionRestart")')
+    && api.includes("rememberTimerPositionOnRestart: boolean;")
+    && rust.includes("remember_timer_position_on_restart")
+    && domain.includes("#[serde(default)]"),
+  "Settings must round-trip Timer restart-position opt-in without breaking old preference payloads",
+);
 invariant(runtime.includes("PREFERENCES_CHANGED_EVENT"), "Preferences runtime must consume cross-window committed updates");
 invariant(!runtime.includes("setInterval("), "Preferences runtime must not poll");
-invariant(runtime.includes("setSnapshot(await getPreferenceSettings())"), "failed writes must refresh authoritative Preferences");
+invariant(
+  rust.includes("let timer_position_sync_error =")
+    && rust.includes("if let Some(error) = timer_position_sync_error")
+    && rust.includes("The Timer restart setting was saved, but the current moved Timer position could not be saved")
+    && rust.indexOf("app_handle.emit(PREFERENCES_CHANGED_EVENT, committed.clone())")
+      < rust.indexOf("if let Some(error) = timer_position_sync_error"),
+  "Partial Timer retention sync failure must broadcast the committed preference and report a truthful error",
+);
+
+invariant(
+  runtime.includes("const latest = await getPreferenceSettings();")
+    && runtime.includes("snapshotRevisionRef.current === readRevision")
+    && runtime.includes("publishSnapshot(latest)")
+    && runtime.includes("revision < latestCommitRevisionRef.current"),
+  "failed writes must refresh authoritative Preferences without regressing newer events",
+);
 
 invariant(
   reminderService.includes("schedule_reminders_enabled")
@@ -378,9 +406,20 @@ for (const parent of [
 invariant(
   sections.includes("disabled={busy || !snapshot.focus.pomodoroEnabled}")
     && sections.includes("disabled={busy || !snapshot.alerts.timedAlertsEnabled}")
-    && sections.includes("disabled={busy || !snapshot.alerts.scheduleRemindersEnabled}")
-    && sections.includes("disabled={busy || !snapshot.celebration.showSuccessScreen}"),
-  "visible child controls must remain mutation-gated during saves and parent state changes",
+    && sections.includes("disabled={busy || !snapshot.alerts.scheduleRemindersEnabled}"),
+  "visible duration controls must remain mutation-gated during saves and parent state changes",
+);
+const funGifSwitch = sections.match(/<Switch\s+checked=\{snapshot\.celebration\.funGif\}[\s\S]*?\/>/)?.[0] ?? "";
+invariant(
+  funGifSwitch.includes("disabled={!snapshot.celebration.showSuccessScreen}")
+    && funGifSwitch.includes("saving={busy}"),
+  "Fun GIF must be unavailable when its parent is off and mutation-gated while saving",
+);
+invariant(
+  sections.includes("disabled={disabled}")
+    && sections.includes("aria-disabled={saving || undefined}")
+    && sections.includes("if (!saving) onChange(!checked);"),
+  "switches must keep keyboard focus during the save lock while rejecting repeat activation",
 );
 invariant(themePanel.includes("beforeGeneral") && themePanel.includes("generalChildren"), "Preferences composition slots are missing");
 
@@ -434,6 +473,19 @@ invariant(
 invariant(pkg.scripts["preflight:frontend"].includes("npm run test:ui-preferences"), "frontend preflight must include Preferences contracts");
 invariant(pkg.scripts["preflight:frontend"].includes("npm run test:local-sound-catalog"), "frontend preflight must include local sound contracts");
 invariant(pkg.scripts["preflight:frontend"].includes("npm run test:est-title-parser"), "frontend preflight must include EST parser tests");
+
+const livePanelQuickSettings = await read("src/FocusQuickPreferences.tsx");
+invariant(
+  livePanelQuickSettings.includes('saveQuickPreferenceWithLivePlacement(')
+    && livePanelQuickSettings.includes('() => applyFocusSurfacePresentation("panel")')
+    && livePanelQuickSettings.includes('pendingKey={preferences.pendingKey ?? livePlacementKey}')
+    && livePanelQuickSettings.includes('error={livePlacementError ?? preferences.error}'),
+  "Focus Quick Preferences must await saved native Panel placement and surface its failure",
+);
+invariant(
+  pkg.scripts["preflight:frontend"].includes("npm run test:quick-preference-placement"),
+  "Frontend preflight must cover committed Quick Preferences native placement ordering",
+);
 
 await import("./test-sound-volume-escape-cancel.mjs");
 await import("./test-settings-initial-read-retry.mjs");

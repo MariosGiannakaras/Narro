@@ -589,6 +589,35 @@ const shellContract = () => ({
   sidebar: readVisualNode(".app-shell__sidebar", ["width", "height", "backgroundColor"]),
   workspace: readVisualNode(".app-shell__workspace", ["width", "height", "backgroundColor"]),
   primaryNav: readVisualNode(".app-shell__primary-nav", ["height", "backgroundColor"]),
+  titleBar: (() => {
+    const bar = document.querySelector<HTMLElement>("[data-main-titlebar]");
+    if (!bar) throw new Error("Main custom title bar missing");
+    const drag = bar.querySelector<HTMLElement>("[data-tauri-drag-region]");
+    const buttons = Array.from(bar.querySelectorAll<HTMLButtonElement>("button"));
+    if (!drag || buttons.length !== 3) throw new Error("Main caption controls missing");
+    const bounds = bar.getBoundingClientRect();
+    const dragBounds = drag.getBoundingClientRect();
+    const shell = bar.closest(".app-shell")!.getBoundingClientRect();
+    const sidebar = bar.parentElement!.querySelector(".app-shell__sidebar")!.getBoundingClientRect();
+    return {
+      height: bounds.height,
+      fillsShell: Math.abs(bounds.width - (shell.width - 2)) <= 2,
+      dragWidth: dragBounds.width,
+      canvasMatch: getComputedStyle(bar).backgroundColor === getComputedStyle(bar.closest(".app-shell")!).backgroundColor,
+      belowChrome: sidebar.top >= bounds.bottom - 1,
+      controls: buttons.map(button => {
+        const rect = button.getBoundingClientRect();
+        return {
+          action: button.dataset.windowAction,
+          label: button.getAttribute("aria-label"),
+          contained: rect.left >= dragBounds.right - 1 && rect.right <= bounds.right + 1
+            && rect.top >= bounds.top - 1 && rect.bottom <= bounds.bottom + 1,
+          width: rect.width,
+          height: rect.height,
+        };
+      }),
+    };
+  })(),
 });
 
 const modalContract = () => ({

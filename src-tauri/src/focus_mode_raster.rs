@@ -1,5 +1,4 @@
-//! Finite Panel/Timer raster composition. Whole images share one envelope;
-//! changing its height never crops semantic rows from the incoming Panel.
+//! Finite Panel/Timer raster composition and native animation envelopes.
 use crate::error::{CommandError, CommandResult};
 
 pub(crate) struct Image {
@@ -113,9 +112,117 @@ pub(crate) fn compose(
     Ok(frame)
 }
 
+// The full-image crossfade is not a safe fallback for Panel <-> Timer:
+// both source images contain the same live task title and time at different
+// coordinates. On a missing measured cleanplate choose one complete surface
+// at each frame, so the task is never simultaneously painted in two places.
+// Keep the chosen surface at native scale. Cropping reveals only the rows
+// that fit; any extra area is shell background, never stretched task text.
+// The measured v4 compositor still owns smooth shared-element motion.
+pub(crate) fn compose_single_semantic_surface(
+    outgoing: &Image,
+    incoming: &Image,
+    visible: tauri::PhysicalSize<u32>,
+    progress: f64,
+) -> CommandResult<Vec<u8>> {
+    if !progress.is_finite() || !(0.0..=1.0).contains(&progress) {
+        return Err(invalid());
+    }
+    let source = if progress < 0.5 { outgoing } else { incoming };
+    let count = byte_count(visible)?;
+    if source.bgra.len() != byte_count(source.size)? {
+        return Err(invalid());
+    }
+
+    let source_stride = source.size.width as usize * 4;
+    let visible_stride = visible.width as usize * 4;
+    let copied_bytes = visible_stride.min(source_stride);
+    let copied_rows = visible.height.min(source.size.height) as usize;
+    let background_offset =
+        (source.size.height as usize - 1) * source_stride + (source.size.width as usize / 2) * 4;
+    let background = source.bgra[background_offset..].as_chunks::<4>().0[0];
+    let mut frame = vec![0; count];
+    for (y, row) in frame.chunks_exact_mut(visible_stride).enumerate() {
+        let painted_width = if y < copied_rows {
+            let start = y * source_stride;
+            row[..copied_bytes].copy_from_slice(&source.bgra[start..start + copied_bytes]);
+            copied_bytes
+        } else {
+            0
+        };
+        row[painted_width..].as_chunks_mut::<4>().0.fill(background);
+    }
+    Ok(frame)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn missing_panel_sprite_path_never_crossfades_two_semantic_title_sources() {
+        let old = Image {
+            size: tauri::PhysicalSize::new(2, 1),
+            bgra: vec![10, 10, 10, 255, 0, 0, 0, 255],
+        };
+        let new = Image {
+            size: tauri::PhysicalSize::new(2, 1),
+            bgra: vec![0, 0, 0, 255, 240, 240, 240, 255],
+        };
+        for step in 0..=100 {
+            let progress = f64::from(step) / 100.0;
+            let frame = compose_single_semantic_surface(&old, &new, old.size, progress)
+                .expect("single semantic source");
+            assert!(
+                frame == old.bgra || frame == new.bgra,
+                "a fallback frame may not contain both glyph locations"
+            );
+        }
+        assert!(compose_single_semantic_surface(&old, &new, old.size, f64::NAN).is_err());
+    }
+
+    #[test]
+    fn missing_panel_plate_does_not_squash_or_stretch_task_rows() {
+        let panel = Image {
+            size: tauri::PhysicalSize::new(1, 7),
+            bgra: [10, 100, 100, 30, 40, 50, 200]
+                .into_iter()
+                .flat_map(|shade| [shade, shade, shade, 255])
+                .collect(),
+        };
+        let timer = Image {
+            size: tauri::PhysicalSize::new(1, 2),
+            bgra: vec![111, 111, 111, 255, 17, 17, 17, 255],
+        };
+        let envelope = tauri::PhysicalSize::new(1, 4);
+        for (from, to, panel_progress, timer_progress) in
+            [(&panel, &timer, 0.4, 0.6), (&timer, &panel, 0.6, 0.4)]
+        {
+            assert_eq!(
+                compose_single_semantic_surface(from, to, envelope, panel_progress).unwrap(),
+                panel.bgra[..16],
+                "Panel rows at native y retain their height; clipped bottom rows cannot bleed in",
+            );
+            assert_eq!(
+                compose_single_semantic_surface(from, to, envelope, timer_progress).unwrap(),
+                [111, 111, 111, 255, 17, 17, 17, 255, 17, 17, 17, 255, 17, 17, 17, 255],
+                "the Timer is painted once and the uncovered envelope uses its shell color",
+            );
+        }
+    }
+
+    #[test]
+    fn missing_panel_plate_can_pad_a_narrower_source_without_repeating_content() {
+        let source = Image {
+            size: tauri::PhysicalSize::new(2, 1),
+            bgra: vec![200, 200, 200, 255, 17, 17, 17, 255],
+        };
+        let visible = tauri::PhysicalSize::new(3, 1);
+        assert_eq!(
+            compose_single_semantic_surface(&source, &source, visible, 0.5).unwrap(),
+            [200, 200, 200, 255, 17, 17, 17, 255, 17, 17, 17, 255],
+        );
+    }
+
     #[test]
     fn intermediate_frame_contains_complete_bottom_row_instead_of_panel_crop() {
         let outgoing = Image {

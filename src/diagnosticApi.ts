@@ -236,7 +236,7 @@ export function isValidMonitorSelection(
 }
 
 export function formatMonitorLabel(monitor: MonitorDescriptor): string {
-  const name = monitor.name?.trim() || `Monitor ${monitor.index + 1}`;
+  const name = monitor.friendlyName?.trim() || `Monitor ${monitor.index + 1}`;
   const scalePercent = Math.round(monitor.scaleFactor * 100);
   return `${monitor.index}: ${name} — ${monitor.size.width}×${monitor.size.height} @ ${scalePercent}%`;
 }
