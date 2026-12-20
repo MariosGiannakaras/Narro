@@ -249,12 +249,9 @@ impl TimerService {
         let mut reports =
             DeferredTimerReports::new(|payload| report_timer_change(app_handle, payload));
         trace.stage("lock-state");
-        let mut state = self.state.lock().map_err(|_| {
-            crate::timer_diagnostics::poisoned("state", "checkpoint_before_normal_exit")
-        })?;
-        let raw_ms = self.raw_now_ms()?;
+        let (mut state, raw_ms, wall_time) =
+            self.lock_and_sample("checkpoint_before_normal_exit")?;
         let now_ms = state.clock.now(raw_ms).map_err(clock_error)?;
-        let wall_time = current_wall_time();
         let TimerServiceState {
             controller,
             effects_connection,
@@ -278,13 +275,8 @@ impl TimerService {
         // Declare before the mutex guard to ensure safe error-path drop order.
         let mut reports =
             DeferredTimerReports::new(|payload| report_timer_change(app_handle, payload));
-        trace.stage("read-clock");
-        let raw_ms = self.raw_now_ms()?;
-        let wall_time = current_wall_time();
-        let mut state = self
-            .state
-            .lock()
-            .map_err(|_| crate::timer_diagnostics::poisoned("state", "advance_and_report"))?;
+        trace.stage("lock-state");
+        let (mut state, raw_ms, wall_time) = self.lock_and_sample("advance_and_report")?;
         let now_ms = state.clock.now(raw_ms).map_err(clock_error)?;
         let TimerServiceState {
             controller,
@@ -325,19 +317,15 @@ impl TimerService {
     pub fn handle_power_suspend(
         &self,
         app_handle: &tauri::AppHandle,
-        power_tick_ms: u64,
+        power_tick_ms: impl FnOnce() -> u64,
     ) -> CommandResult<()> {
         let trace = crate::timer_diagnostics::Scope::enter("handle_power_suspend");
         // Declare before the mutex guard to ensure safe error-path drop order.
         let mut reports =
             DeferredTimerReports::new(|payload| report_timer_change(app_handle, payload));
         trace.stage("lock-state");
-        let raw_ms = self.raw_now_ms()?;
-        let wall_time = current_wall_time();
-        let mut state = self
-            .state
-            .lock()
-            .map_err(|_| crate::timer_diagnostics::poisoned("state", "handle_power_suspend"))?;
+        let (mut state, raw_ms, wall_time) = self.lock_and_sample("handle_power_suspend")?;
+        let power_tick_ms = power_tick_ms();
         if state.clock.is_suspended() {
             return Ok(());
         }
@@ -380,19 +368,15 @@ impl TimerService {
     pub fn handle_power_resume(
         &self,
         app_handle: &tauri::AppHandle,
-        power_tick_ms: u64,
+        power_tick_ms: impl FnOnce() -> u64,
     ) -> CommandResult<()> {
         let trace = crate::timer_diagnostics::Scope::enter("handle_power_resume");
         // Declare before the mutex guard to ensure safe error-path drop order.
         let mut reports =
             DeferredTimerReports::new(|payload| report_timer_change(app_handle, payload));
         trace.stage("lock-state");
-        let raw_ms = self.raw_now_ms()?;
-        let wall_time = current_wall_time();
-        let mut state = self
-            .state
-            .lock()
-            .map_err(|_| crate::timer_diagnostics::poisoned("state", "handle_power_resume"))?;
+        let (mut state, raw_ms, wall_time) = self.lock_and_sample("handle_power_resume")?;
+        let power_tick_ms = power_tick_ms();
         if !state.clock.is_suspended() {
             return Ok(());
         }
@@ -703,14 +687,8 @@ impl TimerService {
         // Declare before the mutex guard to ensure safe error-path drop order.
         let mut reports =
             DeferredTimerReports::new(|payload| report_timer_change(app_handle, payload));
-        trace.stage("read-clock");
-        let raw_ms = self.raw_now_ms()?;
-        let wall_time = current_wall_time();
         trace.stage("lock-state");
-        let mut state = self
-            .state
-            .lock()
-            .map_err(|_| crate::timer_diagnostics::poisoned("state", "transition_if"))?;
+        let (mut state, raw_ms, wall_time) = self.lock_and_sample("transition_if")?;
         let now_ms = state.clock.now(raw_ms).map_err(clock_error)?;
         let TimerServiceState {
             controller,
@@ -778,9 +756,19 @@ impl TimerService {
         Ok(Some(payload))
     }
 
-    fn raw_now_ms(&self) -> CommandResult<u64> {
-        u64::try_from(self.monotonic_origin.elapsed().as_millis())
-            .map_err(|_| CommandError::timer_clock_overflow())
+    // A worker can be preempted before taking the mutex. Sampling first would
+    // let it present an older timestamp after a newer transition committed.
+    fn lock_and_sample(
+        &self,
+        operation: &'static str,
+    ) -> CommandResult<(std::sync::MutexGuard<'_, TimerServiceState>, u64, String)> {
+        let state = self
+            .state
+            .lock()
+            .map_err(|_| crate::timer_diagnostics::poisoned("state", operation))?;
+        let raw_ms = u64::try_from(self.monotonic_origin.elapsed().as_millis())
+            .map_err(|_| CommandError::timer_clock_overflow())?;
+        Ok((state, raw_ms, current_wall_time()))
     }
 }
 
@@ -1492,6 +1480,28 @@ mod tests {
             drop(controller);
             fs::remove_file(path).unwrap();
         }
+    }
+
+    #[test]
+    fn contending_timer_workers_observe_monotonic_commit_order() {
+        let (controller, effects, _, path) = fixture();
+        drop(controller);
+        drop(effects);
+        let service = TimerService::recover_at(Connection::open(&path).unwrap(), T6).unwrap();
+        std::thread::scope(|scope| {
+            for _ in 0..4 {
+                scope.spawn(|| {
+                    for _ in 0..100 {
+                        let (mut state, raw_ms, _) = service.lock_and_sample("test").unwrap();
+                        let now = state.clock.now(raw_ms).unwrap();
+                        assert!(now >= state.observed_ms);
+                        state.observed_ms = now;
+                    }
+                });
+            }
+        });
+        drop(service);
+        fs::remove_file(path).unwrap();
     }
 
     #[test]
