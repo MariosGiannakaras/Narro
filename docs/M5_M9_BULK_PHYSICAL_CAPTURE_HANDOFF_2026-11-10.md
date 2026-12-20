@@ -1,5 +1,7 @@
 # M5–M9 bulk native physical capture — executable launch sheet
 
+**2026-12-20 current route:** M7 COMPLETE on integrated animated Motion v4, exact resulting-main CI50503727305 3/3 PASS. User-approved practical acceptance supersedes the older independent A/B/strict comparator release holds. 48/49 scoped M5–M9 criteria accepted, one OPEN for M6 actual enumerated HDMI. Use [HANDOFF](../HANDOFF.md) and [final receipt](../work-log/2026-12-19-m7-integration-and-evidence-reconciliation.md). Older dates and candidate gates below are historical. M10 requires separate approval.
+
 ## December 15 — optional PTS review helper (merged and validated)
 
 [PR527](https://github.com/MariosGiannakaras/Narro/pull/527) passed exact-head CI 3/3 and merged at `adadecf8eec6f5ebdbb09c115f6e2fb01c7509a6`; [resulting-main CI49500484194](https://github.com/MariosGiannakaras/Narro/actions/runs/49500484194) passed 3/3 on the exact merge SHA. The merged tool adds a read-only timestamp mode to the existing optional frame analyzer. The verified main version is available for offline review; no new capture or product build is required to analyze a frozen packet. For the original controller CSV (not arbitrary custom WGC sidecars), run with the actual observed display refresh and media timestamp time-base in milliseconds, and each actual trace-aligned interval in video PTS seconds. Example only:

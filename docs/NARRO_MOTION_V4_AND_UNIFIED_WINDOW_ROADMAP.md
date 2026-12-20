@@ -1,5 +1,7 @@
 # Motion v4 - implemented candidate contract and remaining acceptance
 
+**2026-12-20 current route:** M7 COMPLETE on integrated animated Motion v4, exact resulting-main CI50503727305 3/3 PASS. User-approved practical acceptance supersedes the older independent A/B/strict comparator release holds. 48/49 scoped M5–M9 criteria accepted, one OPEN for M6 actual enumerated HDMI. Use [HANDOFF](../HANDOFF.md) and [final receipt](../work-log/2026-12-19-m7-integration-and-evidence-reconciliation.md). Older dates and candidate gates below are historical. M10 requires separate approval.
+
 **2026-12-19 current decision:** selected integrated default Motion v4 remains animated at nominal 500 ms. User-authorized practical acceptance supersedes the older independent A/B exact-source and strict per-refresh release requirements below. Preserve factual old results and the ordinary-use native evidence. The accepted native-shadow treatment remains. Enumerated physical HDMI is tracked in M6. The current reconciled source and CI are in HANDOFF.
 
 Motion v4 is implemented on independent B/PR419 and integrated default/PR437, with exact-head CI validated. A/PR389 is the separate compositor control. Exact identities/packages belong to HANDOFF/local VERIFIED_CANDIDATES.json. PR418 is the durable design/source contract, not another physical binary. Native/source and independent A/B strict8/8 holds remain open; a prototype or green CI is not acceptance.
