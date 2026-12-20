@@ -204,6 +204,56 @@ mod tests {
     }
 
     #[test]
+    fn interrupted_upgrade_preserves_tasks_and_retries_after_reopen() {
+        let path = std::env::temp_dir().join(format!("narro-{}.db", uuid::Uuid::new_v4()));
+        {
+            let mut conn = Connection::open(&path).unwrap();
+            configure_connection(&conn).unwrap();
+            migrations().to_version(&mut conn, 10).unwrap();
+            insert_list(&conn, "inbox");
+            insert_task(&conn, "pending", "inbox");
+
+            // Fail the second DDL statement of v11 after ALTER TABLE ran.
+            conn.execute_batch("CREATE INDEX idx_lists_builtin_icon_id ON lists(title)")
+                .unwrap();
+            assert!(run_migrations(&mut conn).is_err());
+        }
+        {
+            let mut conn = Connection::open(&path).unwrap();
+            let version: i64 = conn
+                .query_row("PRAGMA user_version", [], |r| r.get(0))
+                .unwrap();
+            assert_eq!(version, 10);
+            conn.execute_batch("DROP INDEX idx_lists_builtin_icon_id")
+                .unwrap();
+            run_migrations(&mut conn).unwrap();
+        }
+        {
+            let mut conn = Connection::open(&path).unwrap();
+            run_migrations(&mut conn).unwrap();
+            let retained: i64 = conn
+                .query_row(
+                    "SELECT COUNT(*) FROM tasks t JOIN lists l ON l.id = t.list_id
+                 WHERE t.id = 'pending' AND l.id = 'inbox' AND l.icon_id IS NULL",
+                    [],
+                    |r| r.get(0),
+                )
+                .unwrap();
+            assert_eq!(retained, 1);
+            let integrity: String = conn
+                .query_row("PRAGMA quick_check", [], |r| r.get(0))
+                .unwrap();
+            assert_eq!(integrity, "ok");
+            assert!(!conn
+                .prepare("PRAGMA foreign_key_check")
+                .unwrap()
+                .exists([])
+                .unwrap());
+        }
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
     fn existing_v1_database_upgrades_to_domain_schema() {
         let mut conn = Connection::open_in_memory().expect("open in-memory database");
         let legacy = Migrations::new(vec![M::up(include_str!(

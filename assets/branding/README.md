@@ -69,3 +69,7 @@ The Ink/Snow pair is approximately 16.3:1 contrast.
 - Use the symbol-only asset for small identity surfaces.
 - Use the square app-icon compositions only where an application/launcher icon is appropriate.
 - Do not recolor, distort, rotate, add effects, stretch, or substitute source-product/Blitzit branding.
+
+## Windows runtime
+
+Development and build preparation generate launcher assets from the light square SVG. The dedicated transparent 64px tray symbol is retained from PureVector commit 92551eab and verified separately by npm run check:config. Keep this symbol independent of generated launcher files.

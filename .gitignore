@@ -32,3 +32,8 @@ performance/m1-floating/*/
 # Already tracked evidence is unaffected; original Blitzit sources are excluded.
 # Explicit publication of essential Narro evidence requires force-add and provenance.
 work-log/evidence/**
+
+# Extra Tauri icon outputs outside the Windows distribution
+/src-tauri/icons/android/
+/src-tauri/icons/ios/
+/src-tauri/icons/64x64.png
