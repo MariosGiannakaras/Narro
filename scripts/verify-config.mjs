@@ -184,6 +184,32 @@ invariant(
   "focusSurface starts in Panel presentation and must not start topmost",
 );
 
+// Keep the packaged WebViews local. Development HMR must not relax production.
+const policy = tauriConfig.app?.security?.csp;
+const requiredSources = {
+  "default-src": "'none'",
+  "base-uri": "'none'",
+  "form-action": "'none'",
+  "script-src": "'self'",
+  "style-src": "'self'",
+  "style-src-attr": "'unsafe-inline'",
+  "connect-src": "'self' ipc: http://ipc.localhost",
+  "img-src": "'self' data: blob:",
+  "font-src": "'self'",
+  "media-src": "'self' blob:",
+};
+for (const [directive, sources] of Object.entries(requiredSources)) {
+  invariant(policy?.[directive] === sources, `Unexpected production CSP for ${directive}`);
+}
+invariant(Object.keys(policy).length === Object.keys(requiredSources).length,
+  "Review new CSP directives before expanding production access");
+const sharedPermissions = [
+  "core:default",
+  { identifier: "opener:allow-open-url", allow: [{ url: "https://*" }, { url: "http://*" }] },
+];
+invariant(JSON.stringify(capability.permissions) === JSON.stringify(sharedPermissions)
+  && !capability.remote, "Only local windows may open explicit HTTP(S) Notes links");
+
 const capabilityWindows = capability.windows;
 invariant(Array.isArray(capabilityWindows), "capability windows must be an array");
 invariant(
