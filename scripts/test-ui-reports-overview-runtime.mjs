@@ -11,6 +11,14 @@ function requireText(haystack, needle, label) {
 }
 
 const runtime = read("src/ReportsOverview.tsx");
+const loading = runtime.split('data-reports-overview-state="loading"')[1].split("</section>")[0];
+for (const part of ["header", "tabs", "filters", "metrics", "chart-card"]) {
+  requireText(loading, "reports-overview__" + part, "reserved loading geometry");
+}
+requireText(loading, 'aria-busy="true"', "loading state");
+requireText(loading, 'aria-hidden="true" inert', "noninteractive placeholders");
+requireText(loading, "onClick={onBack}", "exit while waiting");
+assert.doesNotMatch(loading, /<p>Loading/);
 const presentation = read("src/reportOverviewPresentation.ts");
 const view = read("src/ReportsOverviewView.tsx");
 const shell = read("src/AppShell.tsx");

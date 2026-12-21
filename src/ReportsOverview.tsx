@@ -1,3 +1,4 @@
+import { ActionIcon } from "./ActionIcon";
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
@@ -405,9 +406,25 @@ export function ReportsOverview({ onBack, onOpenSessions }: ReportsOverviewProps
 
   if (!preferenceReady || home === null || appliedRange === null || overviewForCurrentRequest === null) {
     return (
-      <section className="reports-overview reports-overview--state" data-reports-overview-state="loading" aria-live="polite">
-        <h1>Reports</h1>
-        <p>Loading local report history…</p>
+      <section className="reports-overview" data-reports-overview-state="loading" aria-busy="true" aria-label="Loading local report history">
+        <header className="reports-overview__header">
+          <div className="reports-overview__title-row">
+            <button type="button" className="reports-overview__back" onClick={onBack}><ActionIcon name="arrow-left" /> Back</button>
+            <h1>Reports</h1>
+          </div>
+          <span className="reports-overview__pending-export" aria-hidden="true" />
+        </header>
+        <div className="reports-overview__pending" aria-hidden="true" inert>
+          <div className="reports-overview__tabs" />
+          <div className="reports-overview__filters">
+            <span />
+            <span />
+          </div>
+          <div className="reports-overview__metrics">
+            {[0, 1, 2, 3].map((index) => <div key={index} className="reports-overview__metric" />)}
+          </div>
+          <div className="reports-overview__chart-card" />
+        </div>
       </section>
     );
   }
