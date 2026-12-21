@@ -1,3 +1,4 @@
+import { formatTaskDuration as formatTimeTaken } from "./taskDuration";
 import { ActionIcon, type ActionIconName } from "./ActionIcon";
 import type { CSSProperties, FormEvent, KeyboardEvent } from "react";
 import { useLayoutEffect, useRef } from "react";
@@ -105,7 +106,6 @@ type TaskCardProps = {
 };
 
 const HEX_COLOR = /^#[0-9a-f]{6}$/i;
-const WHOLE_SECONDS = /^\d+$/;
 const fixtureAction = () => undefined;
 const FIXTURE_REORDER_ACTIONS: TaskCardActions = {
   onSubtasks: fixtureAction,
@@ -127,18 +127,6 @@ function formatEstimate(totalSeconds: number | null): string {
   const minutes = totalMinutes % 60;
   if (hours === 0) return `${minutes}m`;
   if (minutes === 0) return `${hours}h`;
-  return `${hours}h ${minutes}m`;
-}
-
-function formatTimeTaken(rawSeconds: string): string {
-  if (!WHOLE_SECONDS.test(rawSeconds)) return "—";
-  const seconds = BigInt(rawSeconds);
-  if (seconds === 0n) return "0m";
-  const totalMinutes = (seconds + 59n) / 60n;
-  const hours = totalMinutes / 60n;
-  const minutes = totalMinutes % 60n;
-  if (hours === 0n) return `${minutes}m`;
-  if (minutes === 0n) return `${hours}h`;
   return `${hours}h ${minutes}m`;
 }
 
@@ -648,7 +636,7 @@ function PausedEditableState({ task }: { task: ListBoardTask }) {
       <span className="list-board-task__paused-badge type-metadata">Paused · editable</span>
       <div className="list-board-task__editable-grid type-metadata">
         <span><small>EST</small><strong>{formatEstimate(task.estSeconds)}</strong></span>
-        <span><small>Time Taken</small><strong>{formatTimeTaken(task.timeTakenSeconds)}</strong></span>
+        <span><small>Time Taken</small><strong>{formatTimeTaken(task.timeTakenSeconds, true)}</strong></span>
       </div>
       <span className="list-board-task__fixture-helper type-metadata">Authoritative timer state remains outside the renderer.</span>
     </div>
@@ -896,7 +884,7 @@ export function TaskCard({
               <MetricValue
                 metric="time_taken"
                 label="Taken"
-                value={formatTimeTaken(task.timeTakenSeconds)}
+                value={formatTimeTaken(task.timeTakenSeconds, true)}
                 onEdit={onTimeTakenEdit}
                 editor={metricEditor}
                 disabled={interactionDisabled}

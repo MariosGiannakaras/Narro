@@ -1,3 +1,5 @@
+import assert from "node:assert/strict";
+import { formatTaskDuration } from "../src/taskDuration.ts";
 import fs from "node:fs";
 
 const root = new URL("../", import.meta.url);
@@ -38,7 +40,8 @@ for (const [haystack, needle, label] of [
   [component, '"paused_editable"', "paused/editable state"],
   [component, '"destructive_confirm"', "destructive-confirm state"],
   [component, "formatVisibleDateTime", "Windows-locale schedule formatting"],
-  [component, "BigInt(rawSeconds)", "lossless Time Taken formatting"],
+  [component, "formatTimeTaken(task.timeTakenSeconds, true)", "compact task duration"],
+  [read("src/taskDuration.ts"), "BigInt(rawSeconds)", "lossless Time Taken formatting"],
   [component, 'data-task-actions="source-hover-rail"', "production reorder/overflow action rail"],
   [component, 'data-task-action-slot="reserved"', "reserved action slot marker"],
   [component, 'aria-label={label}', "accessible action labels"],
@@ -117,5 +120,16 @@ for (const forbidden of ["--color-text-muted", "--motion-duration-interactive", 
     throw new Error(`Task-card styles must use validated shared tokens only; found ${forbidden}.`);
   }
 }
+
+for (const [seconds, compact, full] of [
+  ["0", "0m", "0min"], ["5", "1m", "1min"], ["65", "1m", "1min"],
+  ["89", "1m", "1min"], ["90", "2m", "2min"], ["3570", "1h", "1hr"],
+  ["3661", "1h 1m", "1hr 1min"], ["-1", "—", "—"], ["", "—", "—"],
+]) {
+  assert.equal(formatTaskDuration(seconds, true), compact);
+  assert.equal(formatTaskDuration(seconds), full);
+}
+
+assert.equal(formatTaskDuration("360000000000000000029"), "100000000000000000hr");
 
 console.log("Task-card state-model contract checks passed.");

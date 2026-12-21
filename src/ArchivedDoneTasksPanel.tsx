@@ -1,3 +1,4 @@
+import { formatTaskDuration as formatTimeTaken } from "./taskDuration";
 import { ActionIcon } from "./ActionIcon";
 import { type CSSProperties, useEffect, useMemo, useRef, useState } from "react";
 import { formatInvokeError } from "./diagnosticApi";
@@ -22,16 +23,6 @@ type ArchivedDoneTasksPanelProps = {
 function taskAccent(color: string | null): CSSProperties | undefined {
   if (!color || !HEX_COLOR.test(color)) return undefined;
   return { "--archive-task-accent": color } as CSSProperties;
-}
-
-function formatTimeTaken(rawSeconds: string): string {
-  const seconds = Number(rawSeconds);
-  if (!Number.isSafeInteger(seconds) || seconds < 0) return "—";
-  const hours = Math.floor(seconds / 3600);
-  const minutes = Math.floor((seconds % 3600) / 60);
-  if (hours > 0 && minutes > 0) return `${hours}hr ${minutes}min`;
-  if (hours > 0) return `${hours}hr`;
-  return `${minutes}min`;
 }
 
 function formatArchivedAge(value: string): string {
