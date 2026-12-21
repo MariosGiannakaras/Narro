@@ -1,0 +1,302 @@
+# M10 acceptance inventory | 2026-12-20
+
+## Integration receipt | 2026-12-21
+
+[PR531](https://github.com/MariosGiannakaras/Narro/pull/531) merged with a head SHA guard at `5994df21051833235b48daae214005e87afce845`. [PR CI](https://github.com/MariosGiannakaras/Narro/actions/runs/50654771269) passed all three jobs. The exact head and merged main share Git tree `2be40d90d45045143492864ebcc9924940ca4a3a`. [Resulting-main CI](https://github.com/MariosGiannakaras/Narro/actions/runs/50776848512) succeeded via the validation gate. The fast and Windows jobs were skipped as duplicates. Downloaded physical artifact 17379110692 and verified the source SHA, sizes and SHA256 for all five manifest entries, including physical EXE `ff8557cc406bc6474d495a86a5609b32dd73e9dc17de19855abab101dffd5390`. That instrumented executable was not used for the isolated session below. No release published.
+
+Closed rows 1, 2, 7 and 10 only, on the evidence described below. Remaining rows are mixed acceptance work, not fourteen new defects. The original symptom of the historical poisoned lock has no proven cause.
+
+Basis [PR531](https://github.com/MariosGiannakaras/Narro/pull/531) at `17f5cd412586754fb3a6811f45f1020cdcbd0d71` compared to application `2f60b226`. The table enumerates the 176 top-level M1–M9 ledger entries, including implementation and documentation work. These are **not** 176 physical tests. IDs are local ordinals with immutable links to the full criteria. Earlier verdicts remain scoped to their receipts. This inventory does not imply a native pass for each item.
+
+- RETAIN preserves prior accepted scope. The diff changes launcher/tray assets and serialized clock sampling. There is no new schema, layout, motion, scheduling, reporting query or persistence writer. Do not replay old journeys.
+- DELTA preserves the underlying result and routes only clock ordering, recovery and installed lifecycle interactions to shared M10 checks. No independent rerun per row.
+- DEFERRED is M6 physical loss/return only. Keep the existing managed topology result separate.
+
+## Evidence by milestone
+
+- [M1 evidence entry point](../work-log/2026-10-03-chatgpt-m1-pr216-main854-closure.md)
+- [M2 evidence entry point](../work-log/2026-09-03-chatgpt-m2-completion.md)
+- [M3 evidence entry point](../work-log/2026-09-05-chatgpt-m3-timer-reliability-boundaries.md)
+- [M4 evidence entry point](../work-log/2026-09-07-chatgpt-m4-reminder-physical-acceptance-pass.md)
+- [M5 evidence entry point](../work-log/2026-12-08-windows-pre-m10-checkpoint.md)
+- [M6 evidence entry point](../work-log/2026-12-14-pr524-m6-notes-main-recreation.md)
+- [M7 evidence entry point](../work-log/2026-12-19-m7-integration-and-evidence-reconciliation.md)
+- [M8 evidence entry point](../work-log/2026-12-15-chatgpt-pr528-resulting-main-closure.md)
+- [M9 evidence entry point](../work-log/2026-12-08-chatgpt-reports-filter-admission-and-final-residual-routing.md)
+
+The [physical routes](M5_M9_PHYSICAL_CASE_ROUTES.md) and [cross-recording review](../work-log/2026-12-09-chatgpt-residual-cross-recording-acceptance.md) supply earlier case context. The Dec19 integration receipt supersedes previous M7 holds. [Placement and Windows-managed recovery](../work-log/2026-12-08-two-display-verification.md), [native recurrence](../work-log/2026-12-08-recurrence-and-taskbar.md), [working-set samples](../work-log/2026-12-13-pr524-main-snap-and-m1-quiet.md) and [autostart](../work-log/2026-09-03-chatgpt-autostart-restart-validation.md) have distinct scope. Hardware removal, sustained memory stability and sign-in for a newly installed release cannot be inferred from them.
+
+## PR531 engineering review and release decision
+
+**HOLD for release.** This candidate changes two runtime surfaces. Keep ordinary Motion v4, the selected shadow treatment and accepted drag/placement behavior. Do not treat the hosted fixture run as proof of the installed desktop. Recheck only the deltas below on an equivalent final tree.
+
+| Area and failure mechanism | Disposition and evidence |
+|---|---|
+| Time ordering, high impact under contention | CONFIRMED_DEFECT by source ordering. A tick could sample t1, be preempted while another command commits t2, then trip the backwards-time guard in advance_controller_to. Single-threaded happy paths and orderly tick streams cannot exclude this. PR531 samples under the state mutex for tick, transition, power and final checkpoint. Windows power sampling follows the same lock. Four workers took 400 samples in serialized order. No claim that this caused the historical poisoned mutex. |
+| Lock ownership and events | TimerService returns explicit poison errors. Deferred reports are constructed before the guard and published after release. Normal Quit suppresses overlapping requests and waits for a successful final checkpoint. Local poison, retry and report-order tests passed. Original poison trigger UNKNOWN without a first-fault trace. |
+| SQLite upgrade | COVERED_BY_EVIDENCE for a v10 file with retained list/task. An index collision on the second v11 statement forced an error. Reopened at v10, removed the synthetic collision, upgraded and reopened again. Retained identity, NULL icon, quick_check ok and zero foreign-key violations. No production schema change. |
+| Crash and ledger | COVERED_BY_EVIDENCE at runtime/storage level. Child exit code 73 while a write was uncommitted after a 300-second checkpoint. Reopen discarded that write and preserved paused session and task IDs. 100 synthetic resume/pause cycles added 300 seconds. One 600-second result agreed with task total. No open session, quick_check ok, foreign keys clean. This does not measure work after the last checkpoint or OS power loss. |
+| Task identity, recurrence and scheduling | Retain M2/M4 and M5 receipts. Existing quick_clear_schedule_regression and recurrence_replace_existing suites include rollback and stale writer behavior. No writer change. Sleep policy snapshots and six session-policy cases passed. Actual OS suspend delivery remains separate. |
+| Reports and shortcuts | No query or keymap change. Reuse prior report-to-SQLite, export and monitor results. Observe only a new timed task through completion and Reports in the candidate interaction check. |
+| Window lifecycle | Prior Main destruction and Focus survival stand. Tray icon source changed. Observe new identity, Show, Quit and checkpoint recovery together. Win+Arrow unobserved, Windows 11 hover layouts outside this Windows 10 host. |
+| Branding | Original script copied a generic launcher bitmap into the tray. Launcher now uses the square SVG, tray uses the dedicated transparent symbol. Preparation and config checks passed. No header redesign. |
+| Performance | Dec13 median compact idle CPU 0.712% of one core, working set 373.3 MiB and private 237.2 MiB. Keep baseline only. Clock read moved inside lock. Assess contention with active timer and measure a separate quiet sample without recording. Short samples cannot certify absence of leaks. |
+| IPC, notes and privacy | Checked local main/focusSurface capabilities, separate caption and drag permissions, explicit TaskNotes click and HTTP(S) validation in persistence. Production CSP remains null. Registered app commands lack a per-window allowlist in build.rs. Hardening decision OPEN, no exploit or global security PASS inferred. Evaluate local scripts, inline style dependencies, IPC, images, fonts and sounds in both packaged WebViews before enforcing a policy. See [Tauri CSP](https://v2.tauri.app/security/csp/) and [capabilities](https://v2.tauri.app/security/capabilities/). |
+
+Focused Windows local results at 17f5cd41: 48 selected library cases, one process recovery, two recovery regressions, six sleep-policy cases, three frontend contracts (timed-alert runtime, task metrics, M6 parity), rustfmt and all-target all-feature Clippy with warnings denied passed. The two process-test executions before and after the clock change count once here. [Exact PR CI](https://github.com/MariosGiannakaras/Narro/actions/runs/50654771269).
+
+## Windows evidence and disposition
+
+[Verified private draft packet](https://github.com/MariosGiannakaras/Narro/releases/tag/untagged-c80fb4ef0c1c609e98cb) SHA256 `0fb62048c6e1f2e8ba03223adfbe171a039f95f36560b50851151d89caf9c04d`, downloaded and matched. Three H.264 window clips (30s, 42s, 28s), observations, markers, sample series, package hashes and fixture inventory. No raw desktop or profile data. The first GDI captures were blank. Switched to Windows Graphics Capture for completion, Reports and restart. Earlier setup and pause were observed live. No new frame-continuity verdict.
+
+**Scope.** Local production EXE `1ff8c5dcae213ff9b5fc11d297fda2de29b0c681ebd09c170727e069f981c067`. Separate optimized QA EXE `8ca56b735e55f54cc0fb93472cf2ae29060619916cc2ee16cb677e699d56508b` with identifier com.mariosg.Narro.M10QA17f5, same built frontend, no runtimeVisual flag. Missing optional MSVC debug symbols generated LNK4099. No application profile or system preference was replaced.
+
+| M10 row | Result and boundary |
+|---|---|
+| 1 | PASS isolated first launch. New database v11, empty Home and no implicit timer. |
+| 2 | PASS schema v10 to v11 including rollback and retry. Installed upgrade remains separate under 8. |
+| 3–4 | REUSED_VALID previous Close/Focus survival and tray/position behavior. NEW_CHECK_REQUIRED installed tray symbol, Show, actual Quit and exit on the new package. Taskbar was not targetable in Computer Use. Forced stops are not Quit. |
+| 5 | REUSED_VALID managed recovery. Physical HDMI deferred under M6. |
+| 6 | Scoped 96 logical DPI, 2560×1080 at 144 Hz, MinAnimate 1, fresh default zoom without overrides, Main 1000px client and Focus 340px. Zoom inferred from profile and geometry, no independent live WebView API readback. |
+| 7 | PASS en-US and en-GB formatting fixtures in fast gate. Local 12h rendering observed. Native 24h environment unobserved, no machine preference change. |
+| 8 | Production MSI and NSIS built and extracted. Both payloads 17,139,712 bytes. Only offsets 13484642–13484644 differ from the production binary, matching Tauri's UNK → MSI/NSS format marker. MSI ALLUSERS=1. Existing NSIS 0.1.0 registration uses the same product key. [Prior MSI scope](../work-log/2026-10-14-pa354-fixture-repair-and-msi-checkpoint.md) retained. No in-place overwrite or uninstall. Use a disposable Windows environment for the missing installed claims. |
+| 9 | Previous sign-in PASS retained. New installed autostart requires coordinated real sign-in. |
+| 10 | PASS implementation. Canonical launcher and tray assets inspected. Installed visibility remains with 3. |
+| 11 | 142 retained ledger entries, 33 shared deltas and one deferred. This inventory does not replace final per-case binary reconciliation. Never add these to the earlier 49-case count. |
+| 12–13,17 | New timer sample-order guard and isolation tests above. Native PID 10216, synthetic Today task → Focus running → paused at 15s → resumed → completed. SQLite 65s closed Work, Reports Overview/Sessions one task, one session and 1min. Forced exit after completion, PID 21148 reopened identical data. Two startup records, zero open sessions or checkpoints, quick_check ok and zero FK violations. QA process stopped. No live sleep test. |
+| 14–15 | CI artifact 17378730675, 198 PNGs decoded and indexed. Sampled paired dark/light shell, Home, Reports, Floating Timer, Focus and preparation fixture. The nearly blank Ready hierarchy is intentional fixture content. Artifact 17378452475 has 63 PNGs, same 96 DPI Focus HWND in all three settled states. Static CI is not whole-app native or pixel parity. Remaining reference coverage must be reconciled before closure. |
+| 16 | Idle Reports without recorder, 60.655s and seven samples. 14 stable process IDs, CPU 0.72% of one core, summed working set 800.9 → 798.6 MiB, private 529.3 → 525.8 MiB. Shared pages may repeat across processes. No growth in this window. Long-term leaks unassessed. |
+| 18 | HOLD. Do not publish a release or activate M11/M12. Resolve remaining installed lifecycle, visual coverage, security disposition and hardware boundaries before final sign-off. |
+
+## Next checks in priority order
+
+1. **Installed lifecycle** — Use a disposable Windows user or VM with no production registration. Verify the final installer, tray visibility, Show and real Quit with process exit, then sign-in and persisted data. Reuse earlier placement behavior. Never remove the existing registration as setup.
+2. **Security** — Decide and test the policy on packaged Main and Focus. Both documents load local modules. Vite also emits fixture entry points. Restrict command exposure only after pairing each window with its required operations. IPC, preview images, Notes, sound and export need explicit compatibility coverage. This is a hardening gap, not an observed compromise.
+3. **Evidence reconciliation** — Finish state-specific reference comparisons, candidate dependencies and remaining native coverage. Preserve practical M7 acceptance and M6 hardware deferral. No fresh run based only on a different commit.
+4. **Release decision** — Hold for unresolved high-impact risks and required installed checks. Record material user-visible issues with a single owner and scoped retest. Defer negligible cosmetic differences. Sign-off requires updated final evidence.
+
+## Screenshot evidence crosswalk
+
+UI_UX_SPEC section 16 mapped to CI artifact 17378730675 by file stem. Both theme files were decoded for each stem except the three Preferences scroll positions. Mapping a related fixture does not establish that a specific control was open, hovered or pixel-matched. Use saved fixture DOM and previous references before requesting a missing state. Reduced motion is existing CI evidence only.
+
+| Checklist | Fixture family | Scope |
+|---|---|---|
+| Home dark | home | Fixture available |
+| Home light | home | Fixture available |
+| list card rest/hover/Open | list-card-states | Check exact state against prior evidence |
+| list overflow menu | list-card-states | Fixture available |
+| Create List tile | home | Check exact state against prior evidence |
+| Create/Edit List modal | list-editor-create, list-editor-edit | Fixture available |
+| Search palette | search-palette-results | Fixture available |
+| four-column board | list-board | Fixture available |
+| inline Add Task | list-board | Check exact state against prior evidence |
+| normal task with EST + Time Taken | task-metrics | Fixture available |
+| scheduled group | list-board | Check exact state against prior evidence |
+| overdue group | list-board | Check exact state against prior evidence |
+| task hover/actions | task-card-states | Check exact state against prior evidence |
+| Notes-expanded task | task-notes | Fixture available |
+| subtasks-expanded task | task-subtasks | Fixture available |
+| destructive confirmation | archive-done-delete-confirm | Fixture available |
+| Archived Lists empty | archive-lists-empty | Fixture available |
+| Archived Done Tasks + filter | archive-done-filter | Fixture available |
+| Preferences upper/middle/lower | theme-settings-preferences-upper, theme-settings-preferences-middle, theme-settings-preferences-lower | Check exact state against prior evidence |
+| Windows Shortcuts modal | theme-settings-shortcuts-dialog | Fixture available |
+| Reports Overview top | reports-overview | Fixture available |
+| chart tooltip | reports-overview | Fixture available |
+| Reports lower cards | reports-lower | Fixture available |
+| list filter | reports-list-filter | Fixture available |
+| date-range picker | reports-date-picker | Fixture available |
+| Sessions dashboard | reports-sessions-populated | Fixture available |
+| Sessions task-detail inline edit | reports-sessions-detail | Check exact state against prior evidence |
+| Focus Panel normal | focus-panel | Fixture available |
+| active card | focus-panel | Fixture available |
+| focus hover actions | focus-panel-live-actions-focus | Check exact state against prior evidence |
+| Focus Notes expanded | focus-panel-notes-expanded | Fixture available |
+| focus overflow menu | focus-panel | Check exact state against prior evidence |
+| paused state | focus-panel-paused-metrics | Fixture available |
+| Time's Up/overtime state | focus-panel-time-up, focus-panel-overtime | Fixture available |
+| break state | focus-panel-break | Fixture available |
+| Floating Timer collapsed | floating-timer | Fixture available |
+| Floating Timer expanded/subtasks | floating-timer-expanded | Fixture available |
+| reduced-motion variants for representative animated interactions | focus-editor-m7-integration | Fixture available |
+
+## Frozen ledger
+
+| Requirement | Summary | Route |
+|---|---|---|
+| [M1.01](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L113) | Create a Tauri 2 + React + TypeScript scaffold targeting Windows 10/11 x64. | RETAIN |
+| [M1.02](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L114) | Add Rust modules for app state, persistence, timers, scheduling, and window coordination. | RETAIN |
+| [M1.03](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L115) | Add SQLite plus migration harness; create migration 0001 even if the initial schema is… | RETAIN |
+| [M1.04](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L116) | Validate the replacement composition still uses only two initial webview windows: main… | RETAIN |
+| [M1.05](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L118) | Prove programmatic create/show/hide/destroy/recreate/focus behavior for main without… | RETAIN |
+| [M1.06](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L123) | Validate Focus Panel, compact Timer and expanded Timer presentations inside the single… | RETAIN |
+| [M1.07](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L129) | Prove Panel ↔ compact Timer ↔ expanded Timer switching on the same persistent secondary… | RETAIN |
+| [M1.08](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L134) | Revalidate always-on-top and skip-taskbar behavior for Floating Timer presentation on the… | RETAIN |
+| [M1.09](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L135) | Revalidate Windows monitor enumeration and left/right positioning for Focus Panel… | RETAIN |
+| [M1.10](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L139) | Revalidate display-topology change handling for the replacement host:… | RETAIN |
+| [M1.11](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L144) | Prove global shortcut registration and conflict/error handling. | RETAIN |
+| [M1.12](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L147) | Prove tray/background lifecycle plus explicit Quit. | DELTA |
+| [M1.13](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L150) | Prove local Windows notification delivery while process remains running. | RETAIN |
+| [M1.14](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L153) | Prove Windows autostart can be toggled locally and launches Narro after Windows… | DELTA |
+| [M1.15](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L157) | Revalidate the consolidated focusSurface frontend entry/bundle remains Focus-only and… | RETAIN |
+| [M1.16](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L158) | Re-measure replacement floating-only steady-state CPU and process memory with the main… | RETAIN |
+| [M1.17](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L161) | Record the replacement composition measurements and obvious WebView2/process contributors… | RETAIN |
+| [M1.18](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L162) | Reconfirm the M1 floating performance baseline supports the replacement… | RETAIN |
+| [M1.19](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L163) | Add a minimal smoke-test harness for Rust commands/events. | RETAIN |
+| [M2.01](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L191) | Define IDs and schema for lists, tasks, subtasks, notes, recurrence rules, reminders,… | RETAIN |
+| [M2.02](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L192) | Implement list CRUD, ordering, archive, restore, permanent deletion. | RETAIN |
+| [M2.03](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L193) | Revalidated narrow task-writer concurrency19: writer-before-read and controlled… | RETAIN |
+| [M2.04](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L194) | Implement ordering within planning buckets as position changes on stable task identities. | RETAIN |
+| [M2.05](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L195) | Implement task duplication as a new independent identity/copy. | RETAIN |
+| [M2.06](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L196) | Implement EST, Time Taken, completion timestamp, scheduled date/time, recurrence… | RETAIN |
+| [M2.07](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L197) | Distinguish date-only schedules from schedules with a specific local time in the… | RETAIN |
+| [M2.08](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L198) | Implement subtasks with ordering/completion state. | RETAIN |
+| [M2.09](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L199) | Implement rich-note storage using a constrained local document format. | RETAIN |
+| [M2.10](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L200) | Implement preferences and schema defaults. | RETAIN |
+| [M2.11](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L201) | Implement permanent-task-delete semantics so deleted tasks no longer appear in… | RETAIN |
+| [M2.12](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L202) | Establish a persistence-first create/edit/move success boundary; future UI state must… | RETAIN |
+| [M2.13](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L203) | Add deterministic fixture builders for tests. | RETAIN |
+| [M2.14](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L204) | Add regression tests proving reorder/move cannot duplicate, alias, or silently delete… | RETAIN |
+| [M2.15](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L205) | Add repeated reorder/move and scheduled-lane-move tests based on publicly reported… | RETAIN |
+| [M3.01](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L224) | Implement session state machine: idle, running, paused, break, time-up/overtime. | DELTA |
+| [M3.02](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L225) | Implement EST countdown mode. | DELTA |
+| [M3.03](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L226) | Implement explicit Time's Up transition at EST expiry. | DELTA |
+| [M3.04](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L227) | Implement Extend from Time's Up, preserving the same work runtime and exposing overtime. | DELTA |
+| [M3.05](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L228) | Implement Done and Switch Task from Time's Up at the authoritative engine/runtime layer. | DELTA |
+| [M3.06](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L229) | Implement Pomodoro countdown mode and automatic authoritative work -> break ->… | DELTA |
+| [M3.07](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L230) | Emit automatic Pomodoro break/finish notifications exactly once at authoritative… | DELTA |
+| [M3.08](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L231) | Implement the user-visible end-of-Pomodoro-break prompt/resume workflow per product… | DELTA |
+| [M3.09](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L232) | Implement count-up mode. | DELTA |
+| [M3.10](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L233) | Track actual work duration independently of displayed countdown. | DELTA |
+| [M3.11](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L234) | Make pause/resume idempotent. | DELTA |
+| [M3.12](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L235) | Implement skip and finish timer/session transitions. | DELTA |
+| [M3.13](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L236) | Persist session transitions/timestamps without per-second SQLite writes. | DELTA |
+| [M3.14](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L237) | Prevent duplicate unfinished focus sessions at the database layer. | DELTA |
+| [M3.15](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L238) | Keep break sessions distinct from work sessions and exclude break time from Time Taken. | DELTA |
+| [M3.16](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L239) | Atomically replace the open session at work<->break and task-switch boundaries; rollback… | DELTA |
+| [M3.17](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L240) | Add durable runtime checkpoint/recovery and restore interrupted live sessions to the… | DELTA |
+| [M3.18](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L241) | Couple task completion mutation and final timer/session close through one… | DELTA |
+| [M3.19](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L242) | Integrate paused manual Time Taken edits with the authoritative runtime/session baseline… | DELTA |
+| [M3.20](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L243) | Emit typed timer/session events consumed by both webviews; renderer/window lifecycle… | DELTA |
+| [M3.21](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L244) | Add persistence regression proving one pause/resume/finish path excludes paused wall time… | DELTA |
+| [M3.22](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L245) | Add source-derived pause/resume regression: 15m work -> pause -> wait -> resume -> 15m… | DELTA |
+| [M3.23](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L246) | Add regression coverage for completing a live task after tracked work through the real… | DELTA |
+| [M3.24](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L247) | Add crash/restart tests around running, paused, break, task-switch, Time's Up/overtime… | DELTA |
+| [M3.25](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L248) | Define/test Windows sleep/resume behavior for no session/data loss. Default global policy… | DELTA |
+| [M3.26](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L249) | Add long-duration/large-elapsed safety coverage so very long sessions cannot overflow or… | DELTA |
+| [M4.01](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L275) | Implement Monday-based week classification. | RETAIN |
+| [M4.02](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L276) | Implement official scheduling shortcuts: Today, Later today (+2h), Tomorrow, Next week… | RETAIN |
+| [M4.03](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L277) | Classify scheduled tasks into Backlog / This Week / Today by Windows local date/timezone. | RETAIN |
+| [M4.04](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L278) | Prevent future-timed Today tasks from auto-starting before due time. | RETAIN |
+| [M4.05](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L279) | Preserve date-only schedule semantics without accidental timezone day shifts. | RETAIN |
+| [M4.06](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L280) | Implement one-off local reminders. | RETAIN |
+| [M4.07](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L281) | Implement recurrence presets and custom interval/unit/weekday rules documented in… | RETAIN |
+| [M4.08](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L282) | Implement recurring parent in Backlog and Monday-of-due-week child materialization. | RETAIN |
+| [M4.09](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L283) | Implement Replace Existing Tasks behavior. | RETAIN |
+| [M4.10](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L284) | Implement recurrence detachment semantics while preserving already modified independent… | RETAIN |
+| [M4.11](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L285) | Make recurrence materialization idempotent on startup/resume/date change. | RETAIN |
+| [M4.12](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L286) | Add tray/background due-reminder processing while process is running. | RETAIN |
+| [M4.13](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L287) | Format visible dates/times using Windows locale/system 12/24-hour convention by default. | RETAIN |
+| [M4.14](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L288) | Add tests for DST, Monday/week boundaries, timezone changes, repeated startup, missed… | RETAIN |
+| [M4.15](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L289) | Add regression tests ensuring moving a scheduled task between lanes cannot… | RETAIN |
+| [M5.01](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L304) | RA01-A / scoped native CLOSED4/4: exactPR386 EXE7f10f66a normal/reduced cross-lane plus… | RETAIN |
+| [M5.02](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L310) | Implement theme tokens for… | RETAIN |
+| [M5.03](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L311) | Implement typography using Segoe UI Variable / Windows system fallbacks and tabular timer… | RETAIN |
+| [M5.04](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L312) | Implement shared spacing/radius/elevation primitives. | RETAIN |
+| [M5.05](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L313) | Implement shared motion primitives and duration/easing tokens from docs/UI_UX_SPEC.md. | RETAIN |
+| [M5.06](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L314) | Implement prefers-reduced-motion behavior before adding component-specific animation. | RETAIN |
+| [M5.07](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L315) | Implement accessible tooltip/popover/menu primitives with stable geometry. | RETAIN |
+| [M5.08](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L316) | Establish a screenshot/visual-regression fixture harness for representative dark/light… | RETAIN |
+| [M5.09](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L320) | App shell/navigation. | RETAIN |
+| [M5.10](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L321) | Home dashboard/list cards. | RETAIN |
+| [M5.11](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L324) | List-card rest, hover/Open, overflow-menu and create-list states. | RETAIN |
+| [M5.12](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L326) | Create/Edit List modal with icon import, preset color selection, title, cancel/create… | RETAIN |
+| [M5.13](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L328) | List board with Backlog, This Week, Today, Done. | RETAIN |
+| [M5.14](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L337) | Task-card state model: normal, hover/action-revealed, scheduled, overdue, done,… | RETAIN |
+| [M5.15](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L340) | Drag/drop or equivalent reorder/move behavior with stable placeholder/drop animation. | RETAIN |
+| [M5.16](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L341) | Ensure hover actions use reserved/overlay slots and never reflow title/card geometry. | RETAIN |
+| [M5.17](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L342) | Task creation and inline editing. | RETAIN |
+| [M5.18](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L348) | EST and Time Taken display/edit states. | RETAIN |
+| [M5.19](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L349) | Scheduling UI and recurrence editor. | RETAIN |
+| [M5.20](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L357) | Subtasks UI. | RETAIN |
+| [M5.21](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L361) | Rich task notes editor/viewer with clickable URLs. | RETAIN |
+| [M5.22](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L363) | Require explicit click/keyboard activation to open note URLs; do not auto-launch links… | RETAIN |
+| [M5.23](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L364) | Provide a larger/resizable Notes editing presentation in addition to compact inline focus… | RETAIN |
+| [M5.24](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L365) | Use WebView/browser spellcheck where practical. | RETAIN |
+| [M5.25](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L366) | List settings: name, icon, archive/delete flows. | RETAIN |
+| [M5.26](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L367) | Search / quick-actions palette with keyboard-first behavior. | RETAIN |
+| [M5.27](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L370) | Archived lists/tasks surfaces. | RETAIN |
+| [M5.28](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L374) | Light/dark/system theme. | RETAIN |
+| [M5.29](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L375) | Remove all account/trial/upgrade/cloud/integration controls. | RETAIN |
+| [M5.30](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L392) | Reconcile confirmed production omissions discovered after Gate E without redoing the… | RETAIN |
+| [M5.31](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L411) | P3-M5-01 — Today exposes source-style done/total Done progress while retaining the Today… | RETAIN |
+| [M5.32](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L412) | P3-M5-02 — resting board tasks use an ordinal; hover/focus exposes completion plus… | RETAIN |
+| [M5.33](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L413) | P3-M5-03 — drag presentation uses lifted-card feedback, live card-height… | RETAIN |
+| [M5.34](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L414) | P3-M5-04 / B48: PR357 merged2378a632; PR/mainCI3/3SUCCESS, affected native/source… | RETAIN |
+| [M5.35](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L415) | P3-M5-05 — active-list Archive applies directly from the menu; permanent archived-list… | RETAIN |
+| [M6.01](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L421) | RA02-A/B / scoped corrective native CLOSED: PR387… | RETAIN |
+| [M6.02](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L423) | Start Blitz from eligible Today tasks. | RETAIN |
+| [M6.03](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L424) | Auto-select top eligible Today task. | RETAIN |
+| [M6.04](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L426) | Reproduce Focus Panel hierarchy: list selector, Today, quick controls, aggregate… | RETAIN |
+| [M6.05](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L427) | Render current task and authoritative timer with fixed/tabular timer geometry. | DELTA |
+| [M6.06](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L430) | Show remaining/scheduled/done sections matching documented focus workflow. | RETAIN |
+| [M6.07](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L432) | Implement break, notes, pause/resume, skip, finish. | DELTA |
+| [M6.08](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L438) | Implement subtasks/progress in focus mode. | RETAIN |
+| [M6.09](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L439) | Permit EST/Time Taken editing only while paused. | RETAIN |
+| [M6.10](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L441) | Revalidate selected-monitor and left/right Focus Panel placement on the replacement fixed… | RETAIN |
+| [M6.11](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L442) | Revalidate monitor/display-change reaction while Focus Mode is open on the replacement… | RETAIN |
+| [M6.12](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L443) | Implement configured scrolling behavior for the live title. | RETAIN |
+| [M6.13](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L444) | Allow ordinary focus-row task titles up to two lines where practical; expose full title… | RETAIN |
+| [M6.14](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L445) | Reserve action slots for hover/focus controls so controls never push task text or move… | RETAIN |
+| [M6.15](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L446) | Add tooltips for icon-only controls. | RETAIN |
+| [M6.16](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L447) | Implement active-card, paused, break, time-up/overtime, overdue, notes-expanded and… | DELTA |
+| [M6.17](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L451) | Handle empty/no-eligible-task states. | RETAIN |
+| [M6.18](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L466) | Reconcile confirmed Focus production omissions discovered after Gate F: | RETAIN |
+| [M6.19](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L479) | Revalidate the complete M6 Focus Panel end to end inside the replacement… | DEFERRED |
+| [M7.01](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L516) | Implement compact mode by transforming the existing focusSurface window; do not create a… | RETAIN |
+| [M7.02](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L517) | Make it movable, always-on-top, and absent from normal taskbar presentation where… | RETAIN |
+| [M7.03](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L520) | Implement collapsed state matching the supplied compact screenshot: title, live timer,… | RETAIN |
+| [M7.04](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L521) | Implement expanded action strip for Break, Notes, Pause/Resume, Skip, Done,… | RETAIN |
+| [M7.05](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L522) | Implement expanded subtask rows with completion, title editing, reorder, delete and… | RETAIN |
+| [M7.06](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L525) | Keep icon hit targets stable and show tooltips without changing window width. Windows… | RETAIN |
+| [M7.07](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L526) | Implement Focus Panel <-> Floating Timer content transition with short one-shot… | RETAIN |
+| [M7.08](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L559) | Implement shortcut to alternate Focus Panel/Floating Timer. Windows batch verification. | RETAIN |
+| [M7.09](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L566) | Implement shortcut to locate/animate Floating Timer using a restrained finite attention… | RETAIN |
+| [M7.10](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L573) | Retain dragged Timer position for the current Narro process and recover safely after… | RETAIN |
+| [M7.11](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L578) | Validate always-on-top against normal maximized and borderless full-screen Windows apps.… | RETAIN |
+| [M7.12](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L582) | Verify expanded content remains on-screen when the widget is close to bottom/taskbar.… | RETAIN |
+| [M7.13](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L589) | Verify no decorative animation runs continuously while idle. Windows verification. | RETAIN |
+| [M7.14](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L592) | Re-run Milestone 1 floating-only CPU/memory measurements after final UI is present.… | RETAIN |
+| [M7.15](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L608) | VALIDATION_OPEN M7-OBS-20261003-01: obtain the missing normal/reduced continuous-motion… | RETAIN |
+| [M7.16](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L609) | VALIDATION_OPEN M7-OBS-20261003-02: reconcile current action-label… | RETAIN |
+| [M7.17](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L610) | Complete remaining M7 source/native/parity reconciliation on the selected integrated… | RETAIN |
+| [M7.18](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L616) | Expose current task-menu Change List and Duplicate behavior using existing… | RETAIN |
+| [M7.19](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L622) | Reconcile all 19/19 SOURCE_COMPLETE MP4 findings against current Narro… | RETAIN |
+| [M7.20](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L623) | Reconcile all 46/46 canonical screenshots and calibration dispositions against current… | RETAIN |
+| [M7.21](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L624) | Route all 8/8 calibrated visual-system families to current implementation, explicit… | RETAIN |
+| [M7.22](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L625) | Remove stale implementation statuses superseded by PR #225 / CI #911, M8… | RETAIN |
+| [M7.23](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L643) | Build one master finding→implementation register covering parity/code audit, video… | RETAIN |
+| [M7.24](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L644) | Route every material finding to one explicit disposition: validated, fix-now, future… | RETAIN |
+| [M7.25](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L645) | Resolve every current FIX_NOW discrepancy affecting an already-built/current surface… | RETAIN |
+| [M7.26](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L647) | Preserve future-milestone routing instead of prematurely implementing M9/M10 work. | RETAIN |
+| [M7.27](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L648) | Preserve ambiguities/intentional Narro improvements instead of inventing source behavior. | RETAIN |
+| [M8.01](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L658) | Implement confirmed Windows in-app shortcuts. Historical PR #166 / CI #569 +… | RETAIN |
+| [M8.02](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L660) | Implement confirmed Windows global shortcuts plus per-global enable toggles. Historical… | RETAIN |
+| [M8.03](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L661) | Add conflict/error feedback for unavailable global shortcuts. Persisted enabled intent… | RETAIN |
+| [M8.04](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L662) | Implement Preferences sections evidenced in screenshots/docs: monitor/side, hide times,… | RETAIN |
+| [M8.05](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L687) | Ensure Start Break shortcut pauses the current task, starts break, and follows documented… | DELTA |
+| [M8.06](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L688) | Preserve conditional/nested setting behavior without disruptive scroll jumps. Validated… | RETAIN |
+| [M8.07](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L689) | Use Windows locale for date/time presentation by default. PREF-R06 validated through PR… | RETAIN |
+| [M8.08](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L690) | Persist preferences in SQLite or a versioned local settings layer. The typed versioned… | RETAIN |
+| [M9.01](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L705) | Implement local productivity overview from task/session history. Production… | RETAIN |
+| [M9.02](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L707) | Implement four summary metrics and productive-hour/day/month cards according to official… | RETAIN |
+| [M9.03](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L708) | Implement productivity chart with Tasks/Breaks/Total series and accessible hover/focus… | RETAIN |
+| [M9.04](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L712) | Implement Time By List and completion/punctuality insights according to official… | RETAIN |
+| [M9.05](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L713) | Implement done-task rows with completion date, early/late when EST exists, and Time… | RETAIN |
+| [M9.06](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L715) | Implement two-month date-range picker plus evidenced presets. Production range state,… | RETAIN |
+| [M9.07](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L717) | Implement Sessions report with detailed work/break rows. Production Sessions is on… | DELTA |
+| [M9.08](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L720) | Implement manual Add Session and inline session editing/task-session detail modal.… | RETAIN |
+| [M9.09](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L724) | Ensure permanently deleted tasks are removed from user-facing reports while normal… | RETAIN |
+| [M9.10](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L725) | Implement evidence-selected exports: PA356 actual PDF legibility accepted; Sessions CSV… | RETAIN |
+| [M9.11](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L728) | Verify archived lists/tasks remain represented correctly in historical reports.… | RETAIN |
+| [M9.12](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L729) | Limit chart animation to initial load/filter changes; no continuous chart motion.… | RETAIN |

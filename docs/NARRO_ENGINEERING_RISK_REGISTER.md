@@ -57,6 +57,10 @@ Do not add permanent process for trivial one-off typos that existing preflight a
 - **PARTIAL** — the prevention invariant is known, but an important guard remains observational, incomplete, or intentionally cannot be automated reliably.
 - **WATCH** — reusable pattern is established, but the project still needs stronger prevention evidence before treating the family as guarded.
 
+### Timer sampling order (M10, PR531)
+
+The order of clock reads must follow the order of ownership of mutable timer state. A worker that samples before waiting for a mutex can present an older timestamp than the last commit. Keep clock and Windows power sampling inside the serialized operation, retain backwards-time rejection and publish callbacks after release. Cover contending workers and process recovery separately. See the [M10 engineering review](M10_ACCEPTANCE_INVENTORY.md).
+
 ## Current failure families
 
 | ID | Tags / trigger | Learned failure family | Prevention invariant / guard | Control |
