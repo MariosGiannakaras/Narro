@@ -522,7 +522,8 @@ fn handle_power_broadcast(event: usize) {
         eprintln!("Windows power event arrived before the Narro app handle was available");
         return;
     };
-    let power_tick_ms = unsafe { get_tick_count_64() };
+    // Pair the power tick with the service clock after acquiring timer state.
+    let power_tick_ms = || unsafe { get_tick_count_64() };
     let timer_service = app_handle.state::<TimerService>();
     let result = if event == PBT_APM_SUSPEND {
         timer_service.handle_power_suspend(app_handle, power_tick_ms)
