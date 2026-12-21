@@ -1,3 +1,4 @@
+import { formatTaskDuration } from "../src/taskDuration.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
@@ -56,6 +57,7 @@ function createArchiveHarness(file, componentName) {
       if (id === "react") return react;
       if (id === "react/jsx-runtime") return { jsx, jsxs: jsx, Fragment: "fragment" };
       if (id.endsWith(".css")) return {};
+      if (id === "./taskDuration") return { formatTaskDuration };
       if (id in sources) return sources[id];
       throw Error("Unexpected archive dependency: " + id);
     },

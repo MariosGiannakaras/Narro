@@ -1,3 +1,4 @@
+import { formatTaskDuration as formatDuration } from "./taskDuration";
 import { ActionIcon } from "./ActionIcon";
 import { flushSync } from "react-dom";
 import { invoke } from "@tauri-apps/api/core";
@@ -123,17 +124,6 @@ type FocusTaskRowProps = {
 function formatEstimate(totalSeconds: number): string {
   if (!Number.isFinite(totalSeconds) || totalSeconds <= 0) return "—";
   const totalMinutes = Math.max(1, Math.ceil(totalSeconds / 60));
-  const hours = Math.floor(totalMinutes / 60);
-  const minutes = totalMinutes % 60;
-  if (hours === 0) return `${minutes}min`;
-  if (minutes === 0) return `${hours}hr`;
-  return `${hours}hr ${minutes}min`;
-}
-
-function formatDuration(rawSeconds: string): string {
-  const seconds = Number(rawSeconds);
-  if (!Number.isFinite(seconds) || seconds <= 0) return "0min";
-  const totalMinutes = Math.max(1, Math.round(seconds / 60));
   const hours = Math.floor(totalMinutes / 60);
   const minutes = totalMinutes % 60;
   if (hours === 0) return `${minutes}min`;
