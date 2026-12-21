@@ -4,7 +4,7 @@
 
 [PR531](https://github.com/MariosGiannakaras/Narro/pull/531) merged with a head SHA guard at `5994df21051833235b48daae214005e87afce845`. [PR CI](https://github.com/MariosGiannakaras/Narro/actions/runs/50654771269) passed all three jobs. The exact head and merged main share Git tree `2be40d90d45045143492864ebcc9924940ca4a3a`. [Resulting-main CI](https://github.com/MariosGiannakaras/Narro/actions/runs/50776848512) succeeded via the validation gate. The fast and Windows jobs were skipped as duplicates. Downloaded physical artifact 17379110692 and verified the source SHA, sizes and SHA256 for all five manifest entries, including physical EXE `ff8557cc406bc6474d495a86a5609b32dd73e9dc17de19855abab101dffd5390`. That instrumented executable was not used for the isolated session below. No release published.
 
-Closed rows 1, 2, 7, 10, 13 and 16, on the evidence described below. Remaining rows are mixed acceptance work, not fourteen new defects. The original symptom of the historical poisoned lock has no proven cause.
+Closed rows 1, 2, 7, 10, 13, 15 and 16, on the evidence described below. Remaining rows are mixed acceptance work, not fourteen new defects. The original symptom of the historical poisoned lock has no proven cause.
 
 Basis [PR531](https://github.com/MariosGiannakaras/Narro/pull/531) at `17f5cd412586754fb3a6811f45f1020cdcbd0d71` compared to application `2f60b226`. The table enumerates the 176 top-level M1–M9 ledger entries, including implementation and documentation work. These are **not** 176 physical tests. IDs are local ordinals with immutable links to the full criteria. Earlier verdicts remain scoped to their receipts. This inventory does not imply a native pass for each item.
 
@@ -84,6 +84,14 @@ Rows 13 and 16 accepted for the integrated tree. [Supplementary draft evidence](
 - **Interactions.** Fast gate covered Home/list and archive mutations, Reports Sessions single flight, keyboard/focus restoration, Windows shortcut dialog geometry, explicit URL activation and reduced-motion behavior. The packaged Focus runtime and local task-to-Reports route cover the integrated paths. The actual hardware hotplug clause of row 17 remains deferred, with no second managed simulation.
 - **Motion and idle.** Confirmed the exact-head raster test `panel_task_rows_keep_their_native_pixels_in_both_directions`, task hover geometry, compact resize/idle contracts and Motion v4 choreography. Reuse the [ordinary native correction](../work-log/2026-12-15-pr524-m7-native-row-fix.md) and three recorder-free Compact samples. No motion, rendering loop or polling interval changed in PR531. The Reports idle observation above showed no sustained busy loop. This accepts the animation-specific criterion only. It does not certify every frame, all memory behavior or all surfaces.
 
+## December 21 visual reconciliation
+
+Row 15 accepted for the 38-state screenshot checklist. [Additional draft packet](https://github.com/MariosGiannakaras/Narro/releases/tag/untagged-c80fb4ef0c1c609e98cb) `m10-visual-20261221.zip`, SHA256 `68a46e8ce8b80ef485f41f6cf7a1a6aa0899c70183910434db4803560105cb2c`, downloaded and matched. Seven Edge fixture images and one Windows window recording. No new visual implementation or system changes. Row 14 remains open for whole-app transient behavior. Static samples cannot certify transitions or every control in each theme.
+
+Compared against [calibrated references](BLITZIT_VISUAL_CALIBRATION_TRACKER.md) and selected original screenshots at d16cd5c9. SS-C04/05/16 show the outlined Create tile, subdued previews and centered Open. The Narro plus has a filled circular backing and its menu can cover the button until dismissed. Both controls remain legible in their respective states. SS-C07–09 use compact grouped Preferences. Narro retains hierarchy and right-aligned controls while using Windows monitor cards and additional settings. The dark Sessions source shows inline editing inside the overlay, mirrored by the two theme fixtures. Accepted differences in density and icon treatment at ordinary size. Historical Tool Finder examples provide context only.
+
+The noninteractive Home sample has no actions. Used list-card-states to check Open after Escape instead. Focus fixtures disable queued task mutation. On the isolated PR531 application, checked the ordinary row with a paused task and queued task. Notes opened during pointer interaction. More displayed Schedule, Change list, Duplicate, Delete in [the recorded order](../work-log/2026-10-02-1602-chatgpt-blitzit-pass3-ve003.md), all inside the 340px window. Escape closed only the menu and restored the trigger outline. Notes stayed visible and time stayed at 00:05. No menu command was invoked. Forced QA cleanup is not Quit evidence.
+
 ## Screenshot evidence crosswalk
 
 UI_UX_SPEC section 16 mapped to CI artifact 17378730675 by file stem. Both theme files were decoded for each stem except the three Preferences scroll positions. Mapping a related fixture does not establish that a specific control was open, hovered or pixel-matched. Use saved fixture DOM and previous references before requesting a missing state. Reduced motion is existing CI evidence only.
@@ -92,23 +100,23 @@ UI_UX_SPEC section 16 mapped to CI artifact 17378730675 by file stem. Both theme
 |---|---|---|
 | Home dark | home | Fixture available |
 | Home light | home | Fixture available |
-| list card rest/hover/Open | list-card-states | Check exact state against prior evidence |
+| list card rest/hover/Open | list-card-states | Study overflow in CI, Open centered after Escape in Edge |
 | list overflow menu | list-card-states | Fixture available |
-| Create List tile | home | Check exact state against prior evidence |
+| Create List tile | list-card-states | Dashed Create tile with plus and label in list-card-states |
 | Create/Edit List modal | list-editor-create, list-editor-edit | Fixture available |
 | Search palette | search-palette-results | Fixture available |
 | four-column board | list-board | Fixture available |
-| inline Add Task | list-board | Check exact state against prior evidence |
+| inline Add Task | task-card-states | Inline create in task-card-states and Dec20 live Today entry |
 | normal task with EST + Time Taken | task-metrics | Fixture available |
-| scheduled group | list-board | Check exact state against prior evidence |
-| overdue group | list-board | Check exact state against prior evidence |
-| task hover/actions | task-card-states | Check exact state against prior evidence |
+| scheduled group | list-board | Today scheduled count and scheduled state card |
+| overdue group | list-board | Today overdue marker and contrasting state card |
+| task hover/actions | task-card-states | Action-revealed state with controls in both themes |
 | Notes-expanded task | task-notes | Fixture available |
 | subtasks-expanded task | task-subtasks | Fixture available |
 | destructive confirmation | archive-done-delete-confirm | Fixture available |
 | Archived Lists empty | archive-lists-empty | Fixture available |
 | Archived Done Tasks + filter | archive-done-filter | Fixture available |
-| Preferences upper/middle/lower | theme-settings-preferences-upper, theme-settings-preferences-middle, theme-settings-preferences-lower | Check exact state against prior evidence |
+| Preferences upper/middle/lower | theme-settings-preferences-upper, theme-settings-preferences-middle, theme-settings-preferences-lower | Light scroll captures plus dark Edge views through shortcuts |
 | Windows Shortcuts modal | theme-settings-shortcuts-dialog | Fixture available |
 | Reports Overview top | reports-overview | Fixture available |
 | chart tooltip | reports-overview | Fixture available |
@@ -116,12 +124,12 @@ UI_UX_SPEC section 16 mapped to CI artifact 17378730675 by file stem. Both theme
 | list filter | reports-list-filter | Fixture available |
 | date-range picker | reports-date-picker | Fixture available |
 | Sessions dashboard | reports-sessions-populated | Fixture available |
-| Sessions task-detail inline edit | reports-sessions-detail | Check exact state against prior evidence |
+| Sessions task-detail inline edit | reports-sessions-detail | Time field and confirm control visible in task overlay |
 | Focus Panel normal | focus-panel | Fixture available |
 | active card | focus-panel | Fixture available |
-| focus hover actions | focus-panel-live-actions-focus | Check exact state against prior evidence |
+| focus hover actions | focus-panel-live-actions-focus | Action rail reached on native queued row and fixture |
 | Focus Notes expanded | focus-panel-notes-expanded | Fixture available |
-| focus overflow menu | focus-panel | Check exact state against prior evidence |
+| focus overflow menu | focus-menu.mkv | Native QA menu and Escape, see follow-up above |
 | paused state | focus-panel-paused-metrics | Fixture available |
 | Time's Up/overtime state | focus-panel-time-up, focus-panel-overtime | Fixture available |
 | break state | focus-panel-break | Fixture available |
