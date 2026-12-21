@@ -8,7 +8,7 @@
 
 # Narro
 
-**2026-12-21 — M10 in progress, release on hold.** [Windows evidence and remaining work](docs/M10_ACCEPTANCE_INVENTORY.md) for [PR531](https://github.com/MariosGiannakaras/Narro/pull/531), integrated on `5994df21` with the same tree as validated head `17f5cd41`. Seven of 18 M10 rows closed, including the screenshot checklist. Whole-app transient review remains open. Isolated timer → Reports → restart retained one 65s session. Both production installers built and payloads matched after accounting for the format marker. No installed-product or sign-in verdict. Physical HDMI remains deferred. No release published.
+**2026-12-21 — M10 in progress, release on hold.** [Windows evidence and remaining work](docs/M10_ACCEPTANCE_INVENTORY.md). PR531–533 integrated through `24c09069`. Eight of 18 M10 rows closed, including ordinary 100% rendering. Packaged WebView policy tightened. Task summaries aligned with Focus and Reports entry stabilized. MSI and NSIS contents checked. Installed lifecycle, sign-in, physical HDMI and final review remain open. No release published.
 
 Narro is a personal, local-only **Windows desktop productivity application** inspired by the core Blitzit planning -> focus workflow, rebuilt without accounts, cloud services, subscriptions, telemetry or multi-user infrastructure.
 
