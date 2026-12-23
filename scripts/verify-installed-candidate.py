@@ -6,6 +6,8 @@ The production bundle is built without the runtimeVisual/physical overrides.
 import argparse
 import ctypes
 from ctypes import wintypes
+from contextlib import closing
+import csv
 import hashlib
 import json
 import os
@@ -32,15 +34,19 @@ def payload_match(raw, installed, marker):
     if raw == installed:
         return {"relation": "identical"}
     require(len(raw) == len(installed), "installed executable size differs")
-    positions = [i for i, (a, b) in enumerate(zip(raw, installed)) if a != b]
-    require(len(positions) == 3, "unexpected executable byte differences")
-    offset = positions[0]
-    require(positions == list(range(offset, offset + 3))
-            and raw[offset:offset + 3] == b"UNK"
-            and installed[offset:offset + 3] == marker,
+    offset = next(i for i, (a, b) in enumerate(zip(raw, installed)) if a != b)
+    require(raw[offset:offset + 3] == b"UNK"
+            and installed[offset:offset + 3] == marker
+            and raw[:offset] == installed[:offset]
+            and raw[offset + 3:] == installed[offset + 3:],
             "differences are not the expected Tauri bundle-format marker")
     return {"relation": "bundle-marker-only", "offset": offset,
             "marker": marker.decode("ascii")}
+
+
+def startup_ready(snapshot, prior_startups, schema):
+    return bool(snapshot and snapshot["schema"] == schema
+                and len(snapshot["startups"]) >= len(prior_startups) + 1)
 
 
 def self_test():
@@ -54,7 +60,13 @@ def self_test():
         except RuntimeError:
             continue
         raise RuntimeError("unexpected payload accepted")
-    print("Installed payload identity guards: PASS")
+    require(not startup_ready({"schema": 11, "startups": ["old"]}, ["old"], 11),
+            "old startup row must not satisfy new process readiness")
+    require(startup_ready({"schema": 11, "startups": ["old", "new"]}, ["old"], 11),
+            "fresh startup row")
+    require(not startup_ready({"schema": 10, "startups": ["old", "new"]}, ["old"], 11),
+            "old schema must not satisfy readiness")
+    print("Installed payload identity and startup admission guards: PASS")
 
 
 def wait_for(label, predicate, timeout=40):
@@ -102,7 +114,8 @@ def db_snapshot(db):
     if not db.is_file():
         return None
     try:
-        with sqlite3.connect(db.resolve().as_uri() + "?mode=ro", uri=True, timeout=2) as c:
+        with closing(sqlite3.connect(db.resolve().as_uri() + "?mode=ro", uri=True, timeout=2)) as c:
+            c.execute("BEGIN")
             return {
                 "schema": c.execute("PRAGMA user_version").fetchone()[0],
                 "quickCheck": [r[0] for r in c.execute("PRAGMA quick_check")],
@@ -150,7 +163,7 @@ def installed_lifecycle(exe, db, expected_tasks, prior_startups, output, label, 
                 require(app.poll() is None, "installed Narro exited during launch")
                 snapshot = db_snapshot(db)
                 hwnd = visible_main(app.pid)
-                if snapshot and snapshot["schema"] == schema and hwnd and snapshot["startups"]:
+                if hwnd and startup_ready(snapshot, prior_startups, schema):
                     return snapshot, hwnd
                 return None
             snapshot, first_hwnd = wait_for("installed startup and visible Main", ready, 60)
@@ -232,6 +245,11 @@ def main():
              Path(os.environ["LOCALAPPDATA"]) / "Programs" / "Narro",
              Path(os.environ["ProgramFiles"]) / "Narro",
              Path(os.environ.get("ProgramFiles(x86)", os.environ["ProgramFiles"])) / "Narro"]))
+    process_rows = csv.reader(subprocess.check_output(
+        ["tasklist.exe", "/FI", "IMAGENAME eq narro.exe", "/FO", "CSV", "/NH"],
+        text=True, errors="replace").splitlines())
+    require(not any(row and row[0].casefold() == "narro.exe" for row in process_rows),
+            "pre-existing Narro process; refusing to mutate")
     require(not db.parent.exists()
             and not (Path(os.environ["LOCALAPPDATA"]) / config["identifier"]).exists()
             and not registry_entries() and not any(p.exists() for p in roots),
@@ -260,10 +278,11 @@ def main():
                              "/l*v", (args.output / "msi-install.log").resolve()], "MSI install")
             else:
                 run_command([package, "/S"], "NSIS install")
-            registrations = registry_entries()
+            registrations = wait_for(label + " registration", registry_entries, 60)
             require(len(registrations) == 1, "expected one Narro uninstall registration")
             require(str(registrations[0]["version"]) == str(config["version"]), "version mismatch")
-            matches = [p / "narro.exe" for p in roots if (p / "narro.exe").is_file()]
+            matches = wait_for(label + " installed executable",
+                               lambda: [p / "narro.exe" for p in roots if (p / "narro.exe").is_file()], 60)
             require(len(matches) == 1, "installed executable not found uniquely in expected directories")
             exe = matches[0]
             case["registration"] = registrations[0]
