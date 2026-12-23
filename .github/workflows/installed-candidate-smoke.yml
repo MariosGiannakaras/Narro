@@ -1,0 +1,73 @@
+name: Installed candidate smoke
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/installed-candidate-smoke.yml'
+      - 'scripts/verify-installed-candidate.py'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: installed-candidate-smoke-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  installed-candidate:
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: windows-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/work-log/
+            !/reference/
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Verify payload guard
+        run: python scripts/verify-installed-candidate.py --self-test
+      - name: Prepare verified bundle tools
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/prepare-windows-bundle-tools.py
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6
+        with:
+          workspaces: './src-tauri -> target'
+          save-if: 'false'
+      - run: npm ci
+      - run: npm run prepare:icons
+      - name: Build uninstrumented production installers
+        run: npm run tauri -- build --bundles msi,nsis
+      - name: Exercise actual installation on disposable Windows
+        run: python scripts/verify-installed-candidate.py
+      - name: Retain installer smoke receipt
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: narro-installed-candidate-receipt
+          path: artifacts/installed-candidate/**
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Retain exact production candidate packages (not a release)
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: narro-installed-candidate-packages
+          path: |
+            src-tauri/target/release/narro.exe
+            src-tauri/target/release/bundle/msi/*.msi
+            src-tauri/target/release/bundle/nsis/*.exe
+          if-no-files-found: error
+          retention-days: 14
