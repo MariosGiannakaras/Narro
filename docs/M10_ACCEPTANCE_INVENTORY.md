@@ -1,5 +1,16 @@
 # M10 acceptance inventory | 2026-12-20
 
+**2026-12-23 — Joint Windows check. M10 13/18, release HOLD.** [Current receipt](M10_ACCEPTANCE_INVENTORY.md). PR534 merged at `0fd9cbb1`. Physical HDMI and installed Show/Quit passed. 49/49 scoped M5–M9 criteria accepted. Remaining M10 rows 9, 11, 14, 17, 18. Verify real sign-in before manually launching Narro. Restore Start with Windows to its original OFF after observation. Retain the requested TV 100%. No repeat HDMI or tray test.
+
+## Joint Windows receipt, December 23 (UTC)
+
+- **M6.19 and M10.5 PASS.** [Draft evidence](https://github.com/MariosGiannakaras/Narro/releases/tag/untagged-c80fb4ef0c1c609e98cb) `joint-22792.zip` downloaded and SHA256 verified `e4513d6c8d17a14193273548c029e5783956e0ec1360a5d6dfd2c524fae26be1`. Optimized isolated QA 98337b1a, EXE `2ff244820e0a1c9e42e3b6a4d61746f3d1aedf09cd4d4104b2ca8093dd9ccd81`. Operator changed TV from 125% to 100% and chose to retain it. Both displays 96 DPI, normal animations. Owner physically removed and reinserted HDMI. Windows reported 2→1→2. PID 22792, Focus HWND 1509106 moved from (-356,16) on TV to (2085,16) on primary at 10:43:22 and back at 10:43:49 without restart. Same paused Live test, 00:05, DISPLAY2 retained. 60.3s window-only video, geometry sampled separately. No per-frame continuity claim.
+- **M10.3 and 4 PASS.** Owner selected Show Narro at 10:44:17 with Focus surviving. Quit wrote the same paused checkpoint at 5551 ms at 10:44:35.732, then process gone. SQLite quick_check ok and FK clean. QA numeric exit code unavailable. Separately, installed NSIS PID 12636, Main HWND 1246926 closed. Owner used tray Show Narro to recreate Main HWND 330088 with unchanged PID, then Quit Narro. Process handle signalled exit 0 at 10:49:57.499Z. Tray actions owner-confirmed, no desktop recording of personal data.
+- **M10.8 PASS for packaging.** [PR534](https://github.com/MariosGiannakaras/Narro/pull/534) 4 checks passed including [hosted installation](https://github.com/MariosGiannakaras/Narro/actions/runs/51308057957). Merge differs from PR head only in tracking Markdown. [Main CI](https://github.com/MariosGiannakaras/Narro/actions/runs/51313434340) running at handoff. Hosted MSI/NSIS receipt below plus exact NSIS artifact 17651639635 installed on host, installer exit 0. Old registration pointed at absent files. Existing DB backed up locally before install. No distinct-version upgrade claim. Migration covered by row 2.
+- **M10.9 pending.** Installed EXE SHA256 `567095252d523502bb2bcf3172d2e050324750897ef92f7520a1c9832915b51d`. Start with Windows switched from OFF to ON via Preferences. HKCU Run Narro matched installed executable after Quit. On return compare process path/hash, session and startup time with Windows sign-in and obtain operator confirmation before disabling the temporary setting and checking registration removal. No release authorized.
+
+Older snapshots and deferred HDMI entries below are historical.
+
 ## December 23 — completed forensic review, actual hosted installation
 
 ### Row 12 — engineering audit accepted (application baseline, not release sign-off)
@@ -352,7 +363,7 @@ UI_UX_SPEC section 16 mapped to CI artifact 17378730675 by file stem. Both theme
 | [M6.16](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L447) | Implement active-card, paused, break, time-up/overtime, overdue, notes-expanded and… | DELTA |
 | [M6.17](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L451) | Handle empty/no-eligible-task states. | RETAIN |
 | [M6.18](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L466) | Reconcile confirmed Focus production omissions discovered after Gate F: | RETAIN |
-| [M6.19](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L479) | Revalidate the complete M6 Focus Panel end to end inside the replacement… | DEFERRED |
+| [M6.19](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L479) | Revalidate the complete M6 Focus Panel end to end inside the replacement… | PASS joint HDMI 2026-12-23 |
 | [M7.01](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L516) | Implement compact mode by transforming the existing focusSurface window; do not create a… | RETAIN |
 | [M7.02](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L517) | Make it movable, always-on-top, and absent from normal taskbar presentation where… | RETAIN |
 | [M7.03](https://github.com/MariosGiannakaras/Narro/blob/17f5cd412586754fb3a6811f45f1020cdcbd0d71/TODO.md#L520) | Implement collapsed state matching the supplied compact screenshot: title, live timer,… | RETAIN |

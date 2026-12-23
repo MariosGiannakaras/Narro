@@ -1,5 +1,7 @@
 # M1-M12 closure route
 
+**2026-12-23 — Joint Windows check. M10 13/18, release HOLD.** [Current receipt](M10_ACCEPTANCE_INVENTORY.md). PR534 merged at `0fd9cbb1`. Physical HDMI and installed Show/Quit passed. 49/49 scoped M5–M9 criteria accepted. Remaining M10 rows 9, 11, 14, 17, 18.
+
 **2026-12-21 — M10 in progress, release on hold.** [Windows evidence and remaining work](M10_ACCEPTANCE_INVENTORY.md). PR531–533 integrated through `24c09069`. Eight of 18 M10 rows closed, including ordinary 100% rendering. Packaged WebView policy tightened. Task summaries aligned with Focus and Reports entry stabilized. MSI and NSIS contents checked. Installed lifecycle, sign-in, physical HDMI and final review remain open. No release published.
 
 **2026-12-20 — M10 ACTIVE, release decision pending.** User explicitly requested “Ξεκίνα το Μ10” and “Implement the proposed plan.” Entry reviewed at main `80af89bfc8258ca30b5c7b095cdc8ff25ecf717e`, application unchanged since `2f60b226b43b31c2660c686e3304647ad7171418` (CI50503727305 3/3, physical artifact 17316004171). No open PRs. M1–M5 and M7–M9 have no unchecked top-level requirements. Integrated M5/M8/M9 scopes retained. M6 has only the independently deferred physical HDMI observation per Dec19 reconciliation. Carry remaining Main chrome/tray scope into M10 lifecycle review. Follow the [delta plan](M10_DELTA_PLAN.md), reconcile existing receipts first. No RC frozen, no new physical verdict. Older approval holds below are historical. M11/M12 inactive.
