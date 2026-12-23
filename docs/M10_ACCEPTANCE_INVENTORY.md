@@ -1,5 +1,45 @@
 # M10 acceptance inventory | 2026-12-20
 
+## December 23 — completed forensic review, actual hosted installation
+
+### Row 12 — engineering audit accepted (application baseline, not release sign-off)
+
+The December 21 PR531 engineering review, PR532 security disposition and December 23 dependency overlay together cover storage/migration and competing writers; timer/ledger/history and lock/event ownership; schedule/recurrence/timezone boundaries; native lifecycle/monitor/motion; renderer async state, focus and error/retry; local IPC, input/URL validation and privacy; report/export projection; installer identity, startup and delivery. The post-PR524 source delta is confined to the clock/power ordering guard, branding, CSP/opener and elapsed/Reports presentation changes. The corrective application PRs 531–533 are merged and exact-head validated; no new application source change in PR534.
+
+| Material failure hypothesis / blind spot | Severity and current disposition |
+|---|---|
+| Time sampled before a contended mutex can be older than committed time; ordinary serial timer tests miss it. | High; CONFIRMED_DEFECT corrected by PR531 serialized monotonic/wall/power sampling and contention tests. Original poisoned-lock trigger UNKNOWN; fail-closed behavior and no SQLite/session corruption proven in current CI, not a root cause claim. |
+| Competing readers/writers, duplicate mutations or stale title/list/order can corrupt identity or render stale state. | High for persisted corruption; COVERED_BY_EVIDENCE within existing NER007/009/013/014 scopes. PR533 Windows logs include stale source/anchor rejection, stale title/note CAS, competing_writer_and_stale_read_never_partially_clear_or_move_the_task, stale reorder and exact identity tests. Existing fast deferred-read/single-flight evidence retained. Physical responsiveness is not universal proof; maintain the register's PARTIAL/WATCH classifications. |
+| Editing closed history after a reduced manual total can violate the aggregate despite passing independent edit/delete tests. | High; COVERED_BY_EVIDENCE. Current exact Windows logs: lowered_manual_taken_remains_readable_after_closed_history_edit_or_delete, history_mutations_preserve_nonnegative_manual_adjustments_and_cas_rollback, overflowing_time_taken_aggregate_fails_without_rebasing_task, closed_session_edit_and_delete_reconcile_authoritative_time_taken_from_ledger, open_session_cannot_be_edited_or_deleted_through_report_history_mutations. Retain NER015 multi-operation regression. |
+| Partial migration/crash may preserve schema marker but lose identity or commit a partial write. | High; COVERED_BY_EVIDENCE for isolated v10→11 forced rollback/retry and child-process transaction interruption/recovery, quick_check, zero FK errors and ledger totals. Current actual hosted installer smoke additionally proves fresh schema and same-version uninstall/reinstall retention. No version-to-version installer upgrade inferred. |
+| Calendar/recurrence and ambiguous monitor selection can silently move a task or place Focus on the wrong screen. | High; COVERED_BY_EVIDENCE for named date-only/timezone, recurring-task and stale/ambiguous selection tests. Prior managed recovery retained. M6 physical loss/return is an explicit release acceptance blocker, not evidence of a current defect. |
+| Static image or success callback can hide overlay/focus/native transition regressions. | Medium/high depending on lost interaction; ordinary M7 motion acceptance retained, existing NER001/002/010 and fixture evidence used. PR533 Reports loading and duration discrepancies were corrected and re-observed within recorded scope. Whole-app transient audit remains row 14 OPEN; no speculative cosmetic patch. |
+| Shared custom IPC, unexpected resource load or external URL opening may escape a local window trust boundary. | High if lower-trust content is admitted. PR532 production CSP and explicit HTTP(S) opener scope corrected previous hardening gap, current contracts and packaged local assets/IPC/notes observed. ACCEPTED_LIMITATION for both trusted local windows sharing app commands; reconsider before remote/untrusted content. No general security PASS, no new positive external browser/audio observation. |
+| Installed runtime behaves differently from instrumented/fixture executable; installer cleanup or sign-in can break retained data. | High; actual production MSI/NSIS smoke now COVERED_BY_EVIDENCE for the exact operations below. Real tray menu/sign-in/remaining visual acceptance stay OPEN, not manufactured successes. Resident user installation deliberately untouched. |
+| Validation fixture may accept old startup evidence, stale tree or downstream artifact error rather than prove intended execution. | High evidence-integrity impact; NER003/004/005/006/011/012 guards retained. PR534 startup readiness requires a new process-associated startup row, not merely a pre-existing SQLite file; bounded waits and consistent read transaction. No stale evidence substitution. |
+
+Prioritize high-impact data loss/identity/clock/security paths over cosmetic differences; no unsupported new application defect established. Existing confirmed defects were repaired via PR531–533 with focused regression and exact source validation. Row 12 is an engineering audit disposition, not a claim that every possible failure is excluded. No new tests of the user's Windows profile. Retain release HOLD for outstanding installed tray/sign-in, actual HDMI, final candidate evidence matrix and whole-app transient review. Any materially changed application source invalidates the affected audit slice only.
+
+### Hosted production installation receipt
+
+[Run 51308057957](https://github.com/MariosGiannakaras/Narro/actions/runs/51308057957), job 158499797991, exact head `a4f6571394aa3937fc8a114ae181290be1039bac`, **SUCCESS**. Actual uninstrumented production build, fresh disposable GitHub Windows VM (no resident Narro process/registry/profile). Read the completed job log and artifact metadata. The two installed executables differed from standalone only at offset 13534634 for the expected three-byte Tauri bundle-format marker (MSI/NSS).
+
+| Observation | Result |
+|---|---|
+| MSI actual install, registry, launch and uninstall | PASS; HKLM, 0.1.0, installed executable matched marker-only. First startup schema 11, empty task/session/checkpoint tables. |
+| Main close and recreation | PASS; Main HWND 262332 destroyed; new HWND 131626 in PID 1032; secondary PID 1556 exited 0, no duplicate primary/startup. Not a tray-menu click. |
+| Synthetic task after MSI uninstall, NSIS install and launch | PASS; exact task/list identity retained, second startup row, schema 11, no implicit session/checkpoint. |
+| NSIS actual install, registry, launch and uninstall | PASS; HKCU, 0.1.0, marker-only match. Both uninstalls retained synthetic data; quick_check ok and zero FK violations throughout. |
+| Boundaries | Same-version cross-installer retention only; not a version upgrade, real tray Quit, sign-in, hardware HDMI or physical visual proof. Cleanup stopped only owned processes in disposable VM. |
+
+Artifact [receipt 17652527331](https://github.com/MariosGiannakaras/Narro/actions/runs/51308057957/artifacts/17652527331), ZIP SHA256 `6c01d6a72a3c1568eb6d6018596176e419b491790c0764c53297c246d631c864`; [packages 17651639635](https://github.com/MariosGiannakaras/Narro/actions/runs/51308057957/artifacts/17651639635), ZIP SHA256 `9b88747fe646fe80a1de36fab8761bc0a10f23d3a9b281cf6d05df92d54a2ea5`. Metadata digests agree with upload logs; ZIPs not independently downloaded/rehashed in this checkpoint.
+
+- Standalone EXE: `f25f09e5a9196d98c7d2ac0df63a903d2c282d2555f54a7458a022a2830916a4`.
+- MSI: `a5ed6c6b3ba2fb53ab5ad1c1252fcd7ac63710489d5721c3e22a123f5d11e46f`; installed EXE `d46f97d00dbda7608aa3354372500343f4d5ef9bc60003a58adea21f201dc69a`.
+- NSIS: `a6dcdc2950c11007e0841c6ca03229c0ba0995ef9165b5c9fbcc204915c492d4`; installed EXE `567095252d523502bb2bcf3172d2e050324750897ef92f7520a1c9832915b51d`.
+
+PR534 regular CI: validation/fast PASS, Windows IN_PROGRESS. No merge yet. Retain actual hosted evidence independent of PR integration. Row 8 not closed at this checkpoint; reconcile final package identity and remaining installer-specific upgrade scope against already accepted row 2 before deciding. No repeat of either successful installer just because tracking Markdown changed.
+
 ## December 23 independent review / dependency overlay
 
 Application baseline `24c090698fe122c0972e62428456419a4ebb1b83`, tree `9182db04106ee35948be5a634766116801ade0ea`. Starting main `76947932dde99db2dda4db04f375ac471a63493f` differs only in seven tracking Markdown files. PR533 exact-head [CI50796943664](https://github.com/MariosGiannakaras/Narro/actions/runs/50796943664) passed all three gates. [Resulting-main 50801864183](https://github.com/MariosGiannakaras/Narro/actions/runs/50801864183) validation succeeded; fast and Windows jobs skipped as identical-tree duplicates, not newly executed. Rechecked named Windows tests and fast logs, not a new local execution. The main Rust library suite logged 494/494 PASS; separate suites also ran.
