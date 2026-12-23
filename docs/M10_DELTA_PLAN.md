@@ -1,6 +1,6 @@
 # M10 | Release checks without duplicate runs
 
-**Active 2026-12-20.** See the [acceptance inventory and Windows receipt](M10_ACCEPTANCE_INVENTORY.md) for completed work, exact candidate identities, limits and remaining decisions. Preserve the release hold.
+**2026-12-24 — M10 COMPLETE · 18/18.** [Final acceptance and evidence](M10_FINAL_ACCEPTANCE.md). Windows candidate f39e3aa9 accepted, including PR535 Sessions keyboard fixes. M5–M9 scoped checks 49/49. No public release. M11 and M12 remain inactive pending explicit opt-in. Earlier progress counts and holds below are historical.
 
 Plan revision 2026-12-20 against main ed0a49c7, application 2f60b226. This is a routing index. It does not activate M10 or certify a release candidate. The [ledger](../TODO.md#milestone-10--windows-lifecycle-packaging-visualregression-pass) retains all 18 criteria in the order below. The [integration receipt](../work-log/2026-12-19-m7-integration-and-evidence-reconciliation.md) supersedes older M7 holds. M6 actual HDMI awaits the user's timing, independently of other work. Keep final acceptance open until disposition.
 

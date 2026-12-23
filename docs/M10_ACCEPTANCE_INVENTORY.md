@@ -1,6 +1,6 @@
 # M10 acceptance inventory | 2026-12-20
 
-**2026-12-23 — Joint Windows check. M10 14/18, release HOLD.** [Current receipt](M10_ACCEPTANCE_INVENTORY.md). PR534 merged at `0fd9cbb1`. Physical HDMI, installed Show/Quit and automatic launch after actual Windows sign-in passed. 49/49 scoped M5–M9 criteria accepted. Remaining M10 rows 11, 14, 17, 18.
+**2026-12-24 — M10 COMPLETE · 18/18.** [Final acceptance and evidence](M10_FINAL_ACCEPTANCE.md). Windows candidate f39e3aa9 accepted, including PR535 Sessions keyboard fixes. M5–M9 scoped checks 49/49. No public release. M11 and M12 remain inactive pending explicit opt-in. Earlier progress counts and holds below are historical.
 
 ## Joint Windows receipt, December 23 (UTC)
 
@@ -162,7 +162,7 @@ Focused Windows local results at 17f5cd41: 48 selected library cases, one proces
 | 16 | Idle Reports without recorder, 60.655s and seven samples. 14 stable process IDs, CPU 0.72% of one core, summed working set 800.9 → 798.6 MiB, private 529.3 → 525.8 MiB. Shared pages may repeat across processes. No growth in this window. Long-term leaks unassessed. |
 | 18 | HOLD. Do not publish a release or activate M11/M12. Resolve remaining installed lifecycle, visual coverage, security disposition and hardware boundaries before final sign-off. |
 
-## Next checks in priority order
+## Historical checks in priority order
 
 1. **Installed lifecycle** — Use a disposable Windows user or VM with no production registration. Verify the final installer, tray visibility, Show and real Quit with process exit, then sign-in and persisted data. Reuse earlier placement behavior. Never remove the existing registration as setup.
 2. **Security** — Decide and test the policy on packaged Main and Focus. Both documents load local modules. Vite also emits fixture entry points. Restrict command exposure only after pairing each window with its required operations. IPC, preview images, Notes, sound and export need explicit compatibility coverage. This is a hardening gap, not an observed compromise.

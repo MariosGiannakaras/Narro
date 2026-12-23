@@ -6,7 +6,7 @@
   </picture>
 </p>
 
-**2026-12-23 — Joint Windows check. M10 14/18, release HOLD.** [Current receipt](docs/M10_ACCEPTANCE_INVENTORY.md). PR534 merged at `0fd9cbb1`. Physical HDMI, installed Show/Quit and automatic launch after actual Windows sign-in passed. 49/49 scoped M5–M9 criteria accepted. Remaining M10 rows 11, 14, 17, 18.
+**2026-12-24 — M10 COMPLETE · 18/18.** [Final acceptance and evidence](docs/M10_FINAL_ACCEPTANCE.md). Windows candidate f39e3aa9 accepted, including PR535 Sessions keyboard fixes. M5–M9 scoped checks 49/49. No public release. M11 and M12 remain inactive pending explicit opt-in. Earlier progress counts and holds below are historical.
 
 # Narro
 
