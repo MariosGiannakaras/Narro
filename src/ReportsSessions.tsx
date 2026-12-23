@@ -541,6 +541,7 @@ export function ReportsSessions({ onBack, onOpenOverview }: ReportsSessionsProps
   };
 
   const toggleDatePicker = () => {
+    setListFilterOpen(false);
     setDatePickerOpen((open) => {
       const next = !open;
       if (next && appliedRange) {
@@ -650,7 +651,10 @@ export function ReportsSessions({ onBack, onOpenOverview }: ReportsSessionsProps
         onOpenAddSession={(opener) => openAddSession("", opener)}
         onExport={() => void exportSessions()}
         onToggleBreakSessions={() => setShowBreakSessions((visible) => !visible)}
-        onToggleListFilter={() => setListFilterOpen((open) => !open)}
+        onToggleListFilter={() => {
+          setDatePickerOpen(false);
+          setListFilterOpen((open) => !open);
+        }}
         onToggleListSelection={toggleListSelection}
         onToggleDatePicker={toggleDatePicker}
         onSelectDatePreset={selectDatePreset}

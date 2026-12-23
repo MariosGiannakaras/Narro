@@ -1,3 +1,4 @@
+import "./test-report-session-filter-keys.mjs";
 import fs from "node:fs";
 import "./test-reports-add-session-single-flight.mjs";
 import "./test-reports-recent-task-picker-keyboard.mjs";

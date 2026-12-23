@@ -785,6 +785,34 @@ export function ReportsSessionsView({
   onOpenDetail,
   onDelete,
 }: ReportsSessionsViewProps) {
+  const listTrigger = useRef<HTMLButtonElement>(null);
+  const rangeTrigger = useRef<HTMLButtonElement>(null);
+  const filters = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    const selector = datePickerOpen
+      ? ".reports-overview__date-presets button"
+      : listFilterOpen ? '[role="option"]' : null;
+    if (selector) filters.current?.querySelector<HTMLButtonElement>(selector)?.focus({ preventScroll: true });
+  }, [datePickerOpen, listFilterOpen]);
+
+  function finishRange(commit: () => void) {
+    commit();
+    rangeTrigger.current?.focus({ preventScroll: true });
+  }
+
+  function handleFilterKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
+    if (event.key !== "Escape" || (!listFilterOpen && !datePickerOpen)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (datePickerOpen) {
+      finishRange(onCancelDateRange);
+    } else {
+      onToggleListFilter();
+      listTrigger.current?.focus({ preventScroll: true });
+    }
+  }
+
   return (
     <section className="reports-overview reports-sessions" data-reports-sessions="true">
       <header className="reports-overview__header">
@@ -811,12 +839,13 @@ export function ReportsSessionsView({
         <button type="button" role="tab" aria-selected="true">Sessions <span>Beta</span></button>
       </div>
 
-      <div className="reports-sessions__filters">
+      <div className="reports-sessions__filters" ref={filters} onKeyDown={handleFilterKeyDown}>
         <div className="reports-overview__filter-anchor">
           <button
             type="button"
             className="reports-overview__filter-button"
             aria-haspopup="listbox"
+            ref={listTrigger}
             aria-expanded={listFilterOpen}
             onClick={onToggleListFilter}
             data-report-session-list-filter="true"
@@ -872,6 +901,7 @@ export function ReportsSessionsView({
             type="button"
             className="reports-overview__range-button"
             aria-haspopup="dialog"
+            ref={rangeTrigger}
             aria-expanded={datePickerOpen}
             onClick={onToggleDatePicker}
             data-report-session-date-range="true"
@@ -888,8 +918,8 @@ export function ReportsSessionsView({
               onNextMonth={onNextCalendarMonth}
               onPreviousYear={onPreviousCalendarYear}
               onNextYear={onNextCalendarYear}
-              onCancel={onCancelDateRange}
-              onApply={onApplyDateRange}
+              onCancel={() => finishRange(onCancelDateRange)}
+              onApply={() => finishRange(onApplyDateRange)}
             />
           ) : null}
         </div>
