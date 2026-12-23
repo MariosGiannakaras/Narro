@@ -1,6 +1,6 @@
 # M1-M12 closure route
 
-**2026-12-23 — Joint Windows check. M10 13/18, release HOLD.** [Current receipt](M10_ACCEPTANCE_INVENTORY.md). PR534 merged at `0fd9cbb1`. Physical HDMI and installed Show/Quit passed. 49/49 scoped M5–M9 criteria accepted. Remaining M10 rows 9, 11, 14, 17, 18.
+**2026-12-23 — Joint Windows check. M10 14/18, release HOLD.** [Current receipt](M10_ACCEPTANCE_INVENTORY.md). PR534 merged at `0fd9cbb1`. Physical HDMI, installed Show/Quit and automatic launch after actual Windows sign-in passed. 49/49 scoped M5–M9 criteria accepted. Remaining M10 rows 11, 14, 17, 18.
 
 **2026-12-21 — M10 in progress, release on hold.** [Windows evidence and remaining work](M10_ACCEPTANCE_INVENTORY.md). PR531–533 integrated through `24c09069`. Eight of 18 M10 rows closed, including ordinary 100% rendering. Packaged WebView policy tightened. Task summaries aligned with Focus and Reports entry stabilized. MSI and NSIS contents checked. Installed lifecycle, sign-in, physical HDMI and final review remain open. No release published.
 

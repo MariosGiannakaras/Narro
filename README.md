@@ -6,7 +6,7 @@
   </picture>
 </p>
 
-**2026-12-23 — Joint Windows check. M10 13/18, release HOLD.** [Current receipt](docs/M10_ACCEPTANCE_INVENTORY.md). PR534 merged at `0fd9cbb1`. Physical HDMI and installed Show/Quit passed. 49/49 scoped M5–M9 criteria accepted. Remaining M10 rows 9, 11, 14, 17, 18.
+**2026-12-23 — Joint Windows check. M10 14/18, release HOLD.** [Current receipt](docs/M10_ACCEPTANCE_INVENTORY.md). PR534 merged at `0fd9cbb1`. Physical HDMI, installed Show/Quit and automatic launch after actual Windows sign-in passed. 49/49 scoped M5–M9 criteria accepted. Remaining M10 rows 11, 14, 17, 18.
 
 # Narro
 
