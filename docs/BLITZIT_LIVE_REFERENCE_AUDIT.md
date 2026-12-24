@@ -390,6 +390,10 @@ M11 is complete only when:
 
 Only then may the required Final Comprehensive Review use the post-M11 Narro candidate as its baseline.
 
+## Stable Windows release follow-up
+
+When Blitzit ships its stable 3.x Windows build, verify the release channel with first-party release information and record the actual tested executable version. Use the same synthetic task flow and ordinary Windows appearance settings for a short comparison. Reuse beta evidence where its scope remains applicable. Repeat only changed paths, unresolved interactions and representative visual transitions. Record the observed behavior for each build and use the stable behavior to inform any new Narro decisions. This follow-up stays pending while the stable build is unavailable. The beta corpus can be analyzed independently.
+
 # External-action boundary
 
 M11 authorization is authorization to perform this audit workflow. It is not blanket authorization to:

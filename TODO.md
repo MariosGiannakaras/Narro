@@ -872,6 +872,10 @@ Do **not** analyze/fix findings opportunistically while the capture campaign is 
 - [ ] Re-run affected automated/Windows/source-parity/data-integrity gates.
 - [ ] Publish the final M11 report with Blitzit provenance/version, frozen capture inventory, visual findings, **extracted original palette with per-color evidence/confidence and Narro token mapping**, observable protocol/state findings, unknown backend limits, version-specific differences, accepted deviations, remediation diff and exact resulting Narro SHA, plus a separate dated **announced/unshipped Blitzit feature register** (or evidence-backed none-found/unknown disposition). Its entries are research only, not Narro implementation commitments.
 
+### Follow-up on the stable Blitzit 3.x Windows release
+
+- [ ] Once Blitzit publishes a stable 3.x Windows release, record the official release channel, version and build, date and test environment. Compare against the frozen beta findings in one short Windows run. Replay the changed or uncertain cases involving Board, scheduling, Focus and Floating Timer, session completion and Reports. Include Board and Timer drag, timer expiry and Extend, and next-task behavior with a populated queue where evidence is still missing or the release changed the behavior. Preserve both version-specific results and the applicable beta evidence. Keep recordings and logs local unless the user later requests a specific delivery. Track the stable follow-up independently while the release is unavailable so beta analysis can continue.
+
 **M11 completion gate (only if activated):** the capture campaign is complete and frozen, the entire corpus has been analyzed, every material finding is reconciled, the remediation plan is complete, every selected Narro correction is validated, affected prior gates are re-run as required, and the post-M11 candidate SHA is frozen. Only then may the Final Comprehensive Review begin.
 
 ## Milestone 12 — OPTIONAL professional user-facing QA / testing (Narro only)
