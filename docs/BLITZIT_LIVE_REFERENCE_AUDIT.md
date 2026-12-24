@@ -392,7 +392,7 @@ Only then may the required Final Comprehensive Review use the post-M11 Narro can
 
 ## Stable Windows release follow-up
 
-When Blitzit ships its stable 3.x Windows build, verify the release channel with first-party release information and record the actual tested executable version. Use the same synthetic task flow and ordinary Windows appearance settings for a short comparison. Reuse beta evidence where its scope remains applicable. Repeat only changed paths, unresolved interactions and representative visual transitions. Record the observed behavior for each build and use the stable behavior to inform any new Narro decisions. This follow-up stays pending while the stable build is unavailable. The beta corpus can be analyzed independently.
+The comparison targets the current public [Blitzit 2.6.69 release](https://github.com/blitzit-hq/desktop-releases/releases/tag/v2.6.69) and the captured 3.0.54 Beta. A signed 2.6.69 Windows installer has been verified and installed alongside the beta. Record the actual tested executable version, entitlement and environment when the separate 2.x capture begins. Run a short representative task flow using ordinary Windows appearance settings. Reuse applicable 2.x evidence and focus fresh work on changed paths, unresolved interactions and representative visual transitions. Preserve version-specific results so the product decision can account for the differences between the two releases.
 
 # External-action boundary
 
