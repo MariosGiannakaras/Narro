@@ -405,6 +405,19 @@ Three recordings and their timestamps, notes, executable metadata and integrity 
 
 REA 7.2.0 and Electron ASAR tooling were verified on a synthetic Electron package. The recordings used OBS, Windows Computer Use and process/window observations. Later targeted local REA and Electron ASAR inspection covered the 2.6.69 timer worker and the 3.0.54 Beta main/preload window routing. The 2.x worker pauses at zero and accepts an explicit Extend request. The 3.x Windows recording shows continued overtime in the tested case. Window IPC and native geometry explain how the recorded surfaces can change without changing the active task. Static results do not replace an entitled 2.x live run. Raw analysis output and proprietary code stay local.
 
+## Panel and Timer evidence index
+
+The [unpublished M11 draft](https://github.com/MariosGiannakaras/Narro/releases/tag/untagged-40c94dfc51801f961843) holds verified new recordings of both releases. The active-trial 2.6.69 follow-ups cover entry to Board, the maximized Home and four-column Board at 2560×1080, and a successful Today-to-This Week drag. See `v2-20261225-040711-248492-capture.zip` and `v2-20261225-041202-834063-maximized.zip`. The latter receipt flags an out-of-area window extent. Blitz Now resized the window to Panel geometry without visible controls in the repeated local recordings.
+
+| Reference | Coverage |
+|---|---|
+| [2.6.69 full Panel](../reference/original-blitzit/screenshots/current-v2.6.69-focus-panel-full.png), [Panel with Notes](../reference/original-blitzit/screenshots/current-v2.6.69-focus-panel-notes-expanded.png) | Preserved exact-version visual reference. |
+| [2.6.69 collapsed Timer](../reference/original-blitzit/screenshots/current-v2.6.69-floating-timer-collapsed.png), [expanded Timer with subtasks](../reference/original-blitzit/screenshots/current-v2.6.69-floating-timer-expanded-subtasks.png) | Preserved exact-version visual reference. |
+| [Blitz Mode footage](../reference/original-blitzit/videos/inbox/Blitzit%20Tutorial%20Blitz%20Mode.mp4), [Timer Modes footage](../reference/original-blitzit/videos/inbox/Blitzit%20Tutorial%20Timer%20Modes.mp4) | Historical 2.x motion and operation reference. |
+| 3.0.54 Beta main and follow-up recordings in the draft | Direct Windows capture of Panel and Floating Timer interaction. |
+
+The combined corpus covers visual reference of the 2.6.69 Panel and Timer. A fresh complete live 2.6.69 timer lifecycle remains unverified on this PC. Live beta Board and Timer drag are inconclusive. Keep those conditions explicit when reusing the files.
+
 # External-action boundary
 
 M11 authorization is authorization to perform this audit workflow. It is not blanket authorization to:
