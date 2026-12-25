@@ -394,6 +394,17 @@ Only then may the required Final Comprehensive Review use the post-M11 Narro can
 
 The comparison targets the current public [Blitzit 2.6.69 release](https://github.com/blitzit-hq/desktop-releases/releases/tag/v2.6.69) and the captured 3.0.54 Beta. A signed 2.6.69 Windows installer has been verified and installed alongside the beta. Record the actual tested executable version, entitlement and environment when the separate 2.x capture begins. Run a short representative task flow using ordinary Windows appearance settings. Reuse applicable 2.x evidence and focus fresh work on changed paths, unresolved interactions and representative visual transitions. Preserve version-specific results so the product decision can account for the differences between the two releases.
 
+## Windows capture checkpoint for December 24–25, 2026
+
+Three recordings and their timestamps, notes, executable metadata and integrity receipts are stored in the unpublished draft `physical-evidence-20261225-m11-blitzit`. The archive contains 9,241,710 bytes. Its verified SHA-256 is `64ba6354fc40d71e99a8df196bd43cecb6b63c1079853e5e234c6b8853552658`. Keep this draft unpublished.
+
+| Version | Observed coverage and remaining work |
+|---|---|
+| 3.0.54 Beta | Board, settings, Reports, Calendar and Matrix, plus live Tower and Floating Timer entry and expansion. One task kept its note and paused time across Dashboard return and a title change. Captured resume, elapsed time on Dashboard, timer expiry and automatic overtime, completion, a short break, the Reports entries, and explicit Next task with the success screen enabled and a populated queue. Board and Floating Timer drag remain inconclusive. The footage is available for detailed motion review. |
+| 2.6.69 | Home, archive, Quick Add, list creation and edit dialogs, Reports selectors, Preferences and panel-related settings. The installed version reported an expired trial and opened an upgrade prompt when entering a list board. Live Panel and Timer behavior and their transitions remain pending for an entitled session. |
+
+REA 7.2.0 and Electron ASAR tooling were verified on a synthetic Electron package. The recordings used OBS, Windows Computer Use and process/window observations. Proprietary client artifacts were not statically analyzed in these sessions.
+
 # External-action boundary
 
 M11 authorization is authorization to perform this audit workflow. It is not blanket authorization to:
