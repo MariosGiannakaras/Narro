@@ -416,7 +416,7 @@ The [unpublished M11 draft](https://github.com/MariosGiannakaras/Narro/releases/
 | [Blitz Mode footage](../reference/original-blitzit/videos/inbox/Blitzit%20Tutorial%20Blitz%20Mode.mp4), [Timer Modes footage](../reference/original-blitzit/videos/inbox/Blitzit%20Tutorial%20Timer%20Modes.mp4) | Historical 2.x motion and operation reference. |
 | 3.0.54 Beta main and follow-up recordings in the draft | Direct Windows capture of Panel and Floating Timer interaction. |
 
-The combined corpus covers visual reference of the 2.6.69 Panel and Timer. A fresh complete live 2.6.69 timer lifecycle remains unverified on this PC. Live beta Board and Timer drag are inconclusive. Keep those conditions explicit when reusing the files.
+The later active-trial capture `v2-panel-visible-041920.zip` contains live 2.6.69 Board, Panel and compact Floating Timer. It records the collapse and continuing countdown. Both clips passed decoding and the draft asset SHA-256 was verified. The window-only capture used the current Windows animation setting, which was disabled, and establishes the appearance and visible state changes for that configuration. Post-collapse hover, drag, return to Panel and the complete 2.x timer lifecycle remain unconfirmed in this capture. Live beta Board and Timer drag also remain inconclusive.
 
 # External-action boundary
 
