@@ -1,5 +1,9 @@
 # TODO - existing M1-M12 requirements and acceptance ledger
 
+**2026-12-25 — M11 IN PROGRESS / PAUSED (Codex usage limit).** The user confirmed Codex has paused some recordings and is expected to resume the existing M11 capture campaign when its usage allowance returns. This records the existing work and user direction, not a new campaign or transfer of ownership. M10 remains COMPLETE (18/18; M5–M9 scoped 49/49; accepted Narro application `f39e3aa9dccae2a7701c9354dfb67d8b92e2516c`); mandatory milestones 10/10, M11 separately incomplete, M12 DORMANT / NOT RUN. No public release. The capture corpus is partial and NOT FROZEN; no M11 parity acceptance, remediation or new Narro build. Resume from [current HANDOFF](HANDOFF.md) and [M11 evidence index](docs/BLITZIT_LIVE_REFERENCE_AUDIT.md#panel-and-timer-evidence-index). All earlier phase/owner/count/next-action statements below are historical.
+
+### Historical M10 closure and prior checkpoints
+
 **2026-12-24 — M10 COMPLETE · 18/18.** [Final acceptance and evidence](docs/M10_FINAL_ACCEPTANCE.md). Windows candidate f39e3aa9 accepted, including PR535 Sessions keyboard fixes. M5–M9 scoped checks 49/49. No public release. M11 and M12 remain inactive pending explicit opt-in. Earlier progress counts and holds below are historical.
 
 **2026-12-23 — M10: 9/18 accepted; release HOLD.** Code/history risk audit (row 12) complete for unchanged application `24c090698fe122c0972e62428456419a4ebb1b83`, with explicit remaining observation limits. [PR534](https://github.com/MariosGiannakaras/Narro/pull/534) head `a4f6571394aa3937fc8a114ae181290be1039bac`: real MSI and NSIS installation, launch, registration, data retention and uninstall **PASS/PASS** in [hosted Windows smoke 51308057957](https://github.com/MariosGiannakaras/Narro/actions/runs/51308057957). No user-host mutation. [CI51308058086](https://github.com/MariosGiannakaras/Narro/actions/runs/51308058086): validation/fast PASS, Windows IN_PROGRESS. PR534 not yet merged at this checkpoint. Receipt 17652527331; exact production packages 17651639635. Row 8 awaits guarded integration/release packaging reconciliation; actual tray Quit/Show, sign-in, deferred physical HDMI, RC evidence and transient sweep remain distinct. Next: finish exact PR534 gates, merge and validate resulting main, preserve scoped installer evidence and close only proven rows. 48/49 scoped M5–M9 accepted; M11/M12 inactive. [Receipt](work-log/2026-12-23-m10-risk-and-hosted-install-receipt.md).
@@ -792,9 +796,9 @@ Use the [M1-M12 closure route](docs/M1_M12_CLOSURE_MAP.md) and [motion contract]
 
 ## Milestone 11 — OPTIONAL live Blitzit reference audit
 
-**STATUS: DORMANT / STRICTLY OPT-IN. THIS MILESTONE IS NOT AUTHORIZED.**
+**STATUS: IN PROGRESS / PAUSED — Codex usage limit, user-confirmed 2026-12-25.** Existing capture campaign has partial verified receipts; the corpus is NOT FROZEN. Resume only through the existing Windows Codex owner and checkpoint in [HANDOFF](HANDOFF.md). All unverified criteria remain unchecked; the hard opt-in gate below applies to starting independent/new work.
 
-The user's pre-existing **40-source-uncertainty review questions** are indexed in `docs/BLITZIT_UNVERIFIED_BEHAVIOR_REGISTER.md`. This is a documentation/review obligation during ordinary pre-M11 implementation, **not** preparation/activation of the live M11 capture campaign. Only use the register as an input if the user later explicitly activates M11; preserve the complete corpus-first phase ordering.
+The user's pre-existing **40-source-uncertainty review questions** are indexed in `docs/BLITZIT_UNVERIFIED_BEHAVIOR_REGISTER.md`. This is a documentation/review obligation during ordinary pre-M11 implementation, **not** preparation/activation of the live M11 capture campaign. Use the register as an input to the existing authorized M11 scope; preserve the complete corpus-first phase ordering.
 
 
 **HARD OPT-IN GATE — DO NOT START OR PREPARE M11 WITHOUT AN EXPLICIT USER COMMAND THAT SPECIFICALLY ACTIVATES M11 / THE LIVE BLITZIT AUDIT.** General instructions such as `continue`, `keep going`, `finish the project`, `continue to the end`, completion of M10, or availability of a Blitzit trial/account do **not** authorize this milestone.
@@ -807,7 +811,7 @@ While dormant:
 
 If the user explicitly activates M11:
 - record the activation in `HANDOFF.md`, `STATUS.md` and a new immutable work log before audit work starts;
-- change the progress denominator to **11** from that point onward;
+- retain the mandatory denominator of **10**; if expanded reporting is requested, include only independently activated optional stages (11 with M11 alone);
 - require a fully validated M10 baseline and record its exact source SHA;
 - follow `docs/BLITZIT_LIVE_REFERENCE_AUDIT.md` exactly.
 
@@ -873,6 +877,8 @@ Do **not** analyze/fix findings opportunistically while the capture campaign is 
 - [ ] Publish the final M11 report with Blitzit provenance/version, frozen capture inventory, visual findings, **extracted original palette with per-color evidence/confidence and Narro token mapping**, observable protocol/state findings, unknown backend limits, version-specific differences, accepted deviations, remediation diff and exact resulting Narro SHA, plus a separate dated **announced/unshipped Blitzit feature register** (or evidence-backed none-found/unknown disposition). Its entries are research only, not Narro implementation commitments.
 
 ### Follow-up on the stable Blitzit 2.x Windows release
+
+**Partial capture recorded 2026-12-25:** see [version-specific evidence index](docs/BLITZIT_LIVE_REFERENCE_AUDIT.md#panel-and-timer-evidence-index). Latest live 2.6.69 Panel/compact Timer collapse and continuing countdown with animations disabled; hover, drag, return and full lifecycle remain unconfirmed. Keep the criterion OPEN and reuse the verified captures rather than repeating them. Codex is paused on its usage limit.
 
 - [ ] Capture the current public Blitzit 2.x Windows build, [2.6.69](https://github.com/blitzit-hq/desktop-releases/releases/tag/v2.6.69), in a separately authorized short session. The signed release is installed alongside the previously observed 3.0.54 Beta. Record the exact executable, environment and accessible features. Reuse applicable 2.x evidence and compare the remaining Board, scheduling, Focus and Floating Timer, session completion and Reports paths with the beta. Prioritize material differences and previously unconfirmed drag and timer interactions. Preserve outcomes for both versions. Keep recordings and logs local unless the user later requests a specific delivery.
 

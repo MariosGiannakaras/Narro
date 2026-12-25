@@ -1,6 +1,6 @@
 # Optional Milestone 11 — Live Blitzit Reference Audit
 
-Status: **DORMANT / STRICTLY OPT-IN**.
+Status: **IN PROGRESS / PAUSED — Codex usage limit (user-confirmed 2026-12-25).** Existing capture campaign only; partial evidence, corpus NOT FROZEN; Codex retains capture ownership. See [current HANDOFF](../HANDOFF.md) before resuming. The opt-in policy below remains binding for separate future work.
 
 This protocol defines the optional post-M10 live Blitzit audit. **Its overriding product goal is to make Narro reproduce the real Blitzit as faithfully as evidence permits—visually, interactively and functionally across every in-scope interface, state and transition.** This includes exact user-visible content, layouts, original palette, animation and micro-animation, micro-interactions, modal/menu/message behavior, state changes and persistence, rather than mere screenshot similarity. Where Blitzit's internal source code is unavailable, reconstruct the complete observable behavior through sound Narro-local engineering with meaningful validation.
 
@@ -428,4 +428,4 @@ M11 authorization is authorization to perform this audit workflow. It is not bla
 
 Such actions still require the approval normally required by repository/tool policy.
 
-This documentation-only revision **does not activate M11**, modify the mandatory 10-milestone denominator, resume the user-paused PA-01–09 physical tests, change active code/CI ownership or change any approved Spectrum Core visuals or behavior.
+This tracking reconciliation records the already-started M11 work and the user's 2026-12-25 direction to await Codex's return; it does not initiate another campaign, grant additional execution permissions, modify the mandatory 10-milestone denominator, reactivate PA-01–09, transfer ownership or change approved Spectrum Core visuals or behavior.

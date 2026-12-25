@@ -6,6 +6,10 @@
   </picture>
 </p>
 
+**2026-12-25 — M11 IN PROGRESS / PAUSED (Codex usage limit).** The user confirmed Codex has paused some recordings and is expected to resume the existing M11 capture campaign when its usage allowance returns. This records the existing work and user direction, not a new campaign or transfer of ownership. M10 remains COMPLETE (18/18; M5–M9 scoped 49/49; accepted Narro application `f39e3aa9dccae2a7701c9354dfb67d8b92e2516c`); mandatory milestones 10/10, M11 separately incomplete, M12 DORMANT / NOT RUN. No public release. The capture corpus is partial and NOT FROZEN; no M11 parity acceptance, remediation or new Narro build. Resume from [current HANDOFF](HANDOFF.md) and [M11 evidence index](docs/BLITZIT_LIVE_REFERENCE_AUDIT.md#panel-and-timer-evidence-index). All earlier phase/owner/count/next-action statements below are historical.
+
+### Historical M10 closure and prior checkpoints
+
 **2026-12-24 — M10 COMPLETE · 18/18.** [Final acceptance and evidence](docs/M10_FINAL_ACCEPTANCE.md). Windows candidate f39e3aa9 accepted, including PR535 Sessions keyboard fixes. M5–M9 scoped checks 49/49. No public release. M11 and M12 remain inactive pending explicit opt-in. Earlier progress counts and holds below are historical.
 
 # Narro
@@ -46,9 +50,9 @@ Canonical continuation files:
 
 Agent-specific files such as `GEMINI.md`, `CLAUDE.md` and `.github/copilot-instructions.md` are thin pointers to the same canonical state. Retired kickoff prompts are not part of present onboarding.
 
-## Current phase - source corrections open; software identities verified, 2026-11-08
+## Historical phase — source corrections, 2026-11-08 (superseded by current HANDOFF)
 
-Historical Narro recording cleanup is complete. The [unfinished-source review](docs/OPEN_M5_M9_DEEP_REVIEW_2026-11-08.md) found D01 Preferences reply ordering, D02 image-selection/Save races and D03 missing default watchdog contention recovery. These affected open criteria need source correction; D04/D05 retain their separate Reports/test limits. [Workflow and repository audit](docs/WORKFLOW_REPOSITORY_AUDIT_2026-11-08.md) reconciles the current instructions without changing application code or acceptance. Current HANDOFF selects that source batch; unaffected dependency-ready physical cases remain authorized. A physical chat follows [HANDOFF](HANDOFF.md) and the [fresh-capture protocol](docs/PHYSICAL_ACCEPTANCE_NEW_RECORDING_BASELINE_2026-11-06.md), with a verified default PR437 candidate and independent A389/B419 controls. Artifacts are verified; new native acquisition/analysis remains NOT RUN. A newer main/workflow build does not replace an unmerged feature candidate merely by date.
+Historical Narro recording cleanup is complete. The [unfinished-source review](docs/OPEN_M5_M9_DEEP_REVIEW_2026-11-08.md) found D01 Preferences reply ordering, D02 image-selection/Save races and D03 missing default watchdog contention recovery. These affected open criteria need source correction; D04/D05 retain their separate Reports/test limits. [Workflow and repository audit](docs/WORKFLOW_REPOSITORY_AUDIT_2026-11-08.md) reconciles the current instructions without changing application code or acceptance. At that historical checkpoint HANDOFF selected that source batch; unaffected dependency-ready physical cases remain authorized. A physical chat follows [HANDOFF](HANDOFF.md) and the [fresh-capture protocol](docs/PHYSICAL_ACCEPTANCE_NEW_RECORDING_BASELINE_2026-11-06.md), with a verified default PR437 candidate and independent A389/B419 controls. Artifacts are verified; new native acquisition/analysis remains NOT RUN. A newer main/workflow build does not replace an unmerged feature candidate merely by date.
 
 Normal Windows profile and Narro-only disposable test data are already authorized. Old execution packets, pauses, isolated-profile requirements, branch/build IDs and raw Narro films are historical; only original Blitzit is the comparison source for fresh captures. Strict per-PR native holds remain. M10 requires its later user review/approval; M11/M12 are independent opt-ins. See current tracking for actual prerequisites and source/CI/native distinctions.
 

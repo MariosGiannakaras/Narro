@@ -1,5 +1,9 @@
 # M1-M12 closure route
 
+**2026-12-25 — M11 IN PROGRESS / PAUSED (Codex usage limit).** The user confirmed Codex has paused some recordings and is expected to resume the existing M11 capture campaign when its usage allowance returns. This records the existing work and user direction, not a new campaign or transfer of ownership. M10 remains COMPLETE (18/18; M5–M9 scoped 49/49; accepted Narro application `f39e3aa9dccae2a7701c9354dfb67d8b92e2516c`); mandatory milestones 10/10, M11 separately incomplete, M12 DORMANT / NOT RUN. No public release. The capture corpus is partial and NOT FROZEN; no M11 parity acceptance, remediation or new Narro build. Resume from [current HANDOFF](../HANDOFF.md) and [M11 evidence index](BLITZIT_LIVE_REFERENCE_AUDIT.md#panel-and-timer-evidence-index). All earlier phase/owner/count/next-action statements below are historical.
+
+### Historical M10 closure and prior checkpoints
+
 **2026-12-24 — M10 COMPLETE · 18/18.** [Final acceptance and evidence](M10_FINAL_ACCEPTANCE.md). Windows candidate f39e3aa9 accepted, including PR535 Sessions keyboard fixes. M5–M9 scoped checks 49/49. No public release. M11 and M12 remain inactive pending explicit opt-in. Earlier progress counts and holds below are historical.
 
 **2026-12-21 — M10 in progress, release on hold.** [Windows evidence and remaining work](M10_ACCEPTANCE_INVENTORY.md). PR531–533 integrated through `24c09069`. Eight of 18 M10 rows closed, including ordinary 100% rendering. Packaged WebView policy tightened. Task summaries aligned with Focus and Reports entry stabilized. MSI and NSIS contents checked. Installed lifecycle, sign-in, physical HDMI and final review remain open. No release published.
@@ -21,14 +25,14 @@ This is the dependency index for closing the existing milestones. HANDOFF owns t
 | Milestones | Present state | Required closure |
 | --- | --- | --- |
 | M1-M4 | Accepted within their recorded scopes | Preserve identity/persistence/timer/scheduling invariants. Reopen only a claim invalidated by replacement or demonstrated regression; do not restart the scaffold or old M1 harness campaign. |
-| M5-M9 | OPEN: 6/49 scoped criteria remain (0/1/5/0/0); 43 accepted as of Dec15 | Follow the residual matrix in HANDOFF and TODO. The [original closure audit](M0_M9_IMPLEMENTATION_CLOSURE_AUDIT_2026-11-07.md) is historical criterion-level context, not a repeat-all queue. Collect missing proof, fix demonstrated failures, integrate accepted source and verify resulting-main inputs. |
-| M10 | NOT STARTED; post-M9 user-review/approval hold | Close applicable M1-M9 source/native/parity and integration gates. Present the exact candidate/results and proposed M10 scope for explicit user approval. Then apply the M10 ledger and [validation strategy](CI_VALIDATION_STRATEGY.md), reusing valid evidence and testing invalidated claims. |
-| M11 | DORMANT / separate explicit opt-in | If activated, follow the [live Blitzit protocol](BLITZIT_LIVE_REFERENCE_AUDIT.md), including whole-campaign acquisition/freeze before analysis/remediation. Ordinary offline source comparison does not activate M11. |
+| M5-M9 | Accepted in M10 reconciliation (49/49 scoped) | Retain [M10 final acceptance](M10_FINAL_ACCEPTANCE.md) and its scoped evidence; reopen only invalidated claims or demonstrated regressions. |
+| M10 | COMPLETE · 18/18 | Preserve [accepted candidate and evidence](M10_FINAL_ACCEPTANCE.md). Public distribution is a separate decision. |
+| M11 | IN PROGRESS / PAUSED — Codex usage limit | Resume existing Codex capture only from [HANDOFF](../HANDOFF.md); partial corpus NOT FROZEN. Follow the [live Blitzit protocol](BLITZIT_LIVE_REFERENCE_AUDIT.md) and whole-campaign acquisition/freeze before full analysis/remediation. |
 | M12 | DORMANT / separate explicit opt-in | If activated on a validated relevant candidate, follow [Narro user QA](NARRO_OPTIONAL_USER_QA.md). Its in-app scope does not replace OS, installer or hardware acceptance. |
 
-The existing Final Comprehensive Review remains governed by TODO after the applicable preceding path. M10/M11/M12 remain inactive; the two M8 scoped rows were closed by the independent PR528 integration, not by this index.
+The existing Final Comprehensive Review remains governed by TODO after the applicable preceding path. M10 is complete; M11 is incomplete and paused; M12 remains independently dormant. The following earlier source routes are retained as historical evidence only, not current work.
 
-## Application sources and physical route
+## Historical application sources and physical route (superseded)
 
 Current held integrated source is PR524. PR437 and independent A/PR389 and B/PR419 retain their explicit source-specific gates; historical PR499 and upstream PR431/436 supply previous candidate work. PR418 is a design/source contract, not a physical runtime candidate. Read [HANDOFF](../HANDOFF.md) for live exact identities; never use an obsolete VERIFIED_CANDIDATES register to admit a different source. No held source is merged or replaced by this documentation update.
 
