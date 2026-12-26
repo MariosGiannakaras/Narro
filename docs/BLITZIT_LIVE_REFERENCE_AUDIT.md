@@ -422,6 +422,14 @@ The December 26 follow-up `v2-user-final-192319.zip` in the same draft records t
 
 The same draft now contains `m11-blitzit-2.6.69-floating-timer-20261226.zip`. The first recording shows the full Panel collapsing around 1:47 and expanding around 2:18. In the second, the user drags the compact Timer from (8, 8) to (652, 30) between 18.79 s and 20.68 s, then the full Panel returns around 41.71 s. The same task and running timer are visible before and after the drag. The window-only video follows the Timer, and the native timeline records its desktop position. Both originals decoded at 60 fps and were captured at 100% scaling. Windows animations were disabled for the first recording and enabled for the second. The archive contains both MKVs, their timelines and the technical receipts. Verified draft asset SHA-256 `24c16b07fb363af8272aa2b2f4b783bdbe912161d57d1042436726aaab48c6de`.
 
+## December 27 Workspace and timer follow-up
+
+- `m11-blitzit-3.0.54-workspace-settings-20261227.zip` inventories the six Beta Workspace tabs. Preferences includes the general, display and panel, expanded view, timer, completion, and alert options. Notifications, Appearance, Tags, Shortcuts and Archive show the options and current empty states where applicable. This is a settings walkthrough without individual option tests. Verified SHA-256 `6f6ca025d6fad42c13ed02a0cbb3e7ac8bdc3cc8a2919009f4eb33706abd60c4`.
+- `m11-blitzit-2.6.69-preferences-timer-cycle-20261227.zip` adds the lower Preferences sections and a live one-minute Timer lifecycle. Time’s Up was visibly followed by explicit resume into overtime. Done showed the success screen, Next Task started the next task, and Reports > Sessions showed the tested `M11 Cycle` entry. Both Break actions returned to the ordinary task list without a visible separate countdown in this configuration. Verified SHA-256 `57bb685b32b1177ba0500a070e84f82842b55312c4f7ad66e881d63dff90f7ff`.
+- `m11-blitzit-3.0.54-drag-and-repeat-20261227.zip` records the successful mouse drag of `M11 Drag Proof` from This Week to Today and the visible Floating Timer frame moving from (759, 307) to (352, 160). It also records the saved daily `M11 Repeat Proof` rule, completion of its first due task, and the Planned instances shown in the following week in Calendar. Actual activation of a later occurrence remains unobserved. Verified SHA-256 `15121c39748f7b7dbbd4b412090675bcb42bd69af3e5c74a467c640634bfde42`.
+
+All four originals in the three follow-up archives were captured at 100% scaling with Windows animations on and decoded at 60 fps.
+
 # External-action boundary
 
 M11 authorization is authorization to perform this audit workflow. It is not blanket authorization to:
