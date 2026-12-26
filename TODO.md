@@ -1,6 +1,6 @@
 # TODO - existing M1-M12 requirements and acceptance ledger
 
-**2026-12-27 — M11 IN PROGRESS / CAPTURE RESUMED.** The workspace settings walkthroughs and version-specific follow-ups are recorded in the [M11 evidence index](docs/BLITZIT_LIVE_REFERENCE_AUDIT.md#december-27-workspace-and-timer-follow-up). The capture corpus is partial and NOT FROZEN. M10 remains COMPLETE (18/18; M5–M9 scoped 49/49; accepted Narro application `f39e3aa9dccae2a7701c9354dfb67d8b92e2516c`). Mandatory milestones remain 10/10, M11 is separately incomplete, and M12 is DORMANT / NOT RUN. See [HANDOFF](HANDOFF.md) for prior checkpoints.
+**2026-12-27 — M11 WINDOWS CAPTURE CLOSED / ANALYSIS NEXT.** The agreed Windows recordings are frozen in the [M11 capture inventory](docs/BLITZIT_LIVE_REFERENCE_AUDIT.md#frozen-windows-capture-inventory). Recurrence behavior at the next due date is a Narro validation case. M10 remains COMPLETE (18/18; M5–M9 scoped 49/49; accepted Narro application `f39e3aa9dccae2a7701c9354dfb67d8b92e2516c`). Mandatory milestones remain 10/10, M11 is separately incomplete, and M12 is DORMANT / NOT RUN.
 
 ### Historical M10 closure and prior checkpoints
 
@@ -847,6 +847,7 @@ Do **not** analyze/fix findings opportunistically while the capture campaign is 
 
 ### Phase 3 — freeze the evidence corpus
 
+- [x] Freeze the agreed Windows recordings and their receipts. All ten draft archives matched the local bytes and SHA-256 and passed ZIP integrity checks. Record any unobserved behavior explicitly. [Capture inventory](docs/BLITZIT_LIVE_REFERENCE_AUDIT.md#frozen-windows-capture-inventory)
 - [ ] Stop acquisition and create the immutable M11 corpus inventory: session chronology, raw/sanitized file mapping, hashes, provenance, scenario coverage, capture gaps and unobserved channels.
 - [ ] Verify all intended recordings/logs are readable and coverage is complete. If something required is missing/corrupt, run a capture-completion session and refreeze before analysis.
 - [ ] Keep sensitive raw network/state captures local; repository evidence contains only sanitized derivatives, manifests, hashes and redacted structural summaries.
@@ -880,7 +881,8 @@ Do **not** analyze/fix findings opportunistically while the capture campaign is 
 
 **Capture progress through 2026-12-27.** The stable Board drag and Floating Timer collapse, drag and return are recorded. The follow-up adds the visible Preferences options, the one-minute countdown through Time’s Up, explicit resume into overtime, Done, Next Task, Close Session and the matching Sessions row. Break and Take a Break returned to the ordinary task list under the existing settings. A separate break countdown remains unobserved. Reuse these captures. [Version-specific evidence index](docs/BLITZIT_LIVE_REFERENCE_AUDIT.md#panel-and-timer-evidence-index)
 
-- [ ] Reconcile the remaining version-specific scenarios in the capture matrix. Stable 2.6.69 retains the observed Break result above. The Beta 3.0.54 Workspace walkthrough inventories Preferences, Notifications, Appearance, Tags, Shortcuts and Archive. The Beta Board drag from This Week to Today and native Floating Timer drag are now recorded. The daily recurrence was saved, its first task was completed, and later occurrences appear as Planned in Calendar. Automatic materialization on the following due date remains unobserved. The requested recordings and receipts are in the [unpublished evidence draft](https://github.com/MariosGiannakaras/Narro/releases/tag/untagged-40c94dfc51801f961843).
+- [x] Capture the agreed version-specific scenarios. Stable 2.6.69 retains the observed Break result above. The Beta 3.0.54 Workspace walkthrough inventories Preferences, Notifications, Appearance, Tags, Shortcuts and Archive. The Beta Board drag from This Week to Today and native Floating Timer drag are recorded. The daily recurrence was saved, its first task was completed, and later occurrences appear as Planned in Calendar. The user accepted this coverage for Blitzit. The recordings and receipts are in the [unpublished evidence draft](https://github.com/MariosGiannakaras/Narro/releases/tag/untagged-40c94dfc51801f961843).
+- [ ] During Narro implementation validation, verify that a planned recurring occurrence appears automatically on its due date and is created only once. Use the observed workflow as a reference and specify the desired Narro behavior before making changes.
 
 **M11 completion gate (only if activated):** the capture campaign is complete and frozen, the entire corpus has been analyzed, every material finding is reconciled, the remediation plan is complete, every selected Narro correction is validated, affected prior gates are re-run as required, and the post-M11 candidate SHA is frozen. Only then may the Final Comprehensive Review begin.
 

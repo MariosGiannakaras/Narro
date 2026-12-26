@@ -1,6 +1,6 @@
 # Current project status — 2026-12-25
 
-**2026-12-25 — M11 IN PROGRESS / PAUSED (Codex usage limit).** The user confirmed Codex has paused some recordings and is expected to resume the existing M11 capture campaign when its usage allowance returns. This records the existing work and user direction, not a new campaign or transfer of ownership. M10 remains COMPLETE (18/18; M5–M9 scoped 49/49; accepted Narro application `f39e3aa9dccae2a7701c9354dfb67d8b92e2516c`); mandatory milestones 10/10, M11 separately incomplete, M12 DORMANT / NOT RUN. No public release. The capture corpus is partial and NOT FROZEN; no M11 parity acceptance, remediation or new Narro build. Resume from [current HANDOFF](HANDOFF.md) and [M11 evidence index](docs/BLITZIT_LIVE_REFERENCE_AUDIT.md#panel-and-timer-evidence-index). All earlier phase/owner/count/next-action statements below are historical.
+**2026-12-27 — M11 WINDOWS CAPTURE CLOSED / ANALYSIS NEXT.** The agreed recordings are frozen in the [M11 capture inventory](docs/BLITZIT_LIVE_REFERENCE_AUDIT.md#frozen-windows-capture-inventory). The [TODO](TODO.md#phase-4--full-corpus-analysis) tracks analysis and Narro validation. M10 remains COMPLETE (18/18; M5–M9 scoped 49/49; accepted Narro application `f39e3aa9dccae2a7701c9354dfb67d8b92e2516c`). Mandatory milestones remain 10/10, M11 is separately incomplete, and M12 is DORMANT / NOT RUN.
 
 ### Historical M10 closure and prior checkpoints
 

@@ -430,6 +430,25 @@ The same draft now contains `m11-blitzit-2.6.69-floating-timer-20261226.zip`. Th
 
 All four originals in the three follow-up archives were captured at 100% scaling with Windows animations on and decoded at 60 fps.
 
+## Frozen Windows capture inventory
+
+The agreed Windows recording scope closed on December 27, 2026. All ten archives in the unpublished M11 draft match their local byte counts and SHA-256 digests and pass ZIP integrity checks. Each contains original video, native timeline and capture metadata. Use the version-specific notes above for exact coverage and observed limits.
+
+The Beta recording shows a saved daily recurrence, the first due task being completed, and later instances listed as Planned. The user scoped the following due-date activation check to Narro implementation validation. The stable Break actions showed a return to the ordinary task list under the recorded settings. A separate break countdown was not observed.
+
+| Draft asset | Bytes | SHA-256 |
+|---|---:|---|
+| `narro-m11-blitzit-windows-20261225.zip` | 9241710 | `64ba6354fc40d71e99a8df196bd43cecb6b63c1079853e5e234c6b8853552658` |
+| `v2-20261225-040711-248492-capture.zip` | 722080 | `d3949c58f2ec340be2103b8f716304552ef3935bca593ae5634a4f318c51ccf5` |
+| `v2-20261225-041202-834063-maximized.zip` | 667319 | `6a2f4c1c26c458ed069927d2ec55fcc033e36e1bad31a52a648f02ed0cbfb324` |
+| `v2-panel-cpu-114922.zip` | 467912 | `9401a31850349300e5459483340e611debb47ddac492e8530a0afb5e4cc6ccc4` |
+| `v2-panel-visible-041920.zip` | 2306913 | `e5b0d7e012642581415601e2a08dbc2eb62a45cc2c6cffa0ad1581453b5e0108` |
+| `v2-user-final-192319.zip` | 3064874 | `7d31a545ba40e192a94afa758dbce15c90ba831082e707d801d200455a6d953a` |
+| `m11-blitzit-2.6.69-floating-timer-20261226.zip` | 540189 | `24c16b07fb363af8272aa2b2f4b783bdbe912161d57d1042436726aaab48c6de` |
+| `m11-blitzit-2.6.69-preferences-timer-cycle-20261227.zip` | 3901459 | `57bb685b32b1177ba0500a070e84f82842b55312c4f7ad66e881d63dff90f7ff` |
+| `m11-blitzit-3.0.54-workspace-settings-20261227.zip` | 3231907 | `6f6ca025d6fad42c13ed02a0cbb3e7ac8bdc3cc8a2919009f4eb33706abd60c4` |
+| `m11-blitzit-3.0.54-drag-and-repeat-20261227.zip` | 3073313 | `15121c39748f7b7dbbd4b412090675bcb42bd69af3e5c74a467c640634bfde42` |
+
 # External-action boundary
 
 M11 authorization is authorization to perform this audit workflow. It is not blanket authorization to:
