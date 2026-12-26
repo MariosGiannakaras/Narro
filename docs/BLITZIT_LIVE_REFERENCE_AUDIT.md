@@ -418,6 +418,8 @@ The [unpublished M11 draft](https://github.com/MariosGiannakaras/Narro/releases/
 
 The later active-trial capture `v2-panel-visible-041920.zip` contains live 2.6.69 Board, Panel and compact Floating Timer. It records the collapse and continuing countdown. Both clips passed decoding and the draft asset SHA-256 was verified. The window-only capture used the current Windows animation setting, which was disabled, and establishes the appearance and visible state changes for that configuration. Post-collapse hover, drag, return to Panel and the complete 2.x timer lifecycle remain unconfirmed in this capture. Live beta Board and Timer drag also remain inconclusive.
 
+The December 26 follow-up `v2-user-final-192319.zip` in the same draft records the live 2.6.69 Main-to-full-Panel transition around 1:52, with Windows animations on and the captured window at 100% scaling. The window-only capture decoded at 60 fps, and the draft asset SHA-256 matches the local archive. It adds full Panel evidence with animations enabled. Moving the compact Timer and expanding it back to the full Panel still require a usable recording.
+
 # External-action boundary
 
 M11 authorization is authorization to perform this audit workflow. It is not blanket authorization to:
