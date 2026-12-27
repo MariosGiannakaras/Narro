@@ -4,7 +4,7 @@
 
 ## Current next action — review D01–D13 with the owner
 
-- Start with [Timer, Panel, EST and completion](docs/m11-windows/README.md). D01–D04 are approved, including automatic overtime with a positive display. Continue from D05.
+- Start with [Timer, Panel, EST and completion](docs/m11-windows/README.md). D01–D05 are approved, including the compact Focus Panel and synchronized progress. Continue from D06.
 - Reuse the ten frozen ZIPs and [41 earlier-question dispositions](docs/m11-windows/CROSSWALK.md). The scheduled reference recurrence check remains paused by user direction. Later automatic occurrence is a Narro case.
 - [Evidence limits](docs/m11-windows/EVIDENCE.md) distinguish source declarations, sampled behavior and unknowns. No new capture, new physical verdict or Narro implementation is implied. Freeze the selected remediation plan before changing application code.
 
