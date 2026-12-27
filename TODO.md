@@ -859,7 +859,8 @@ Do **not** analyze/fix findings opportunistically while the capture campaign is 
 - [x] Inventory [78 archive members](docs/m11-windows/assets.csv) and [15 clips](docs/m11-windows/clips.csv). Check hashes, readability and frame counts.
 - [x] Index all 119,412 frames by consecutive differences and profile [2,395 change groups](docs/m11-windows/changes.csv). Correlate targeted visual checks with native geometry and packaged CSS.
 - [x] Compile [105 component findings](docs/m11-windows/FINDINGS.md), [style and motion evidence](docs/m11-windows/EVIDENCE.md) and [U01–U41](docs/m11-windows/CROSSWALK.md). Record unknowns explicitly.
-- [ ] Decide [D01–D13](docs/m11-windows/README.md) with the user, resolve or explicitly accept remaining coverage limits and freeze the selected plan. Preserve the existing M10 acceptance.
+- [x] Decide [D01–D13](docs/m11-windows/README.md) with the user.
+- [ ] Freeze the selected implementation and validation plan for D01–D12, retaining the documented evidence limits. Preserve the existing M10 acceptance.
 
 - [ ] Review the **entire frozen visual corpus** systematically for layout, hierarchy, typography, icons, spacing, states, menus/dialogs/tooltips, motion, transitions, transient states and version-dependent differences.
 - [ ] Classify every previously undocumented feature captured as **current in-scope**, **future local-use candidate**, **excluded online service**, or **ambiguous**, with source/version/timecodes and durable deduplicated registration. Do not automatically implement future candidates or count excluded services as missing parity.
