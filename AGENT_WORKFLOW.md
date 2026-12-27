@@ -12,11 +12,11 @@ Prioritize issues that a user notices in ordinary use or that affect correctness
 
 Apply this threshold across all milestones. Scope any PASS to the checks actually performed. A deferred observation leaves untested functional behavior open. Follow any specific acceptance requirement the user explicitly keeps in force.
 
-## Current physical execution route
+## Current execution route
 
-**CURRENT USER AUTHORIZATION — 2026-11-14 (supersedes 2026-11-11 physical STOP):** Following repeated requests to continue and finish the remaining work, the user explicitly said **«Δεν θέλω κανέναν περιορισμό»**. Treat this in context as **reactivation of the previously user-paused Windows Narro physical tests and recording campaign**, not as physical PASS. Codex, the designated Windows-host operator, is authorized to begin **Q0 exact-source/EXE/controller and recorder admission now**, then perform **one source-isolated M1–M9 physical campaign** with grouped PA-01–09 and the 59 OPEN M5–M9 criteria, including **independent A389/B419 strict 8/8**. Immediately freeze and upload every packet to the private draft GitHub release, verifying remote receipt before the next capture. The four current candidate ZIP pairs have off-host CI/package admission; **the user-host EXE/PID/HWND/capture admission has NOT RUN**, so start at Q0 and fail closed on mismatched identity or unsafe/incomplete capture. Physical success, source parity, held PR merges and M10 activation still require their own actual evidence/gates; M11/M12 remain optional. Keep work within authorized Narro test data, files and selected OS/hardware cases; preserve unrelated files and authentic Blitzit evidence. A GitHub-only chat cannot operate the user's Windows desktop: the connected Codex host must carry out local actions. The previous STOP remains historical, not an active veto.
+Use [HANDOFF](HANDOFF.md) for the single current operation. The Windows comparison is frozen for the agreed M11 scope. Follow the [M11 plan](docs/m11-windows/IMPLEMENTATION.md) and [W1 brief](docs/m11-windows/W1.md). Historical PA launch instructions and comparator holds are superseded by [M10 acceptance](docs/M10_FINAL_ACCEPTANCE.md).
 
-Use `docs/PHYSICAL_ACCEPTANCE_NEW_RECORDING_BASELINE_2026-11-06.md` for fresh session admission, exact candidates, current PA scope and evidence layout. It supersedes dated execution packets on candidate/recording/data policy; old detailed case requirements remain historical reference. Repository readiness, verified software artifacts and actual physical PASS are separate states. This preparation workflow does not start a session in a preparation-only chat; the Windows Codex task may now resume the prepared route under the **2026-11-14 reactivation, after exact on-host Q0 admission**, without repetitive per-case consent or redundant source-research gates.
+For future physical work, reuse the [admission and evidence mechanics](docs/PHYSICAL_ACCEPTANCE_NEW_RECORDING_BASELINE_2026-11-06.md) on the newly identified candidate. Main, CI packages, the installed app and the running process can have different identities. Verify the one under test.
 
 ## Narro Windows test-data policy — current user decision 2026-10-30
 
@@ -27,8 +27,8 @@ The user confirmed there is **no real Narro personal data to protect**. PA-01–
 - The ChatGPT implementation track owns source/config/tests, source-backed UI/behavior remediation and automated validation through GitHub PR/CI. It may work on dependency-safe `FIX_NOW` items while manual gates remain OPEN; it must never mark those gates PASS from CI.
 - The separate Codex physical-Windows track owns real Windows interactions, recordings, native/visual analysis and evidence-backed failure reports. **ChatGPT remains the implementation owner for source/config/tests and corrective PRs**, including corrections motivated by Codex observations, unless the user's latest instruction explicitly reassigns source ownership. Codex may make source fixes **only under that explicit reassignment**, never by inferring coding rights from physical ownership. Reuse accepted evidence; do not presume an unobserved Codex session is running.
 - Share only via current `HANDOFF.md`, `TODO.md`, `STATUS.md`, crosswalk and immutable work logs. Before source PR edits/rebases/merge, check the current branch/PR/CI and the other track's ownership; code fixes grounded in physical failures need coordinated handoff. The latest user's explicit ownership direction and current HEAD supersede any historical instruction making a physical session the sole next action.
-- An exact-head automated-green slice is normally eligible for guarded integration even if a *purely observational* physical gate remains OPEN. **Exception:** a current, individually justified physical-before-merge hold (documented native FAIL for the same changed compositor/feature, replacement regression risk, and a current active decision/owner) must be obeyed until its listed evidence is met or the hold is expressly retired after a fresh risk review. Current PR389 **and dependent PR419** have independent strict compositor `PHYSICAL_BEFORE_MERGE` holds; this is not a blanket ban on merging unrelated PRs.
-- For the current user-directed final-recordings phase, report only **ready/not ready to start final recordings**, unless the user asks for detailed status; internally continue to track source implementation/CI separately from milestone acceptance and do not invent stable counters.
+- An exact-head automated-green slice is normally eligible for guarded integration even if a *purely observational* physical gate remains OPEN. **Exception:** a current, individually justified physical-before-merge hold (documented native FAIL for the same changed compositor/feature, replacement regression risk, and a current active decision/owner) must be obeyed until its listed evidence is met or the hold is expressly retired after a fresh risk review. Retired historical comparators do not create an active hold.
+- Report current scope, verified outcome, next operation and any actual blocker. Distinguish design approvals, implementation, automated validation, physical acceptance and distribution.
 
 ## Repository state overrides conversational memory
 
@@ -49,8 +49,6 @@ When a later validated event supersedes a current-state claim:
 - before closing a reconciliation, search `HANDOFF.md`, `STATUS.md`, `TODO.md` and the audit crosswalk for superseded PR numbers, baselines, counters and next-action text.
 
 A zero-context agent must not need to infer which of two contradictory "current" statements is newer.
-
-
 
 ## Automatic observation for physical checks (user decision2026-11-07)
 
@@ -160,15 +158,15 @@ If user input is genuinely required, state the concrete constraint, viable optio
 
 ## User progress reporting
 
-Use the **active-task-only** progress format and cadence in `AI_START_HERE.md`. Derive a bounded fraction from evidence only if useful and requested; never routinely repeat the completed historical U-item/local-gap totals. Physical Windows gates do not close from compilation or static contracts. Keep detailed evidence in immutable work logs.
+Keep progress scoped to the current operation. Derive bounded counts from evidence and name the denominator. Preserve detailed receipts in work logs.
 
 **The mandatory roadmap always has 10 milestones**, reported as mandatory acceptance independent of optional stages. M11 (live Blitzit research) and M12 (in-app user QA) each require **separate explicit user activation** and valid prerequisites. If the user expressly asks for an expanded all-activated-stage denominator, count 10 plus only the expressly activated optional stages (11 for exactly one; 12 for both), clearly distinguishing mandatory and optional. Neither activates the other; the required Final Comprehensive Review is a separate gate after M10 plus any activated M11/M12 in dependency order.
 
 ### Evidence-limited source visuals vs required parity closure (2026-10-09)
 
-The user directs **unknown, unobserved Blitzit visuals** to the separate optional live-source M11, if explicitly activated later. A source-visual question classified `EVIDENCE_LIMIT / M11_DEFERRED` with no available canonical evidence is **not** a missing in-scope source code implementation or reason to keep the consolidated Narro Windows physical run blocked. It can remain visibly unresolved for future M11 without a false `SOURCE_PARITY_PASS` claim. **This exemption does not cover any known, evidenced visual/interaction mismatch, real functional defect, or required Narro native/manual acceptance gate**: those retain normal M1–M9 correction and M10 entry requirements. Document each disposition in the crosswalk and register, never silently downgrade a supported `FIX_NOW`. Keep M11 strictly dormant until explicit user activation.
+[M11 evidence limits](docs/m11-windows/EVIDENCE.md) distinguish unobserved reference behavior from known mismatches. Missing reference details stay unknown. Keep demonstrated defects, required physical acceptance and deliberate product decisions separate. Use the existing frozen inventory and [reconciliation](docs/m11-windows/RECONCILIATION.md) before considering any additional observation.
 
-### Hard Milestone 10 release-candidate entry gate
+### M10 release-candidate entry gate · satisfied for the accepted baseline
 
 Milestone 10 is a **hard sequential release-candidate gate**. Do not begin, count, or mark any M10 validation while any required Milestone 1–9 work remains open on authoritative `main`, including:
 - reopened milestone items whose acceptance basis was invalidated by replacement code;
@@ -181,7 +179,7 @@ Before the first M10 validation is allowed, reconcile `TODO.md`, `HANDOFF.md`, `
 
 **M10 evidence-reuse / no blanket replay (2026-10-16 user decision):** After the hard entry gate closes, use M10 to reconcile the complete M1–M9 evidence against the exact release candidate, **not** to repeat every earlier accepted test. For each M10 acceptance claim, record the original evidence identity (source SHA, validated executable/artifact, CI run, native observation, environment and relevant canonical source comparison), its affected dependencies and whether subsequent changes invalidate it. Classify each claim as **valid evidence reused**, **new validation required**, or **accepted explicitly bounded limitation**; do not convert missing, incomplete or invalidated evidence into PASS. Re-run only missing/invalidated checks and checks inherently specific to the final release candidate or its install/upgrade/packaging/sign-in environment. A changed shared foundation invalidates the earlier claims it actually affects, **not** all prior milestones. Preserve mandatory exact-head/release-candidate automated gates, relevant integrated smoke, necessary real-Windows observations and final source/visual acceptance; deduplication must not weaken them. Keep each M10 TODO item open until their complete evidence-backed dispositions are recorded. Follow `docs/CI_VALIDATION_STRATEGY.md`.
 
-**User approval remains an independent M10 hold (2026-10-26):** Closing the M1–M9 technical entry gate is **necessary but not sufficient**. Stop for the user's personal review of the exact M1–M9 candidate, full accepted PASS/FAIL/OPEN evidence and manual Windows instructions; do not commence M10 work or validation until the user explicitly approves the M10 transition. Continue legitimate M1–M9 remediation; generic `continue` or CI completion cannot waive approval. The documented M10 reuse/forensic commitments below do **not** activate M10.
+**Original M10 approval gate (satisfied 2026-12-20).** Closing the M1–M9 technical entry gate is **necessary but not sufficient**. Stop for the user's personal review of the exact M1–M9 candidate, full accepted PASS/FAIL/OPEN evidence and manual Windows instructions; do not commence M10 work or validation until the user explicitly approves the M10 transition. Continue legitimate M1–M9 remediation; generic `continue` or CI completion cannot waive approval. The documented M10 reuse/forensic commitments below do **not** activate M10.
 
 **All accepted evidence is in scope for reuse, not just selected milestone examples (2026-10-26):** Before commissioning a new M10 test, inspect the complete accepted M1–M9 claim inventory and actual dependency impact. An accepted second HDMI hotplug test, for example, must **not** be run again merely because M10 lists monitor recovery. Carry forward its scoped physical PASS with identity and explicit `REUSED_VALID` disposition unless an affected monitor/lifecycle/packaging path, new regression or missing necessary claim warrants a precisely scoped rerun. A changed SHA does not automatically invalidate unrelated physical evidence; source/build changes that really alter a claim do. Final packaging/installation, upgrade and sign-in claims inherently absent from the original evidence still require their own actual acceptance. Preserve every accepted PASS independently and label its provenance.
 
@@ -189,11 +187,11 @@ Before the first M10 validation is allowed, reconcile `TODO.md`, `HANDOFF.md`, `
 
 ### Independent optional Milestone 11 and 12 gates
 
-Milestone 11 is the optional **Live Blitzit Reference Audit** defined in `docs/BLITZIT_LIVE_REFERENCE_AUDIT.md`.
+Milestone 11 is the optional **Live Blitzit Reference Audit** defined in `docs/BLITZIT_LIVE_REFERENCE_AUDIT.md`. The user activated the present Windows M11 scope. The following gate applies before activation. It has already been satisfied here. The M12 gate remains independent.
 
 **M11 MUST NOT START, be prepared, be counted, or be inferred from general continuation instructions unless the user explicitly activates M11.** Commands such as `continue`, `keep going`, `finish the project`, or equivalent do not authorize it. Completion of M10 also does not authorize it.
 
-While M11 is dormant:
+Dormant-stage rules before M11 activation:
 - its TODO checkboxes do not represent open required work;
 - it does not block release or the Final Comprehensive Review;
 - the mandatory denominator remains 10; report any separately activated M12 independently;
@@ -234,7 +232,6 @@ For any user-visible, source-parity, Blitzit-evidence, physical visual-validatio
 
 For broad corrective campaigns, do not alternate mechanically between one shallow finding and one immediate patch. Analyze the dependency-safe finding set to a durable disposition/cause map first, while allowing already-evidenced independent branches/CI to progress in parallel. Motion-dependent findings require actual video review at the needed continuous interval; static probes/transcripts/action manifests do not establish motion parity. Visual review must cover the relevant state/composition/geometry hierarchy rather than a general aesthetic glance.
 
-
 A physical/native validation agent (including Codex) must not promote a Windows PASS into a Blitzit visual-parity PASS unless the check explicitly consumed the relevant canonical Pass-3/calibration evidence.
 
 ## Blitzit source-analysis handoff
@@ -272,7 +269,7 @@ For affected features requiring physical Windows acceptance, enforce **record �
 
 This is **deep inspection of the affected behavior and dependency fan-out**, including relevant error, concurrency, restart, native, visual and accessibility states; it is neither a blanket audit of the entire application nor the separate user-opt-in dedicated candidate-wide audit. Record the exact SHA, inspected versus uncovered states, related previous failures, regression results, pending physical probes and cross-milestone invalidations; reuse still-valid evidence. An agent assigned **workflow-only** changes may edit these authoritative process documents without taking ownership of another agent's source PR, source tests, current HANDOFF or milestone counts. Follow `docs/TRACKER_STATUS_INDEX.md` and coordinate only actual conflicts.
 
-PA-01–09 are **ACTIVE in dependency-ordered M1–M9**. Pair the deep affected-surface analysis/pre-physical/relevant CI with compatible actual native acceptance in one Windows session when an exact candidate and operator are ready; independently grade each scenario. A physically blocking acceptance must be obtained before dependent changes/merge, while unrelated safe work may advance. No repeat case-by-case permission for ordinary Narro tests on the normal profile; unrelated files/OS/hardware retain their case-specific safeguards. Preserve PR389/PR419 `PHYSICAL_BEFORE_MERGE` holds and M10's post-M9 user review/approval.
+For a changed surface, pair the affected-surface review with relevant CI and compatible native cases on the same candidate. Grade each case independently. A demonstrated blocker stops dependent work only. Retain the existing safeguards for unrelated files, Windows settings and hardware. Keep earlier PA-01–09 verdicts within their recorded scope.
 
 ## Pre-CI discipline
 
@@ -294,7 +291,7 @@ Windows CI is the reproducible second gate. Inspect the real failing step/log be
 
 Follow `docs/CI_VALIDATION_STRATEGY.md`.
 
-When a coherent implementation PR is exact-head automated-green and remaining physical/manual work is purely observational, **normally** merge with an expected-head guard and leave physical/milestone acceptance OPEN. **Do not automatically merge individually held candidates:** PR389's native compositor replacement is scoped `PHYSICAL_BEFORE_MERGE` after a prior exact-green build of the same surface **failed 4/8 native cases**, and its new implementation still lacks strict 8/8 replacement acceptance. Dependent PR419 has its **own independent strict 8/8 A/B comparator hold**, not transferred by PR389's CI or acceptance. Consult live HANDOFF/PR state for each exact head, cases and exit conditions. Remove each exceptional hold only on independently sufficient native evidence or a separately documented fresh risk decision; CI alone cannot retire them. Unrelated PRs retain the ordinary automated-green integration policy.
+When a coherent implementation PR is exact-head automated-green and remaining physical/manual work is purely observational, **normally** merge with an expected-head guard and leave physical/milestone acceptance OPEN. A current `PHYSICAL_BEFORE_MERGE` exception needs the affected head and demonstrated risk, owner, required evidence and exit condition in HANDOFF. Reassess it when the source changes. The former PR389 and PR419 comparator holds were retired for the M7 release path.
 
 If physical validation later fails, branch narrowly from current `main`, fix the evidenced defect, validate/merge that corrective slice, and rerun the affected manual gate. Do not rebuild the entire milestone branch or replay unrelated validated work.
 
@@ -368,7 +365,7 @@ When a user test is pending, include exact artifact/run/build identity so an old
 
 ## CI and Windows user testing
 
-Use automated Windows CI for reproducible compilation/tests. When a behavior genuinely requires an interactive Windows desktop, routine PA-01–09 is already authorized once its exact candidate/dependency/CI prerequisites and operator are ready; protect unrelated AppData/OS/hardware and other separately consent-gated operations; ordinary Narro test data is authorized:
+Use Windows CI for reproducible compilation and tests. When interactive Windows work remains open, identify the exact candidate and operator, then follow these steps within the authorized scope.
 
 1. implement the narrowest testable path or coherent batch whose members are independently safe;
 2. run local preflight before pushing;

@@ -24,7 +24,7 @@ If the later physical run fails:
 5. merge the correction;
 6. repeat only the affected physical portion unless evidence requires a broader rerun.
 
-Do not keep ordinary automated-green PRs open just because an unrelated milestone physical checklist is not finished. For a documented exceptional `PHYSICAL_BEFORE_MERGE` native-risk hold, branch age alone is **not** evidence for lifting the hold; schedule specific physical acceptance, keep source ownership and head identity clear, and avoid adding unrelated branch scope. PR389 qualifies due to its previously verified 4/8 native compositor failure and untested replacement; dependent PR419 retains a **separate** strict 8/8 A/B comparator hold. Neither hold ends from successful CI or another branch's executable. Require each exact candidate's stipulated physical acceptance or a freshly documented risk decision before guarded integration; the normal automated-green merge policy still applies to unrelated PRs.
+Do not keep ordinary automated-green PRs open just because an unrelated milestone physical checklist is not finished. For a documented exceptional `PHYSICAL_BEFORE_MERGE` native-risk hold, branch age alone is **not** evidence for lifting the hold; schedule specific physical acceptance, keep source ownership and head identity clear, and avoid adding unrelated branch scope. The PR389 and PR419 comparator holds were retired on the selected M7 path. See the [M7 reconciliation](../work-log/2026-12-19-m7-integration-and-evidence-reconciliation.md). A new hold requires a current documented risk.
 
 ## 2. Branch lifecycle
 
@@ -170,7 +170,7 @@ Execute the **smallest missing/invalidated** targeted checks and genuinely relea
 
 ### M10 full acceptance reuse and targeted validation budget (binding; 2026-10-26)
 
-M10 remains inactive until **both** the M1–M9 technical/physical gate and the user's separate personal-review/explicit-approval hold in `TODO.md` close. This section specifies future execution only, **not** permission to begin it.
+The accepted [M10 baseline](M10_FINAL_ACCEPTANCE.md) met both entry requirements. The M1–M9 review and the user’s separate approval are recorded in [TODO](../TODO.md). Reuse this validation budget for later changes to the accepted scope.
 
 1. Collect **all** accepted M1–M9 scenario/claim records, not merely those relevant to a newly changed file. For each record preserve source/EXE hash and CI/artifact identity, original real-Windows environment (monitor/config, scaling and locale when relevant), precise procedure, expected/observed result, evidence and affected state owner/dependencies. Include user physical PASS and previously approved UI/source comparisons.
 2. Construct an explicit dependency-invalidation decision for the intended final candidate: `REUSED_VALID`, `NEW_CHECK_REQUIRED`, `LIMITATION_ACCEPTED`, `OPEN`. Record the changed path/build input or missing requirement and causal reason for **every** `NEW_CHECK_REQUIRED`, not merely a newer SHA. Evidence from a different binary may establish unchanged relevant behavior when code and build dependencies are proven equivalent for the claim; it cannot validate inherently new installer/migration/sign-in behavior or an affected foundation.
@@ -198,7 +198,6 @@ Named Reports visual-fixture assertions are detected because repeated independen
 **Limitations:** paged metadata for at most 800 failed-conclusion runs and 2,000 completed runs within 14 days; a deterministic spread sample of at most 60 relevant failure/retry runs (retaining the newest 20), three attempts per sampled run, 75 failed-job logs (6 MB each), five automatic issue creations per execution, and five pages of existing-issue identity checks. Missing logs, generic exit codes, a limit hit or API failure are **not** evidence of no recurrence. The job's step summary reports metadata counts, sampled runs, coverage limits and unclassified counts. The scanner is explicitly **sampled, not exhaustive** when run volume exceeds these caps. It never reruns CI, edits product source, marks a PR green, silently closes issues, or increments milestone/implementation counters.
 
 Classification is a conservative fingerprint, **not** verified same-root-cause equivalence: distinct defects can share an OS error code or test identity. Agents must review evidence before assigning cause. Do not repeat broad CI merely to feed this process; follow the claim/invalidation protocol above.
-
 
 ## Packaging download failures inside an otherwise validated Windows job
 

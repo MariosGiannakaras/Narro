@@ -58,3 +58,9 @@ For recent context, read the newest relevant entries in `work-log/` first.
 Use Git history for the retired root log only when a specific older Milestone 1 decision is needed. Current source work and acceptance are selected by HANDOFF and TODO, not that archive.
 
 `HANDOFF.md` remains the authoritative current continuation state and should not be replaced by log history.
+
+## Reading historical links
+
+The [live handoff](../HANDOFF.md) and [repository map](../docs/TRACKER_STATUS_INDEX.md) supersede old operational directions. Keep dated receipts immutable. In particular, some old links used repository-root paths relative to this directory. Resolve a literal `work-log/…` or `docs/…` from the repository root when the relative destination is missing. For retired media and trackers, inspect the tree at the receipt's commit or the last commit before retirement. Do not copy retired evidence back into the current tree.
+
+All 52 line references in the [December 8 triage](2026-12-08-m5-m9-remaining-criteria.md) refer to [TODO at the original commit](https://github.com/MariosGiannakaras/Narro/blob/889d0229365fc81c97cb1128a44d736794bb3996/TODO.md#L257). Use that revision for the original line numbers. The current task list has moved.

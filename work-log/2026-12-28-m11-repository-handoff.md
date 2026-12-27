@@ -1,0 +1,11 @@
+# M11 · Repository handoff and workflow review
+
+2026-12-28 · Documentation only · Starting main [f52304b9](https://github.com/MariosGiannakaras/Narro/commit/f52304b99d92d470494e2b2657c43fa3c2112a2b)
+
+- Replaced duplicated status histories with current entry points and permanent links to the prior snapshot. Preserved all 439 TODO checkbox lines. Follow [the handoff](../HANDOFF.md) and [W1a brief](../docs/m11-windows/W1.md) without a desktop transcript.
+- Checked source, scripts, tests, package manifests, workflows, assets and references against the M10 application. No changes in those paths. The 92 tracked paths in reference/original-blitzit remain untouched.
+- Reviewed the three workflow definitions present on main. Windows CI uses validation-gate, fast-gate and windows-candidate, with an identical-tree optimization on main. Four bundled Markdown inputs still trigger CI. Installed candidate smoke has its own file triggers and manual dispatch. CI Failure Learning has a PR test path and scheduled/manual scan. Its 31 open recurrence candidates at review time require individual evidence before classification. No open source PR at review time.
+- Local Node 24 checks passed 23/23 using `node --test scripts/test-ci-tiering.mjs scripts/test-ci-learning.mjs scripts/test-ci-artifact-manifest.mjs scripts/test-ci-bundle-download-retry.mjs scripts/test-preflight-impact.mjs scripts/test-merged-prephysical-ci-coverage.mjs`. Parsed workflow YAML, checked job dependencies, npm references and Markdown exclusions. No new hosted Windows build, install or physical test.
+- Scanned tracked Markdown including sparse history. Active relative destinations and heading references were checked. Dated logs retain 742 unresolved relative path occurrences, including 203 that exist from the repository root. See [history conventions](README.md) for path recovery and the original revision for 52 line references. These occurrences are historical references, not 742 missing current dependencies. One historical PA350 log required legacy text decoding. No evidence or log bodies were rewritten.
+
+Scope excludes fetching every external URL, restoring retired binary media and validating new product behavior. W1 source and V01–V22 remain pending.

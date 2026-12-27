@@ -6,15 +6,7 @@
   </picture>
 </p>
 
-**2026-12-27 — M11 · 24/24 design decisions approved.** [Register](docs/m11-windows/README.md) · [Code and conflicts](docs/m11-windows/RECONCILIATION.md) · [Implementation plan v1](docs/m11-windows/IMPLEMENTATION.md) · [Frozen Windows inventory](docs/BLITZIT_LIVE_REFERENCE_AUDIT.md#frozen-windows-capture-inventory). M10 remains complete (18/18, scoped M5–M9 49/49, application `f39e3aa9dccae2a7701c9354dfb67d8b92e2516c`). Mandatory milestones 10/10. M11 implementation and validation W1–W4 pending. D13 keeps P0–P8 separate. M12 dormant.
-
-### Historical M10 closure and prior checkpoints
-
-**2026-12-24 — M10 COMPLETE · 18/18.** [Final acceptance and evidence](docs/M10_FINAL_ACCEPTANCE.md). Windows candidate f39e3aa9 accepted, including PR535 Sessions keyboard fixes. M5–M9 scoped checks 49/49. No public release. M11 and M12 remain inactive pending explicit opt-in. Earlier progress counts and holds below are historical.
-
 # Narro
-
-**2026-12-21 — M10 in progress, release on hold.** [Windows evidence and remaining work](docs/M10_ACCEPTANCE_INVENTORY.md). PR531–533 integrated through `24c09069`. Eight of 18 M10 rows closed, including ordinary 100% rendering. Packaged WebView policy tightened. Task summaries aligned with Focus and Reports entry stabilized. MSI and NSIS contents checked. Installed lifecycle, sign-in, physical HDMI and final review remain open. No release published.
 
 Narro is a personal, local-only **Windows desktop productivity application** inspired by the core Blitzit planning -> focus workflow, rebuilt without accounts, cloud services, subscriptions, telemetry or multi-user infrastructure.
 
@@ -27,34 +19,13 @@ The project prioritizes:
 - Windows-native lifecycle, monitor, shortcut, tray and notification behavior;
 - recognizable source-product hierarchy and interaction character without reproducing known bugs.
 
-## AI / coding-agent continuation
+## Continue from GitHub
 
-**If you are an AI taking over this repository with no previous chat context, start here:**
+Start with [AI_START_HERE](AI_START_HERE.md) and the [current handoff](HANDOFF.md). The [status](STATUS.md) and [implementation queue](TODO.md#phase-5--reconciliation-and-remediation-plan) distinguish acceptance, approved design and pending work.
 
-[`AI_START_HERE.md`](AI_START_HERE.md)
-
-The repository is intentionally **self-handing-off**. ChatGPT, Codex, Antigravity/Gemini, Claude-like coding agents, Copilot or another capable AI should be able to continue from the latest repository state without the user copying a custom prompt, previous-chat summary or agent-specific rules.
-
-Canonical continuation files:
-
-- `AI_START_HERE.md` — universal zero-context bootstrap;
-- `AGENTS.md` — durable product/engineering/correctness rules;
-- `AGENT_WORKFLOW.md` — multi-agent evidence/commit/handoff protocol;
-- `HANDOFF.md` — exact current continuation point;
-- `TODO.md` — ordered work; `[x]` means implemented **and validated**;
-- `STATUS.md` — concise project-level truth and architecture/capability state;
-- `work-log/*.md` — preferred immutable per-slice implementation/validation logs for new work;
-- [`docs/TRACKER_STATUS_INDEX.md`](docs/TRACKER_STATUS_INDEX.md) — active vs frozen tracker ownership, exact immutable history snapshots;
-- [`docs/PHYSICAL_ACCEPTANCE_NEW_RECORDING_BASELINE_2026-11-06.md`](docs/PHYSICAL_ACCEPTANCE_NEW_RECORDING_BASELINE_2026-11-06.md) — current fresh-session admission, candidates and execution matrix;
-- [M1-M12 closure route](docs/M1_M12_CLOSURE_MAP.md) — remaining acceptance, integration and independently gated stages.
-
-Agent-specific files such as `GEMINI.md`, `CLAUDE.md` and `.github/copilot-instructions.md` are thin pointers to the same canonical state. Retired kickoff prompts are not part of present onboarding.
-
-## Historical phase — source corrections, 2026-11-08 (superseded by current HANDOFF)
-
-Historical Narro recording cleanup is complete. The [unfinished-source review](docs/OPEN_M5_M9_DEEP_REVIEW_2026-11-08.md) found D01 Preferences reply ordering, D02 image-selection/Save races and D03 missing default watchdog contention recovery. These affected open criteria need source correction; D04/D05 retain their separate Reports/test limits. [Workflow and repository audit](docs/WORKFLOW_REPOSITORY_AUDIT_2026-11-08.md) reconciles the current instructions without changing application code or acceptance. At that historical checkpoint HANDOFF selected that source batch; unaffected dependency-ready physical cases remain authorized. A physical chat follows [HANDOFF](HANDOFF.md) and the [fresh-capture protocol](docs/PHYSICAL_ACCEPTANCE_NEW_RECORDING_BASELINE_2026-11-06.md), with a verified default PR437 candidate and independent A389/B419 controls. Artifacts are verified; new native acquisition/analysis remains NOT RUN. A newer main/workflow build does not replace an unmerged feature candidate merely by date.
-
-Normal Windows profile and Narro-only disposable test data are already authorized. Old execution packets, pauses, isolated-profile requirements, branch/build IDs and raw Narro films are historical; only original Blitzit is the comparison source for fresh captures. Strict per-PR native holds remain. M10 requires its later user review/approval; M11/M12 are independent opt-ins. See current tracking for actual prerequisites and source/CI/native distinctions.
+- [Product decisions](docs/m11-windows/README.md) · [Conflicts and code map](docs/m11-windows/RECONCILIATION.md) · [Implementation plan](docs/m11-windows/IMPLEMENTATION.md)
+- [Engineering workflow](AGENT_WORKFLOW.md) · [Validation policy](docs/CI_VALIDATION_STRATEGY.md) · [Controller index](docs/TRACKER_STATUS_INDEX.md)
+- [Accepted Windows baseline](docs/M10_FINAL_ACCEPTANCE.md) · [Prior checkpoints](https://github.com/MariosGiannakaras/Narro/blob/f52304b99d92d470494e2b2657c43fa3c2112a2b/README.md)
 
 ## Product scope
 
