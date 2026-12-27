@@ -1,5 +1,7 @@
 # Unverified Blitzit behavior register — implementation decisions and later source checks
 
+**2026-12-27 · Windows design 24/24 approved.** [Decisions](m11-windows/README.md) · [F001–F105 dispositions and M10 comparison](m11-windows/RECONCILIATION.md) · [Earlier questions](m11-windows/CROSSWALK.md) · [W1–W4 plan](m11-windows/IMPLEMENTATION.md). The agreed recordings are frozen. Explicit D decisions govern intentional departures from older fidelity targets, including D04 automatic overtime and D12 Narro colors. [Unknowns](m11-windows/EVIDENCE.md) remain unknown. Runtime validation is pending.
+
 Current execution/source corrections: [HANDOFF](../HANDOFF.md) and [M1-M12 closure route](M1_M12_CLOSURE_MAP.md). This register owns durable inferred-behavior decisions and source limits. Dated coverage/native/phase counters below are evidence for their named snapshots, not live task or package selectors; preserve the binding continuity rule and approved design.
 
 ## 2026-10-30 bounded Narro decision — live Taken cadence

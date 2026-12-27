@@ -1,5 +1,7 @@
 # Audit to implementation crosswalk - canonical findings and dispositions
 
+**2026-12-27 · Windows design 24/24 approved.** [Decisions](m11-windows/README.md) · [F001–F105 dispositions and M10 comparison](m11-windows/RECONCILIATION.md) · [Earlier questions](m11-windows/CROSSWALK.md) · [W1–W4 plan](m11-windows/IMPLEMENTATION.md). The agreed recordings are frozen. Explicit D decisions govern intentional departures from older fidelity targets, including D04 automatic overtime and D12 Narro colors. [Unknowns](m11-windows/EVIDENCE.md) remain unknown. Runtime validation is pending.
+
 Current source/CI/artifacts: [HANDOFF](../HANDOFF.md). Present closure: [M1-M12 map](M1_M12_CLOSURE_MAP.md), [59-row audit](M0_M9_IMPLEMENTATION_CLOSURE_AUDIT_2026-11-07.md) and [fresh physical protocol](PHYSICAL_ACCEPTANCE_NEW_RECORDING_BASELINE_2026-11-06.md).
 
 This file retains canonical finding rows, source-coverage reconciliation and explicit product requirements. Source/CI/native dispositions are scoped dated evidence, not another implementation queue. Reconcile FIX_NOW/OPEN against the current implementation and59-row map before acting. Do not reimplement corrected features, infer a physical PASS, or follow a superseded executable/profile/cleanup instruction. The former appended acquisition/CI/phase transcript is recoverable in Git.

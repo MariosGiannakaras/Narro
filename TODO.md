@@ -1,6 +1,6 @@
 # TODO - existing M1-M12 requirements and acceptance ledger
 
-**2026-12-27 — M11 WINDOWS REVIEW / DECISIONS PENDING.** [13 proposals and 105 comparisons](docs/m11-windows/README.md). The agreed Windows recordings are frozen in the [M11 capture inventory](docs/BLITZIT_LIVE_REFERENCE_AUDIT.md#frozen-windows-capture-inventory). Recurrence behavior at the next due date is a Narro validation case. M10 remains COMPLETE (18/18; M5–M9 scoped 49/49; accepted Narro application `f39e3aa9dccae2a7701c9354dfb67d8b92e2516c`). Mandatory milestones remain 10/10, M11 is separately incomplete, and M12 is DORMANT / NOT RUN.
+**2026-12-27 — M11 · 24/24 design decisions approved.** [Register](docs/m11-windows/README.md) · [Code and conflicts](docs/m11-windows/RECONCILIATION.md) · [Implementation plan v1](docs/m11-windows/IMPLEMENTATION.md) · [Frozen Windows inventory](docs/BLITZIT_LIVE_REFERENCE_AUDIT.md#frozen-windows-capture-inventory). M10 remains complete (18/18, scoped M5–M9 49/49, application `f39e3aa9dccae2a7701c9354dfb67d8b92e2516c`). Mandatory milestones 10/10. M11 implementation and validation W1–W4 pending. D13 keeps P0–P8 separate. M12 dormant.
 
 ### Historical M10 closure and prior checkpoints
 
@@ -796,7 +796,7 @@ Use the [M1-M12 closure route](docs/M1_M12_CLOSURE_MAP.md) and [motion contract]
 
 ## Milestone 11 — OPTIONAL live Blitzit reference audit
 
-**STATUS — Windows decision review in progress.** [Compare D01–D13](docs/m11-windows/README.md). The December 25 pause is historical. Keep changes pending joint selection.
+**STATUS — Windows design approved, implementation pending.** [24/24 decisions](docs/m11-windows/README.md) and [plan v1](docs/m11-windows/IMPLEMENTATION.md) govern the selected scope. Original capture and research checklists below preserve historical and broader requirements. Use the dated Windows dispositions for current work.
 
 The user's pre-existing **40-source-uncertainty review questions** are indexed in `docs/BLITZIT_UNVERIFIED_BEHAVIOR_REGISTER.md`. This is a documentation/review obligation during ordinary pre-M11 implementation, **not** preparation/activation of the live M11 capture campaign. Use the register as an input to the existing authorized M11 scope; preserve the complete corpus-first phase ordering.
 
@@ -859,8 +859,10 @@ Do **not** analyze/fix findings opportunistically while the capture campaign is 
 - [x] Inventory [78 archive members](docs/m11-windows/assets.csv) and [15 clips](docs/m11-windows/clips.csv). Check hashes, readability and frame counts.
 - [x] Index all 119,412 frames by consecutive differences and profile [2,395 change groups](docs/m11-windows/changes.csv). Correlate targeted visual checks with native geometry and packaged CSS.
 - [x] Compile [105 component findings](docs/m11-windows/FINDINGS.md), [style and motion evidence](docs/m11-windows/EVIDENCE.md) and [U01–U41](docs/m11-windows/CROSSWALK.md). Record unknowns explicitly.
-- [x] Decide [D01–D13](docs/m11-windows/README.md) with the user.
-- [ ] Freeze the selected implementation and validation plan for D01–D12, retaining the documented evidence limits. Preserve the existing M10 acceptance.
+- [x] Decide [D01–D24](docs/m11-windows/README.md) with the user.
+- [x] Freeze [W1–W4 and separate P0–P8](docs/m11-windows/IMPLEMENTATION.md) for the agreed Windows scope. Preserve the existing M10 acceptance.
+
+**Original broader reference checklist.** These entries do not imply missing captures in the agreed Windows set. Keep unobserved evidence limits explicit. Do not recapture or infer hidden behavior.
 
 - [ ] Review the **entire frozen visual corpus** systematically for layout, hierarchy, typography, icons, spacing, states, menus/dialogs/tooltips, motion, transitions, transient states and version-dependent differences.
 - [ ] Classify every previously undocumented feature captured as **current in-scope**, **future local-use candidate**, **excluded online service**, or **ambiguous**, with source/version/timecodes and durable deduplicated registration. Do not automatically implement future candidates or count excluded services as missing parity.
@@ -872,15 +874,36 @@ Do **not** analyze/fix findings opportunistically while the capture campaign is 
 
 ### Phase 5 — reconciliation and remediation plan
 
-- [ ] Reconcile every material live finding against canonical Pass-3/static-calibration evidence and the final M10 Narro implementation; record version conflicts and ambiguity explicitly.
-- [ ] Disposition every finding before implementation: no difference, source-version difference, intentional Narro deviation, insufficient evidence/accepted ambiguity, or Narro correction required.
-- [ ] Freeze a dependency-aware remediation plan grouping required fixes into coherent validation batches. **No M11 implementation begins before this plan is complete.**
-- [ ] Freeze a source-to-Narro **semantic palette/token mapping** so Narro's general theme and components are based on the authentic, provenance-verified Blitzit palette rather than guessed screenshot colors. Record dark/light roles, states, gradients, unverified fallbacks, contrast/accessibility exceptions and the explicitly approved Narro-specific Spectrum Core picker/icon design that must remain unchanged.
+**2026-12-27 · [Windows reconciliation](docs/m11-windows/RECONCILIATION.md) and [plan v1](docs/m11-windows/IMPLEMENTATION.md).** The checkmarks below apply to the agreed Windows material. Sampled visuals, source declarations and unknowns retain their original confidence.
+
+- [x] Reconcile D01–D24 with the M10 implementation, historical observations, [U01–U41](docs/m11-windows/CROSSWALK.md) and the [supplemental walkthrough](docs/m11-windows/BETA-151439.md).
+- [x] Assign F001–F105 to retained behavior, version differences, intentional choices, evidence limits or corrections. Identify cross-feature conflicts C01–C28.
+- [x] Separate existing, changed and new behavior and freeze dependencies and validation cases V01–V22.
+- [x] Map palette roles for D12 with explicit Narro exceptions, contrast calculations and limits on computed colors. Preserve Spectrum Core under D15.
+
+**M11 implementation queue**
+
+- [ ] W1 · EST, recovery, post-completion Break, time presentation. V01–V04.
+- [ ] W2 · Compact Timer, Panel and Motion v4. V05–V06.
+- [ ] W3 · Home, Board, inline editing, Settings, Search and Reports. V07–V09.
+- [ ] W4 · Integrated Windows paths A/B, local once-only recurrence V10, evidence, candidate and final report.
+
+**Separate product backlog under D13** · [Dependencies and acceptance](docs/m11-windows/IMPLEMENTATION.md). These packages do not expand M11 or activate M12.
+
+- [ ] P0 · D24, D23 foundations. Session history, original estimate, corrections and Undo.
+- [ ] P1 · D19. Do Date, Deadline, reminders and Snooze.
+- [ ] P2 · D18, D17. Tags and shared filters.
+- [ ] P3 · D20. Recurrence, Routines and Habits.
+- [ ] P4 · D21. Calendar, time blocks and workload.
+- [ ] P5 · D15, D14, D16. List editor, folders, copy and archive.
+- [ ] P6 · D22. Matrix and Quick Prioritize.
+- [ ] P7 · D20, D21, D23. Reports and comparisons.
+- [ ] P8 · D24. Split, Move, Undo and integrated path Γ.
 
 ### Phase 6–7 — implementation, revalidation and closure
 
 - [ ] Implement only the evidence-backed corrections selected by the frozen remediation plan; preserve Narro's local-only architecture and reproduce observable semantics rather than Blitzit's private cloud architecture.
-- [ ] Align Narro's shared color tokens and affected UI surfaces/states with the verified original Blitzit palette, using centralized tokens rather than arbitrary component HEX values. Preserve the approved Spectrum Core Create/Edit List appearance/behavior, image upload, 218 offline icons and user-selected custom list colors; document justified accessibility/Windows exceptions and regression-test both themes.
+- [ ] Apply D12's shared Narro tokens to affected surfaces using the approved semantic mapping. Preserve the approved Spectrum Core Create/Edit List appearance/behavior, image upload, 218 offline icons and user-selected custom list colors; document justified accessibility/Windows exceptions and regression-test both themes.
 - [ ] Add/update regression coverage for material visual/behavior/state-contract findings.
 - [ ] Re-run affected automated/Windows/source-parity/data-integrity gates.
 - [ ] Publish the final M11 report with Blitzit provenance/version, frozen capture inventory, visual findings, **extracted original palette with per-color evidence/confidence and Narro token mapping**, observable protocol/state findings, unknown backend limits, version-specific differences, accepted deviations, remediation diff and exact resulting Narro SHA, plus a separate dated **announced/unshipped Blitzit feature register** (or evidence-backed none-found/unknown disposition). Its entries are research only, not Narro implementation commitments.

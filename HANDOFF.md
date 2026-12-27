@@ -1,12 +1,13 @@
-# Current handoff — M11 Windows decision review · 2026-12-27
+# Current handoff — M11 Windows plan v1 · 2026-12-27
 
-**2026-12-27 — M11 WINDOWS REVIEW / DECISIONS PENDING.** [13 proposals and 105 comparisons](docs/m11-windows/README.md). The agreed recordings are frozen in the [M11 capture inventory](docs/BLITZIT_LIVE_REFERENCE_AUDIT.md#frozen-windows-capture-inventory). The [TODO](TODO.md#phase-4--full-corpus-analysis) tracks the remaining evidence limits, decisions and Narro validation. M10 remains COMPLETE (18/18; M5–M9 scoped 49/49; accepted Narro application `f39e3aa9dccae2a7701c9354dfb67d8b92e2516c`). Mandatory milestones remain 10/10, M11 is separately incomplete, and M12 is DORMANT / NOT RUN.
+**2026-12-27 — M11 · 24/24 design decisions approved.** [Register](docs/m11-windows/README.md) · [Code and conflicts](docs/m11-windows/RECONCILIATION.md) · [Implementation plan v1](docs/m11-windows/IMPLEMENTATION.md) · [Frozen Windows inventory](docs/BLITZIT_LIVE_REFERENCE_AUDIT.md#frozen-windows-capture-inventory). M10 remains complete (18/18, scoped M5–M9 49/49, application `f39e3aa9dccae2a7701c9354dfb67d8b92e2516c`). Mandatory milestones 10/10. M11 implementation and validation W1–W4 pending. D13 keeps P0–P8 separate. M12 dormant.
 
-## Current next action — review D01–D13 with the owner
+## Next implementation package — W1
 
-- Start with [Timer, Panel, EST and completion](docs/m11-windows/README.md). D01–D13 are approved. Freeze the implementation and validation plan for D01–D12. Keep D13 features deferred.
-- Reuse the ten frozen ZIPs and [41 earlier-question dispositions](docs/m11-windows/CROSSWALK.md). The scheduled reference recurrence check remains paused by user direction. Later automatic occurrence is a Narro case.
-- [Evidence limits](docs/m11-windows/EVIDENCE.md) distinguish source declarations, sampled behavior and unknowns. No new capture, new physical verdict or Narro implementation is implied. Freeze the selected remediation plan before changing application code.
+- Start from the accepted Narro application and compare any later runtime changes before editing. Begin with the controlled EST boundary and recovery in [W1 and V01–V04](docs/m11-windows/IMPLEMENTATION.md). Reconcile both completion branches, the standalone Break and shared time display before changing window geometry.
+- [D01–D24](docs/m11-windows/README.md) are product approvals. The [28 interaction rules](docs/m11-windows/RECONCILIATION.md) describe proposed resolutions where combinations were unspecified. Changes to agreed outcomes require a documented decision. No code change or new PASS is claimed by this checkpoint.
+- Reuse the frozen Windows inventory, [supplemental beta walkthrough](docs/m11-windows/BETA-151439.md) and [41 earlier-question dispositions](docs/m11-windows/CROSSWALK.md). [Evidence limits](docs/m11-windows/EVIDENCE.md) stay explicit. Do not restart reference capture. Validate once-only local recurrence in Narro at W4.
+- Track W1–W4 and the separate P0–P8 backlog in [TODO](TODO.md#phase-5--reconciliation-and-remediation-plan). Optional M12 requires its own activation.
 
 ## Historical capture checkpoint — superseded 2026-12-25
 

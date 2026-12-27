@@ -255,7 +255,7 @@ Timer behavior is correctness-critical.
 - Pausing stops work-time accumulation.
 - EST and Time Taken edits for a live task are allowed only while paused unless a later validated UX intentionally changes that rule.
 - Pomodoro overrides EST for displayed countdown while actual work time remains tracked.
-- EST expiry enters an explicit `Time's Up` state with Extend/Done/Switch behavior before any optional future auto-overtime preference.
+- M10 used explicit `Time's Up` and Extend. The approved [M11 D04](docs/m11-windows/README.md) changes the target to automatic + overtime with Pause and Done. Follow [W1](docs/m11-windows/IMPLEMENTATION.md) for compatibility with old checkpoints, Pomodoro and sleep accounting.
 - Never keep the only authoritative Time Taken value in renderer memory.
 
 Every timer transition needs unit tests with controlled time. Include explicit regression coverage for completion after a live session so tracked time can never silently become `00:00`.

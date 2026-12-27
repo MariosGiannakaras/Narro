@@ -1,6 +1,6 @@
 # Narro agent entrypoint
 
-**2026-12-27 — M11 WINDOWS REVIEW / DECISIONS PENDING.** [13 proposals and 105 comparisons](docs/m11-windows/README.md). The agreed recordings are frozen in the [M11 capture inventory](docs/BLITZIT_LIVE_REFERENCE_AUDIT.md#frozen-windows-capture-inventory). The [TODO](TODO.md#phase-4--full-corpus-analysis) tracks the remaining evidence limits, decisions and Narro validation. M10 remains COMPLETE (18/18; M5–M9 scoped 49/49; accepted Narro application `f39e3aa9dccae2a7701c9354dfb67d8b92e2516c`). Mandatory milestones remain 10/10, M11 is separately incomplete, and M12 is DORMANT / NOT RUN.
+**2026-12-27 — M11 · 24/24 design decisions approved.** [Register](docs/m11-windows/README.md) · [Code and conflicts](docs/m11-windows/RECONCILIATION.md) · [Implementation plan v1](docs/m11-windows/IMPLEMENTATION.md) · [Frozen Windows inventory](docs/BLITZIT_LIVE_REFERENCE_AUDIT.md#frozen-windows-capture-inventory). M10 remains complete (18/18, scoped M5–M9 49/49, application `f39e3aa9dccae2a7701c9354dfb67d8b92e2516c`). Mandatory milestones 10/10. M11 implementation and validation W1–W4 pending. D13 keeps P0–P8 separate. M12 dormant.
 
 ### Historical M10 closure and prior checkpoints
 
