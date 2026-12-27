@@ -1,0 +1,202 @@
+file,line,selector_or_candidate,declaration_or_reference
+src/appShell.css,104,.app-shell__nav-button,"transition: color var(--motion-duration-hover-focus) var(--motion-ease-enter), background-color var(--motion-duration-hover-focus) var(--motion-ease-enter), border-color var(--motion-duration-hover-focus) var(--motion-ease-enter)"
+src/appShell.css,327,.app-shell__nav-button,transition-duration: var(--motion-duration-reduced)
+src/archivePanel.css,303,.archived-done-row__delete,"transition: background 160ms ease, border-color 160ms ease"
+src/blitzEntryButton.css,30,.blitz-entry__button,"transition: background-position var(--motion-duration-completion) var(--motion-ease-enter), box-shadow var(--motion-duration-hover-focus) var(--motion-ease-enter), transform var(--motion-duration-press) var(--motion-ease-enter), opacity var(--motion-duration-hover-focus) var(--motion-ease-enter)"
+src/blitzEntryButton.css,59,.blitz-entry__button,"transition: box-shadow var(--motion-duration-reduced) linear, opacity var(--motion-duration-reduced) linear"
+src/floatingTimerFoundation.css,2,.floating-timer-foundation,--floating-timer-geometry-motion-duration: 270ms
+src/floatingTimerFoundation.css,16,.floating-timer-foundation,transition: clip-path var(--floating-timer-geometry-motion-duration) var(--motion-ease-enter)
+src/floatingTimerFoundation.css,39,".floating-timer-foundation[data-floating-resize-phase=""raster-preparing""]",transition: none
+src/floatingTimerFoundation.css,58,".floating-timer-foundation[data-floating-resize-phase=""prepainting""], .floating-timer-foundation[data-floating-resize-phase=""revealing-start""], .floating-timer-foundation[data-floating-resize-phase=""clipping""]",transition: none
+src/floatingTimerFoundation.css,65,".floating-timer-foundation[data-floating-resize-phase=""clipping""] .floating-timer-foundation__heading, .floating-timer-foundation[data-floating-resize-phase=""clipping""] .floating-timer-foundation__actions-wrap",transition: none
+src/floatingTimerFoundation.css,99,.floating-timer-foundation__attention-pulse,animation: floating-timer-attention 720ms ease-out 1
+src/floatingTimerFoundation.css,111,.floating-timer-foundation,--floating-timer-geometry-motion-duration: 1ms
+src/floatingTimerFoundation.css,115,.floating-timer-foundation__attention-pulse,animation-duration: 180ms
+src/floatingTimerFoundation.css,132,.floating-timer-foundation__content,"transition-property: opacity, transform"
+src/floatingTimerFoundation.css,133,.floating-timer-foundation__content,transition-duration: var(--motion-duration-inline)
+src/floatingTimerFoundation.css,134,.floating-timer-foundation__content,transition-timing-function: var(--motion-ease-enter)
+src/floatingTimerFoundation.css,221,.floating-timer-foundation__heading,transition: opacity 130ms var(--motion-ease-enter)
+src/floatingTimerFoundation.css,234,".floating-timer-foundation[data-floating-expanded=""false""] .floating-timer-foundation__actions-wrap",transition: opacity 130ms var(--motion-ease-enter)
+src/floatingTimerFoundation.css,313,.floating-timer-foundation__drag-handle,transition: opacity 130ms var(--motion-ease-enter)
+src/floatingTimerFoundation.css,329,".floating-timer-foundation__heading, .floating-timer-foundation__drag-handle, .floating-timer-foundation__actions-wrap",transition-duration: 1ms
+src/focusCompletionSuccess.css,11,.focus-completion-success *,animation:none!important
+src/focusCompletionSuccess.css,11,.focus-completion-success *,transition:none!important
+src/focusCompletionSuccess.css,49,.focus-completion-success__reaction-halo,animation:focus-reaction-pulse 900ms var(--motion-ease-enter) 2
+src/focusCompletionSuccess.css,56,.focus-completion-success__reaction-symbol,animation:focus-reaction-check 700ms var(--motion-ease-enter) both
+src/focusCompletionSuccess.css,66,".focus-completion-success__reaction-spark--a, .focus-completion-success__reaction-spark--b, .focus-completion-success__reaction-spark--c",animation:focus-reaction-spark 800ms var(--motion-ease-enter) 2
+src/focusCompletionSuccess.css,68,.focus-completion-success__reaction-spark--b,animation-delay:120ms
+src/focusCompletionSuccess.css,69,.focus-completion-success__reaction-spark--c,animation-delay:200ms
+src/focusLiveMetrics.css,3,".focus-panel__live-metrics[data-focus-times-hidden=""true""] .focus-panel__metric-row",transition: opacity var(--motion-duration-hover-focus) var(--motion-ease-enter)
+src/focusLiveTitle.css,14,".focus-panel__live-title[data-focus-live-title-scroll=""active""] .focus-panel__live-title-text",animation: focus-live-title-scroll 8s linear infinite alternate
+src/focusLiveTitle.css,36,".focus-panel__live-title[data-focus-live-title-scroll=""active""] .focus-panel__live-title-text",animation: none
+src/focusPanel.css,45,.focus-panel__progress span,transition: width var(--motion-duration-completion) var(--motion-ease-enter)
+src/focusPanel.css,85,.focus-panel__live-heading,transition: opacity var(--motion-duration-hover-focus) var(--motion-ease-enter)
+src/focusPanel.css,103,.focus-panel__live-actions,transition: opacity var(--motion-duration-hover-focus) var(--motion-ease-enter)
+src/focusPanel.css,139,".focus-panel__live-heading, .focus-panel__live-actions",transition: none
+src/focusPanel.css,245,.focus-panel__subtasks .list-board-task__subtask-progress span,transition: width var(--motion-duration-state) var(--motion-ease-enter)
+src/focusPanel.css,322,".focus-panel__task-row[data-focus-task-times-hidden=""true""] .focus-panel__done-time",transition: opacity var(--motion-duration-hover-focus) var(--motion-ease-enter)
+src/focusPanel.css,378,".focus-panel__progress span, .focus-panel__subtasks .list-board-task__subtask-progress span",transition: none
+src/focusQuickPreferences.css,140,.focus-quick-preferences__switch > span,transition: transform var(--motion-duration-hover-focus) var(--motion-ease-enter)
+src/focusQuickPreferences.css,280,.focus-quick-preferences__switch > span,transition: none
+src/focusQuickPreferences.css,319,".focus-quick-preferences[data-focus-quick-preferences=""true""] > .focus-quick-preferences__body",animation: narro-quick-preferences-ready var(--motion-duration-inline) var(--motion-ease-enter) both
+src/focusQuickPreferences.css,324,".focus-quick-preferences[data-focus-quick-preferences=""true""] > .focus-quick-preferences__body",animation: none
+src/focusSurfaceCoordinator.css,3,.focus-surface-coordinator,--focus-geometry-motion-duration: 500ms
+src/focusSurfaceCoordinator.css,31,.focus-surface-coordinator__presentation,"transition: clip-path var(--focus-geometry-motion-duration) var(--focus-geometry-motion-ease), opacity var(--focus-geometry-motion-duration) var(--focus-geometry-motion-ease), transform var(--focus-geometry-motion-duration) var(--focus-geometry-motion-ease)"
+src/focusSurfaceCoordinator.css,52,".focus-surface-coordinator__presentation[data-focus-visibility=""active""]",transition: none
+src/focusSurfaceCoordinator.css,73,".focus-surface-coordinator[data-focus-geometry-motion=""true""] .focus-surface-coordinator__presentation[data-focus-visibility=""preparing""]",transition: none
+src/focusSurfaceCoordinator.css,80,".focus-surface-coordinator[data-focus-geometry-motion=""true""] .focus-surface-coordinator__presentation[data-focus-visibility=""active""]",transition: none
+src/focusSurfaceCoordinator.css,93,".focus-surface-coordinator[data-focus-v4-plate=""true""] .floating-timer-foundation",transition: none
+src/focusSurfaceCoordinator.css,101,".focus-surface-coordinator[data-focus-v4-plate=""true""] .floating-timer-foundation__title, .focus-surface-coordinator[data-focus-v4-plate=""true""] .floating-timer-foundation__timer, .focus-surface-coordinator[data-focus-v4-plate=""true""] .floating-timer-foundation__actions-wrap, .focus-surface-coordinator[data-focus-v4-plate=""true""] .floating-timer-foundation__subtask-toolbar, .focus-surface-coordinator[data-focus-v4-plate=""true""] .floating-timer-foundation__subtask-panel",transition: none !important
+src/focusSurfaceCoordinator.css,123,".focus-surface-coordinator[data-focus-v4-panel-plate=""source""] .focus-surface-coordinator__presentation[data-focus-visibility=""active""] .focus-panel__live-title, .focus-surface-coordinator[data-focus-v4-panel-plate=""source""] .focus-surface-coordinator__presentation[data-focus-visibility=""active""] .focus-panel__live-timer, .focus-surface-coordinator[data-focus-v4-panel-plate=""source""] .focus-surface-coordinator__presentation[data-focus-visibility=""active""] .floating-timer-foundation__title, .focus-surface-coordinator[data-focus-v4-panel-plate=""source""] .focus-surface-coordinator__presentation[data-focus-visibility=""active""] .floating-timer-foundation__timer, .focus-surface-coordinator[data-focus-v4-panel-plate=""target""] .focus-surface-coordinator__presentation[data-focus-visibility=""preparing""] .focus-panel__live-title, .focus-surface-coordinator[data-focus-v4-panel-plate=""target""] .focus-surface-coordinator__presentation[data-focus-visibility=""preparing""] .focus-panel__live-timer, .focus-surface-coordinator[data-focus-v4-panel-plate=""target""] .focus-surface-coordinator__presentation[data-focus-visibility=""preparing""] .floating-timer-foundation__title, .focus-surface-coordinator[data-focus-v4-panel-plate=""target""] .focus-surface-coordinator__presentation[data-focus-visibility=""preparing""] .floating-timer-foundation__timer",transition: none !important
+src/focusSurfaceCoordinator.css,133,".focus-surface-coordinator[data-focus-v4-panel-plate=""source""] .focus-surface-coordinator__presentation[data-focus-visibility=""active""] .floating-timer-foundation :is(.floating-timer-foundation__actions-wrap, .floating-timer-foundation__subtask-toolbar, .floating-timer-foundation__subtask-panel), .focus-surface-coordinator[data-focus-v4-panel-plate=""target""] .focus-surface-coordinator__presentation[data-focus-visibility=""preparing""] .floating-timer-foundation :is(.floating-timer-foundation__actions-wrap, .floating-timer-foundation__subtask-toolbar, .floating-timer-foundation__subtask-panel)",transition: none !important
+src/focusSurfaceCoordinator.css,138,.focus-surface-coordinator,--focus-geometry-motion-duration: 1ms
+src/homeDashboard.css,74,.home-list-card,"transition-property: border-color, background-color, box-shadow"
+src/homeDashboard.css,75,.home-list-card,transition-duration: var(--motion-duration-hover-focus)
+src/homeDashboard.css,76,.home-list-card,transition-timing-function: var(--motion-ease-enter)
+src/homeDashboard.css,181,.home-list-card__task,transition-property: opacity
+src/homeDashboard.css,182,.home-list-card__task,transition-duration: var(--motion-duration-hover-focus)
+src/homeDashboard.css,183,.home-list-card__task,transition-timing-function: var(--motion-ease-enter)
+src/homeDashboard.css,227,.home-list-card__open,"transition-property: opacity, transform, box-shadow"
+src/homeDashboard.css,228,.home-list-card__open,transition-duration: var(--motion-duration-hover-focus)
+src/homeDashboard.css,229,.home-list-card__open,transition-timing-function: var(--motion-ease-enter)
+src/listBoard.css,137,.list-board-lane__progress-fill,transition: width var(--motion-duration-completion) var(--motion-ease-enter)
+src/listBoard.css,270,.list-board-task,"transition-property: border-color, background-color, box-shadow"
+src/listBoard.css,271,.list-board-task,transition-duration: var(--motion-duration-hover-focus)
+src/listBoard.css,272,.list-board-task,transition-timing-function: var(--motion-ease-enter)
+src/listBoard.css,339,.list-board-task__ordinal,transition: opacity var(--motion-duration-hover-focus) var(--motion-ease-enter)
+src/listBoard.css,348,".list-board-task__leading-slot .list-board-task__completion-button, .list-board-task__completion-preview",transition: opacity var(--motion-duration-hover-focus) var(--motion-ease-enter)
+src/listBoard.css,523,.list-board-task__actions,transition-property: opacity
+src/listBoard.css,524,.list-board-task__actions,transition-duration: var(--motion-duration-hover-focus)
+src/listBoard.css,525,.list-board-task__actions,transition-timing-function: var(--motion-ease-enter)
+src/listBoard.css,752,".list-board-task[data-task-times-hidden=""true""] .list-board-task__times",transition: opacity var(--motion-duration-hover-focus) var(--motion-ease-enter)
+src/listBoard.css,1456,.list-board-task__subtask-progress span,transition-duration: 0ms
+src/listEditorModal.css,508,".spectrum-popover, .icon-popover",animation: none
+src/listEditorModal.css,508,".spectrum-popover, .icon-popover",transition: none
+src/motion.css,2,:root,--motion-duration-press: 80ms
+src/motion.css,3,:root,--motion-duration-hover-focus: 120ms
+src/motion.css,4,:root,--motion-duration-tooltip: 140ms
+src/motion.css,5,:root,--motion-delay-tooltip-intent: 400ms
+src/motion.css,6,:root,--motion-duration-popover: 150ms
+src/motion.css,7,:root,--motion-duration-inline: 180ms
+src/motion.css,8,:root,--motion-duration-modal: 200ms
+src/motion.css,9,:root,--motion-duration-reorder: 180ms
+src/motion.css,10,:root,--motion-duration-completion: 220ms
+src/motion.css,11,:root,--motion-duration-chart-filter: 300ms
+src/motion.css,12,:root,--motion-duration-focus-surface: 150ms
+src/motion.css,13,:root,--motion-duration-reduced: 1ms
+src/motion.css,15,:root,"--motion-ease-enter: cubic-bezier(0.2, 0.8, 0.2, 1)"
+src/motion.css,16,:root,"--motion-ease-exit: cubic-bezier(0.4, 0, 1, 1)"
+src/motion.css,18,:root,--motion-distance-lift: 0.0625rem
+src/motion.css,19,:root,--motion-distance-overlay: 0.25rem
+src/motion.css,20,:root,--motion-scale-press: 0.98
+src/motion.css,21,:root,--motion-scale-drag: 1.0125
+src/motion.css,25,.motion-interactive,"transition-property: color, background-color, border-color, opacity, box-shadow, transform"
+src/motion.css,26,.motion-interactive,transition-duration: var(--motion-duration-hover-focus)
+src/motion.css,27,.motion-interactive,transition-timing-function: var(--motion-ease-enter)
+src/motion.css,31,.motion-overlay,"transition-property: opacity, transform"
+src/motion.css,32,.motion-overlay,transition-duration: var(--motion-duration-popover)
+src/motion.css,33,.motion-overlay,transition-timing-function: var(--motion-ease-enter)
+src/motion.css,37,.motion-inline,"transition-property: opacity, transform"
+src/motion.css,38,.motion-inline,transition-duration: var(--motion-duration-inline)
+src/motion.css,39,.motion-inline,transition-timing-function: var(--motion-ease-enter)
+src/motion.css,43,.motion-modal,"transition-property: opacity, transform"
+src/motion.css,44,.motion-modal,transition-duration: var(--motion-duration-modal)
+src/motion.css,45,.motion-modal,transition-timing-function: var(--motion-ease-enter)
+src/motion.css,49,.motion-reorder,"transition-property: opacity, transform"
+src/motion.css,50,.motion-reorder,transition-duration: var(--motion-duration-reorder)
+src/motion.css,51,.motion-reorder,transition-timing-function: var(--motion-ease-enter)
+src/motion.css,55,.motion-completion,"transition-property: color, opacity, transform"
+src/motion.css,56,.motion-completion,transition-duration: var(--motion-duration-completion)
+src/motion.css,57,.motion-completion,transition-timing-function: var(--motion-ease-enter)
+src/motion.css,61,.motion-focus-surface,"transition-property: opacity, transform"
+src/motion.css,62,.motion-focus-surface,transition-duration: var(--motion-duration-focus-surface)
+src/motion.css,63,.motion-focus-surface,transition-timing-function: var(--motion-ease-enter)
+src/motion.css,67,.motion-exit,transition-timing-function: var(--motion-ease-exit)
+src/motion.css,72,:root,--motion-duration-press: var(--motion-duration-reduced)
+src/motion.css,73,:root,--motion-duration-hover-focus: var(--motion-duration-reduced)
+src/motion.css,74,:root,--motion-duration-tooltip: var(--motion-duration-reduced)
+src/motion.css,75,:root,--motion-duration-popover: var(--motion-duration-reduced)
+src/motion.css,76,:root,--motion-duration-inline: var(--motion-duration-reduced)
+src/motion.css,77,:root,--motion-duration-modal: var(--motion-duration-reduced)
+src/motion.css,78,:root,--motion-duration-reorder: var(--motion-duration-reduced)
+src/motion.css,79,:root,--motion-duration-completion: var(--motion-duration-reduced)
+src/motion.css,80,:root,--motion-duration-chart-filter: var(--motion-duration-reduced)
+src/motion.css,81,:root,--motion-duration-focus-surface: var(--motion-duration-reduced)
+src/motion.css,83,:root,--motion-distance-lift: 0rem
+src/motion.css,84,:root,--motion-distance-overlay: 0rem
+src/motion.css,85,:root,--motion-scale-press: 1
+src/motion.css,86,:root,--motion-scale-drag: 1
+src/motion.css,90,.motion-interactive,"transition-property: color, background-color, border-color, opacity, box-shadow"
+src/motion.css,98,".motion-overlay, .motion-inline, .motion-modal, .motion-reorder, .motion-focus-surface",transition-property: opacity
+src/motion.css,102,.motion-completion,"transition-property: color, opacity"
+src/motion.css,112,".motion-interactive, .motion-overlay, .motion-inline, .motion-modal, .motion-reorder, .motion-completion, .motion-focus-surface",transition-delay: 0ms
+src/overlayPrimitives.css,59,.overlay-tooltip,transition-duration: var(--motion-duration-tooltip)
+src/overlayPrimitives.css,60,.overlay-tooltip,transition-delay: 0ms
+src/preferenceSettingsSections.css,112,.preference-settings__switch > span,transition: transform var(--motion-duration-inline) var(--motion-ease-enter)
+src/preferenceSettingsSections.css,329,.preference-settings__switch > span,transition: none
+src/preferenceSettingsSections.css,436,.theme-settings__ready,animation: narro-preferences-ready var(--motion-duration-inline) var(--motion-ease-enter) both
+src/preferenceSettingsSections.css,441,.theme-settings__ready,animation: none
+src/reportsOverview.css,355,.reports-overview__chart-day::before,transition: opacity var(--motion-duration-hover-focus) var(--motion-ease-enter)
+src/reportsOverview.css,388,.reports-overview__chart-bar,transition: height 300ms var(--motion-ease-enter)
+src/reportsOverview.css,404,.reports-overview__chart-bar--total,"transition: height 300ms var(--motion-ease-enter), filter var(--motion-duration-hover-focus) var(--motion-ease-enter)"
+src/reportsOverview.css,908,".reports-overview__chart-bar, .reports-overview__chart-day::before",transition-duration: 1ms
+src/reportsSessions.css,515,".reports-sessions__backdrop, .reports-sessions__detail, .reports-sessions__add-dialog",transition: none
+src/taskReorder.css,76,".list-board-task-drag-shell[data-task-settling=""true""]",animation: list-board-task-drop-settle var(--motion-duration-reorder) var(--motion-ease-enter) 1
+src/taskReorder.css,114,".list-board-task-drag-shell[data-task-settling=""true""]",animation: none
+src/timedAlertFlash.css,16,".focus-panel__live-timer.timed-alert-flash--active, .floating-timer-foundation__timer.timed-alert-flash--active",animation: narro-timed-alert-flash 560ms var(--motion-ease-enter) 1 both
+src/timedAlertFlash.css,37,.focus-panel__live-card.timed-alert-flash--active,animation: narro-timed-alert-card-wash 560ms var(--motion-ease-enter) 1 both
+src/timedAlertFlash.css,42,.timed-alert-flash--active,animation: none !important
+src/windowsShortcutSettingsPanel.css,132,.windows-shortcuts__toggle > span::after,transition: transform var(--motion-duration-inline) var(--motion-ease-enter)
+src/windowsShortcutSettingsPanel.css,193,.windows-shortcuts__toggle > span::after,transition-duration: var(--motion-duration-reduced)
+src/App.tsx,417,JS / timing candidate,"await new Promise<void>((resolve) => window.setTimeout(resolve, 750));"
+src/App.tsx,486,JS / timing candidate,"await new Promise<void>((resolve) => window.setTimeout(resolve, 750));"
+src/AppShell.tsx,209,JS / timing candidate,"const timeout = window.setTimeout(() => setShortcutFeedback(null), 3200);"
+src/FloatingTimerFoundation.tsx,66,JS / timing candidate,"window.setTimeout(resolve, duration);"
+src/FloatingTimerFoundation.tsx,368,JS / timing candidate,window.requestAnimationFrame(() => {
+src/FloatingTimerFoundation.tsx,369,JS / timing candidate,window.requestAnimationFrame(() => {
+src/FocusSurfaceCoordinator.tsx,146,JS / timing candidate,timeout = window.setTimeout(() => {
+src/FocusSurfaceCoordinator.tsx,286,JS / timing candidate,const motionDurationMs = motionV4Duration(
+src/FocusSurfaceCoordinator.tsx,455,JS / timing candidate,"const duration = motionV4Duration(window.matchMedia(""(prefers-reduced-motion: reduce)"").matches);"
+src/FocusSurfaceCoordinator.tsx,743,JS / timing candidate,"const timeout = window.setTimeout(() => setShortcutStatus(null), 2_400);"
+src/FocusSurfaceCoordinator.tsx,795,JS / timing candidate,window.requestAnimationFrame(() => {
+src/FocusSurfaceCoordinator.tsx,817,JS / timing candidate,window.requestAnimationFrame(() => {
+src/ListBoard.tsx,190,JS / timing candidate,const SETTLE_DURATION_MS = 220;
+src/ListBoard.tsx,1227,JS / timing candidate,settleTimer.current = window.setTimeout(() => {
+src/ListBoard.tsx,1230,JS / timing candidate,"}, SETTLE_DURATION_MS);"
+src/ReportsOverview.tsx,70,JS / timing candidate,window.requestAnimationFrame(() => {
+src/ReportsOverview.tsx,71,JS / timing candidate,window.requestAnimationFrame(() => resolve());
+src/ReportsSessions.tsx,343,JS / timing candidate,"const timeout = window.setTimeout(() => setFeedback(null), 3200);"
+src/SearchPalette.tsx,126,JS / timing candidate,const animationFrame = window.requestAnimationFrame(() => {
+src/SearchPalette.tsx,436,JS / timing candidate,window.requestAnimationFrame(() => quickTaskTitleRef.current?.focus());
+src/SearchPalette.tsx,483,JS / timing candidate,window.requestAnimationFrame(() => searchInputRef.current?.focus());
+src/TaskNotes.tsx,458,JS / timing candidate,const focusFrame = window.requestAnimationFrame(() => presentationButtonRef.current?.focus());
+src/TaskNotes.tsx,496,JS / timing candidate,window.requestAnimationFrame(() => presentationButtonRef.current?.focus());
+src/TimedAlertFlashRuntime.tsx,7,JS / timing candidate,const FLASH_DURATION_MS = 560;
+src/TimedAlertFlashRuntime.tsx,51,JS / timing candidate,"timeoutRef.current = window.setTimeout(clearFlash, FLASH_DURATION_MS);"
+src/boardTaskPointerDrag.ts,68,JS / timing candidate,scrollFrame = window.requestAnimationFrame(scrollAtEdge);
+src/boardTaskPointerDrag.ts,121,JS / timing candidate,if (scrollFrame === null) scrollFrame = window.requestAnimationFrame(scrollAtEdge);
+src/focusMotionV4.ts,37,JS / timing candidate,export const MOTION_V4_DURATION_MS = 500;
+src/focusMotionV4.ts,38,JS / timing candidate,export const MOTION_V4_REDUCED_DURATION_MS = 1;
+src/focusMotionV4.ts,81,JS / timing candidate,export function motionV4Duration(reducedMotion: boolean): number {
+src/focusMotionV4.ts,82,JS / timing candidate,return reducedMotion ? MOTION_V4_REDUCED_DURATION_MS : MOTION_V4_DURATION_MS;
+src/focusMotionV4.ts,183,JS / timing candidate,return clamp(elapsedMs / motionV4Duration(reducedMotion));
+src/focusRuntimeVisualDriver.ts,8,JS / timing candidate,"const sleep = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms));"
+src/localSoundCatalog.ts,137,JS / timing candidate,cleanupTimer = globalThis.setTimeout(() => {
+src/m7IntegrationRegression.tsx,24,JS / timing candidate,"const wait = () => new Promise<void>(resolve => setTimeout(resolve, 25));"
+src/m7IntegrationRegression.tsx,1333,JS / timing candidate,"await new Promise<void>(resolve => setTimeout(resolve, 250));"
+src/m7IntegrationRegression.tsx,1395,JS / timing candidate,"await new Promise<void>(resolve => setTimeout(resolve, 250));"
+src/nativeHandoffRegression.tsx,14,JS / timing candidate,"const wait = (ms = 30) => new Promise<void>(resolve => window.setTimeout(resolve, ms));"
+src/notificationSoundDelivery.ts,49,JS / timing candidate,"retry = globalThis.setTimeout(() => { retry = null; attach(); }, delay);"
+src/overlayPrimitives.tsx,128,JS / timing candidate,timeoutRef.current = window.setTimeout(() => {
+src/overlayPrimitives.tsx,331,JS / timing candidate,window.requestAnimationFrame(() => focusMenuItem(direction));
+src/preferencesKeyboardRegression.tsx,6,JS / timing candidate,const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+src/presentationFrame.ts,3,JS / timing candidate,window.requestAnimationFrame(() => {
+src/presentationFrame.ts,4,JS / timing candidate,window.requestAnimationFrame(() => resolve());
+src/presentationFrame.ts,25,JS / timing candidate,"const timeout = window.setTimeout(() => complete(false), Math.max(0, timeoutMs));"
+src/presentationFrame.ts,26,JS / timing candidate,firstFrame = window.requestAnimationFrame(() => {
+src/presentationFrame.ts,27,JS / timing candidate,secondFrame = window.requestAnimationFrame(() => complete(true));
+src/protectedTimerResize.ts,27,JS / timing candidate,"await ops.animate(ops.target, token);"
+src/reportPrintLayoutRegression.ts,21,JS / timing candidate,await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+src/shortcutModalRegression.tsx,14,JS / timing candidate,"const wait = () => new Promise<void>(resolve => setTimeout(resolve, 30));"
+src/timedAlertListenerRecovery.ts,36,JS / timing candidate,pendingRetry = globalThis.setTimeout(() => {
+src/timerSessionApi.ts,178,JS / timing candidate,sampleTimeout = window.setTimeout(() => {

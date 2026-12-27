@@ -1,8 +1,14 @@
-# Current handoff — M11 partial capture / Codex paused · 2026-12-25
+# Current handoff — M11 Windows decision review · 2026-12-27
 
-**2026-12-27 — M11 WINDOWS CAPTURE CLOSED / ANALYSIS NEXT.** The agreed recordings are frozen in the [M11 capture inventory](docs/BLITZIT_LIVE_REFERENCE_AUDIT.md#frozen-windows-capture-inventory). The [TODO](TODO.md#phase-4--full-corpus-analysis) tracks analysis and Narro validation. M10 remains COMPLETE (18/18; M5–M9 scoped 49/49; accepted Narro application `f39e3aa9dccae2a7701c9354dfb67d8b92e2516c`). Mandatory milestones remain 10/10, M11 is separately incomplete, and M12 is DORMANT / NOT RUN.
+**2026-12-27 — M11 WINDOWS REVIEW / DECISIONS PENDING.** [13 proposals and 105 comparisons](docs/m11-windows/README.md). The agreed recordings are frozen in the [M11 capture inventory](docs/BLITZIT_LIVE_REFERENCE_AUDIT.md#frozen-windows-capture-inventory). The [TODO](TODO.md#phase-4--full-corpus-analysis) tracks the remaining evidence limits, decisions and Narro validation. M10 remains COMPLETE (18/18; M5–M9 scoped 49/49; accepted Narro application `f39e3aa9dccae2a7701c9354dfb67d8b92e2516c`). Mandatory milestones remain 10/10, M11 is separately incomplete, and M12 is DORMANT / NOT RUN.
 
-## Current owner and next action — 2026-12-25
+## Current next action — review D01–D13 with the owner
+
+- Start with [Timer, Panel, EST and completion](docs/m11-windows/README.md). D04a concerns clock behavior and D04b concerns the sign. No choices are approved yet.
+- Reuse the ten frozen ZIPs and [41 earlier-question dispositions](docs/m11-windows/CROSSWALK.md). The scheduled reference recurrence check remains paused by user direction. Later automatic occurrence is a Narro case.
+- [Evidence limits](docs/m11-windows/EVIDENCE.md) distinguish source declarations, sampled behavior and unknowns. No new capture, new physical verdict or Narro implementation is implied. Freeze the selected remediation plan before changing application code.
+
+## Historical capture checkpoint — superseded 2026-12-25
 
 - **Owner:** Windows Codex, existing M11 reference capture. **Status:** IN PROGRESS / PAUSED — user reports a Codex usage-limit pause affecting some recordings; no live process or reset time is verified. ChatGPT's assignment here is documentation reconciliation only. Do not start a parallel acquisition, take over the Windows host, restart the campaign or repeat verified recordings.
 - **Baseline:** accepted M10 application `f39e3aa9dccae2a7701c9354dfb67d8b92e2516c`, PR535 merged; [exact-head CI 51324936413](https://github.com/MariosGiannakaras/Narro/actions/runs/51324936413) 3/3 PASS; [resulting-main CI 51459641254](https://github.com/MariosGiannakaras/Narro/actions/runs/51459641254) validation PASS, duplicate fast/Windows SKIPPED; [installer smoke 51325040014](https://github.com/MariosGiannakaras/Narro/actions/runs/51325040014) PASS. The M11 evidence checkpoint is main `b0207290e778df6842610988905b003175c37013`; its six post-M10 evidence commits are a253819, ac24999, b579a32, 8475f52, 20d22ee, b020729. No application changes in that delta. No new PR or CI is required for this tracking-only reconciliation.

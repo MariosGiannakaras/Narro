@@ -1,6 +1,6 @@
 # Optional Milestone 11 — Live Blitzit Reference Audit
 
-Status: **IN PROGRESS / PAUSED — Codex usage limit (user-confirmed 2026-12-25).** Existing capture campaign only; partial evidence, corpus NOT FROZEN; Codex retains capture ownership. See [current HANDOFF](../HANDOFF.md) before resuming. The opt-in policy below remains binding for separate future work.
+Status — **WINDOWS REVIEW / DECISIONS PENDING** · 2026-12-27. [Decision register](m11-windows/README.md) · [Evidence and limits](m11-windows/EVIDENCE.md). The pre-freeze checkpoints below are historical. The agreed Windows recordings are closed. No Narro code changes approved.
 
 This protocol defines the optional post-M10 live Blitzit audit. **Its overriding product goal is to make Narro reproduce the real Blitzit as faithfully as evidence permits—visually, interactively and functionally across every in-scope interface, state and transition.** This includes exact user-visible content, layouts, original palette, animation and micro-animation, micro-interactions, modal/menu/message behavior, state changes and persistence, rather than mere screenshot similarity. Where Blitzit's internal source code is unavailable, reconstruct the complete observable behavior through sound Narro-local engineering with meaningful validation.
 

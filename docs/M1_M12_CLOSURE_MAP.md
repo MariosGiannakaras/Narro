@@ -1,6 +1,6 @@
 # M1-M12 closure route
 
-**2026-12-27 — M11 WINDOWS CAPTURE CLOSED / ANALYSIS NEXT.** The agreed recordings are frozen in the [M11 capture inventory](BLITZIT_LIVE_REFERENCE_AUDIT.md#frozen-windows-capture-inventory). The [TODO](../TODO.md#phase-4--full-corpus-analysis) tracks analysis and Narro validation. M10 remains COMPLETE (18/18; M5–M9 scoped 49/49; accepted Narro application `f39e3aa9dccae2a7701c9354dfb67d8b92e2516c`). Mandatory milestones remain 10/10, M11 is separately incomplete, and M12 is DORMANT / NOT RUN.
+**2026-12-27 — M11 WINDOWS REVIEW / DECISIONS PENDING.** [13 proposals and 105 comparisons](m11-windows/README.md). The agreed recordings are frozen in the [M11 capture inventory](BLITZIT_LIVE_REFERENCE_AUDIT.md#frozen-windows-capture-inventory). The [TODO](../TODO.md#phase-4--full-corpus-analysis) tracks the remaining evidence limits, decisions and Narro validation. M10 remains COMPLETE (18/18; M5–M9 scoped 49/49; accepted Narro application `f39e3aa9dccae2a7701c9354dfb67d8b92e2516c`). Mandatory milestones remain 10/10, M11 is separately incomplete, and M12 is DORMANT / NOT RUN.
 
 ### Historical M10 closure and prior checkpoints
 
@@ -27,7 +27,7 @@ This is the dependency index for closing the existing milestones. HANDOFF owns t
 | M1-M4 | Accepted within their recorded scopes | Preserve identity/persistence/timer/scheduling invariants. Reopen only a claim invalidated by replacement or demonstrated regression; do not restart the scaffold or old M1 harness campaign. |
 | M5-M9 | Accepted in M10 reconciliation (49/49 scoped) | Retain [M10 final acceptance](M10_FINAL_ACCEPTANCE.md) and its scoped evidence; reopen only invalidated claims or demonstrated regressions. |
 | M10 | COMPLETE · 18/18 | Preserve [accepted candidate and evidence](M10_FINAL_ACCEPTANCE.md). Public distribution is a separate decision. |
-| M11 | IN PROGRESS / PAUSED — Codex usage limit | Resume existing Codex capture only from [HANDOFF](../HANDOFF.md); partial corpus NOT FROZEN. Follow the [live Blitzit protocol](BLITZIT_LIVE_REFERENCE_AUDIT.md) and whole-campaign acquisition/freeze before full analysis/remediation. |
+| M11 | WINDOWS REVIEW · DECISIONS PENDING | [13 choices](m11-windows/README.md), [evidence limits](m11-windows/EVIDENCE.md) and selected remediation plan before implementation. |
 | M12 | DORMANT / separate explicit opt-in | If activated on a validated relevant candidate, follow [Narro user QA](NARRO_OPTIONAL_USER_QA.md). Its in-app scope does not replace OS, installer or hardware acceptance. |
 
 The existing Final Comprehensive Review remains governed by TODO after the applicable preceding path. M10 is complete; M11 is incomplete and paused; M12 remains independently dormant. The following earlier source routes are retained as historical evidence only, not current work.

@@ -1,0 +1,236 @@
+build,file,scope,role,declaration,rgb_alpha_if_literal
+2,css/app.2d9091ce.css,utility,.border-dark-700,#2f2f2f,47 47 47 / 1.0
+2,css/app.2d9091ce.css,utility,.border-dark-800,#262626,38 38 38 / 1.0
+2,css/app.2d9091ce.css,utility,.border-error,#ff3d54,255 61 84 / 1.0
+2,css/app.2d9091ce.css,utility,.border-light-100,#111111,17 17 17 / 1.0
+2,css/app.2d9091ce.css,utility,.border-light-300,#4d4d4d,77 77 77 / 1.0
+2,css/app.2d9091ce.css,utility,.border-light-400,#666666,102 102 102 / 1.0
+2,css/app.2d9091ce.css,utility,.border-light-500,#999999,153 153 153 / 1.0
+2,css/app.2d9091ce.css,utility,.border-light-600,#e6e6e6,230 230 230 / 1.0
+2,css/app.2d9091ce.css,utility,.border-light-700,#e3e3e3,227 227 227 / 1.0
+2,css/app.2d9091ce.css,utility,.border-light-800,#ffffff,255 255 255 / 1.0
+2,css/app.2d9091ce.css,utility,.border-light-900,#f5f4f4,245 244 244 / 1.0
+2,css/app.2d9091ce.css,utility,.border-success,#00c282,0 194 130 / 1.0
+2,css/app.2d9091ce.css,utility,.border-white,#ffffff,255 255 255 / 1.0
+2,css/app.2d9091ce.css,utility,.bg-black,#111111,17 17 17 / 1.0
+2,css/app.2d9091ce.css,utility,.bg-dark-1000,#111111,17 17 17 / 1.0
+2,css/app.2d9091ce.css,utility,.bg-dark-600,#363636,54 54 54 / 1.0
+2,css/app.2d9091ce.css,utility,.bg-dark-700,#2f2f2f,47 47 47 / 1.0
+2,css/app.2d9091ce.css,utility,.bg-dark-800,#262626,38 38 38 / 1.0
+2,css/app.2d9091ce.css,utility,.bg-dark-900,#171717,23 23 23 / 1.0
+2,css/app.2d9091ce.css,utility,.bg-error,#ff3d54,255 61 84 / 1.0
+2,css/app.2d9091ce.css,utility,.bg-gray-50,#f9fafb,249 250 251 / 1.0
+2,css/app.2d9091ce.css,utility,.bg-light-100,#111111,17 17 17 / 1.0
+2,css/app.2d9091ce.css,utility,.bg-light-1000,#e8e8e8,232 232 232 / 1.0
+2,css/app.2d9091ce.css,utility,.bg-light-200,#262626,38 38 38 / 1.0
+2,css/app.2d9091ce.css,utility,.bg-light-300,#4d4d4d,77 77 77 / 1.0
+2,css/app.2d9091ce.css,utility,.bg-light-500,#999999,153 153 153 / 1.0
+2,css/app.2d9091ce.css,utility,.bg-light-600,#e6e6e6,230 230 230 / 1.0
+2,css/app.2d9091ce.css,utility,.bg-light-700,#e3e3e3,227 227 227 / 1.0
+2,css/app.2d9091ce.css,utility,.bg-light-800,#ffffff,255 255 255 / 1.0
+2,css/app.2d9091ce.css,utility,.bg-light-900,#f5f4f4,245 244 244 / 1.0
+2,css/app.2d9091ce.css,utility,.bg-success,#00c282,0 194 130 / 1.0
+2,css/app.2d9091ce.css,utility,.bg-white,#ffffff,255 255 255 / 1.0
+2,css/app.2d9091ce.css,utility,.bg-primary-200,"linear-gradient(90deg,#99e8dd,#d3e8b4)",
+2,css/app.2d9091ce.css,utility,.bg-primary-300,"linear-gradient(90deg,#55d9c6,#b5d982)",
+2,css/app.2d9091ce.css,utility,.bg-primary-400,"linear-gradient(90deg,#4abdad,#9bba6f)",
+2,css/app.2d9091ce.css,utility,.bg-primary-500,"linear-gradient(90deg,#44af9f,#96b56a)",
+2,css/app.2d9091ce.css,utility,.text-black,#111111,17 17 17 / 1.0
+2,css/app.2d9091ce.css,utility,.text-dark,#111111,17 17 17 / 1.0
+2,css/app.2d9091ce.css,utility,.text-dark-100,#ffffff,255 255 255 / 1.0
+2,css/app.2d9091ce.css,utility,.text-dark-1000,#111111,17 17 17 / 1.0
+2,css/app.2d9091ce.css,utility,.text-dark-300,#858585,133 133 133 / 1.0
+2,css/app.2d9091ce.css,utility,.text-dark-400,#666666,102 102 102 / 1.0
+2,css/app.2d9091ce.css,utility,.text-dark-500,#474747,71 71 71 / 1.0
+2,css/app.2d9091ce.css,utility,.text-dark-700,#2f2f2f,47 47 47 / 1.0
+2,css/app.2d9091ce.css,utility,.text-dark-800,#262626,38 38 38 / 1.0
+2,css/app.2d9091ce.css,utility,.text-dark-900,#171717,23 23 23 / 1.0
+2,css/app.2d9091ce.css,utility,.text-error,#ff3d54,255 61 84 / 1.0
+2,css/app.2d9091ce.css,utility,.text-gray-400,#9ca3af,156 163 175 / 1.0
+2,css/app.2d9091ce.css,utility,.text-light-100,#111111,17 17 17 / 1.0
+2,css/app.2d9091ce.css,utility,.text-light-1000,#e8e8e8,232 232 232 / 1.0
+2,css/app.2d9091ce.css,utility,.text-light-200,#262626,38 38 38 / 1.0
+2,css/app.2d9091ce.css,utility,.text-light-300,#4d4d4d,77 77 77 / 1.0
+2,css/app.2d9091ce.css,utility,.text-light-400,#666666,102 102 102 / 1.0
+2,css/app.2d9091ce.css,utility,.text-light-500,#999999,153 153 153 / 1.0
+2,css/app.2d9091ce.css,utility,.text-light-800,#ffffff,255 255 255 / 1.0
+2,css/app.2d9091ce.css,utility,.text-success,#00c282,0 194 130 / 1.0
+2,css/app.2d9091ce.css,utility,.text-white,#ffffff,255 255 255 / 1.0
+3,dist/renderer/assets/index-CHhltkjS.css,:root,neutral-100,#f4f4f5,244 244 245 / 1.0
+3,dist/renderer/assets/index-CHhltkjS.css,:root,neutral-200,#fff,255 255 255 / 1.0
+3,dist/renderer/assets/index-CHhltkjS.css,:root,neutral-300,#fff,255 255 255 / 1.0
+3,dist/renderer/assets/index-CHhltkjS.css,:root,neutral-400,#e6e6e6,230 230 230 / 1.0
+3,dist/renderer/assets/index-CHhltkjS.css,:root,neutral-500,#e2e2e2,226 226 226 / 1.0
+3,dist/renderer/assets/index-CHhltkjS.css,:root,neutral-600,#c7c7c7,199 199 199 / 1.0
+3,dist/renderer/assets/index-CHhltkjS.css,:root,neutral-700,#8c8c8c,140 140 140 / 1.0
+3,dist/renderer/assets/index-CHhltkjS.css,:root,neutral-800,#666,102 102 102 / 1.0
+3,dist/renderer/assets/index-CHhltkjS.css,:root,neutral-900,#404040,64 64 64 / 1.0
+3,dist/renderer/assets/index-CHhltkjS.css,:root,neutral-1000,#111,17 17 17 / 1.0
+3,dist/renderer/assets/index-CHhltkjS.css,:root,neutral-stroke,#ededed,237 237 237 / 1.0
+3,dist/renderer/assets/index-CHhltkjS.css,:root,neutral-column,#f4f4f5,244 244 245 / 1.0
+3,dist/renderer/assets/index-CHhltkjS.css,:root,neutral-timer-bg,#fff,255 255 255 / 1.0
+3,dist/renderer/assets/index-CHhltkjS.css,:root,success-100,#d4f5e7,212 245 231 / 1.0
+3,dist/renderer/assets/index-CHhltkjS.css,:root,success-200,#2fce99,47 206 153 / 1.0
+3,dist/renderer/assets/index-CHhltkjS.css,:root,success-300,#00c281,0 194 129 / 1.0
+3,dist/renderer/assets/index-CHhltkjS.css,:root,success-400,#096,0 153 102 / 1.0
+3,dist/renderer/assets/index-CHhltkjS.css,:root,success-500,#004e34,0 78 52 / 1.0
+3,dist/renderer/assets/index-CHhltkjS.css,:root,warning-100,#fdf0d5,253 240 213 / 1.0
+3,dist/renderer/assets/index-CHhltkjS.css,:root,warning-200,#f0c95c,240 201 92 / 1.0
+3,dist/renderer/assets/index-CHhltkjS.css,:root,warning-300,#db9c1f,219 156 31 / 1.0
+3,dist/renderer/assets/index-CHhltkjS.css,:root,warning-400,#ba861b,186 134 27 / 1.0
+3,dist/renderer/assets/index-CHhltkjS.css,:root,warning-500,#7a5510,122 85 16 / 1.0
+3,dist/renderer/assets/index-CHhltkjS.css,:root,error-100,#fee8eb,254 232 235 / 1.0
+3,dist/renderer/assets/index-CHhltkjS.css,:root,error-200,#ff8a97,255 138 151 / 1.0
+3,dist/renderer/assets/index-CHhltkjS.css,:root,error-300,#ff3d54,255 61 84 / 1.0
+3,dist/renderer/assets/index-CHhltkjS.css,:root,error-400,#cc2e41,204 46 65 / 1.0
+3,dist/renderer/assets/index-CHhltkjS.css,:root,error-500,#721823,114 24 35 / 1.0
+3,dist/renderer/assets/index-CHhltkjS.css,:root,btn-primary-gradient,"linear-gradient(90deg, var(--theme-accent-start), var(--theme-accent-end))",
+3,dist/renderer/assets/index-CHhltkjS.css,:root,btn-primary,var(--theme-accent-solid),
+3,dist/renderer/assets/index-CHhltkjS.css,:root,btn-primary-hover,var(--theme-accent-solid),
+3,dist/renderer/assets/index-CHhltkjS.css,:root,primary,var(--neutral-1000),
+3,dist/renderer/assets/index-CHhltkjS.css,:root,primary-foreground,var(--neutral-300),
+3,dist/renderer/assets/index-CHhltkjS.css,.dark,neutral-100,#111,17 17 17 / 1.0
+3,dist/renderer/assets/index-CHhltkjS.css,.dark,neutral-200,#171717,23 23 23 / 1.0
+3,dist/renderer/assets/index-CHhltkjS.css,.dark,neutral-300,#262626,38 38 38 / 1.0
+3,dist/renderer/assets/index-CHhltkjS.css,.dark,neutral-400,#2f2f2f,47 47 47 / 1.0
+3,dist/renderer/assets/index-CHhltkjS.css,.dark,neutral-500,#363636,54 54 54 / 1.0
+3,dist/renderer/assets/index-CHhltkjS.css,.dark,neutral-600,#474747,71 71 71 / 1.0
+3,dist/renderer/assets/index-CHhltkjS.css,.dark,neutral-700,#666,102 102 102 / 1.0
+3,dist/renderer/assets/index-CHhltkjS.css,.dark,neutral-800,#858585,133 133 133 / 1.0
+3,dist/renderer/assets/index-CHhltkjS.css,.dark,neutral-900,#bfbfbf,191 191 191 / 1.0
+3,dist/renderer/assets/index-CHhltkjS.css,.dark,neutral-1000,#fff,255 255 255 / 1.0
+3,dist/renderer/assets/index-CHhltkjS.css,.dark,neutral-stroke,#2b2b2b,43 43 43 / 1.0
+3,dist/renderer/assets/index-CHhltkjS.css,.dark,neutral-column,#1c1c1c,28 28 28 / 1.0
+3,dist/renderer/assets/index-CHhltkjS.css,.dark,neutral-timer-bg,#111,17 17 17 / 1.0
+3,dist/renderer/assets/index-CHhltkjS.css,.dark,success-100,#8de7c8,141 231 200 / 1.0
+3,dist/renderer/assets/index-CHhltkjS.css,.dark,success-200,#2fce99,47 206 153 / 1.0
+3,dist/renderer/assets/index-CHhltkjS.css,.dark,success-300,#00c281,0 194 129 / 1.0
+3,dist/renderer/assets/index-CHhltkjS.css,.dark,success-400,#096,0 153 102 / 1.0
+3,dist/renderer/assets/index-CHhltkjS.css,.dark,success-500,#004e34,0 78 52 / 1.0
+3,dist/renderer/assets/index-CHhltkjS.css,.dark,warning-100,#f1d7a5,241 215 165 / 1.0
+3,dist/renderer/assets/index-CHhltkjS.css,.dark,warning-200,#e2b04c,226 176 76 / 1.0
+3,dist/renderer/assets/index-CHhltkjS.css,.dark,warning-300,#db9c1f,219 156 31 / 1.0
+3,dist/renderer/assets/index-CHhltkjS.css,.dark,warning-400,#ba861b,186 134 27 / 1.0
+3,dist/renderer/assets/index-CHhltkjS.css,.dark,warning-500,#583e0c,88 62 12 / 1.0
+3,dist/renderer/assets/index-CHhltkjS.css,.dark,error-100,#ffb1bb,255 177 187 / 1.0
+3,dist/renderer/assets/index-CHhltkjS.css,.dark,error-200,#ff6476,255 100 118 / 1.0
+3,dist/renderer/assets/index-CHhltkjS.css,.dark,error-300,#ff3d54,255 61 84 / 1.0
+3,dist/renderer/assets/index-CHhltkjS.css,.dark,error-400,#cc2e41,204 46 65 / 1.0
+3,dist/renderer/assets/index-CHhltkjS.css,.dark,error-500,#721823,114 24 35 / 1.0
+3,dist/renderer/assets/index-CHhltkjS.css,.dark,btn-primary-gradient,"linear-gradient(90deg, var(--theme-accent-start), var(--theme-accent-end))",
+3,dist/renderer/assets/index-CHhltkjS.css,.dark,btn-primary,var(--theme-accent-solid),
+3,dist/renderer/assets/index-CHhltkjS.css,.dark,btn-primary-hover,var(--theme-accent-solid),
+3,dist/renderer/assets/index-CHhltkjS.css,.dark,primary,var(--neutral-1000),
+3,dist/renderer/assets/index-CHhltkjS.css,.dark,primary-foreground,var(--neutral-100),
+3,dist/renderer/assets/index-CHhltkjS.css,:root,timer-bg,var(--color-neutral-timer-bg),
+3,dist/renderer/assets/index-CHhltkjS.css,:root,timer-bg-done,var(--color-neutral-timer-bg),
+3,dist/renderer/assets/index-CHhltkjS.css,:root,timer-border-warning,var(--color-warning-border),
+3,dist/renderer/assets/index-CHhltkjS.css,:root,timer-border-danger,var(--color-error-border),
+3,dist/renderer/assets/index-CHhltkjS.css,:root,timer-text-warning,var(--color-warning-text),
+3,dist/renderer/assets/index-CHhltkjS.css,:root,timer-text-danger,var(--color-error-text),
+3,dist/renderer/assets/index-CHhltkjS.css,:root,timer-surface-elevated,#fff,255 255 255 / 1.0
+3,dist/renderer/assets/index-CHhltkjS.css,:root,timer-border,#e0e0e0,224 224 224 / 1.0
+3,dist/renderer/assets/index-CHhltkjS.css,:root,timer-border-done,#0e9985,14 153 133 / 1.0
+3,dist/renderer/assets/index-CHhltkjS.css,:root,timer-text-primary,#111,17 17 17 / 1.0
+3,dist/renderer/assets/index-CHhltkjS.css,:root,timer-text-muted,#666,102 102 102 / 1.0
+3,dist/renderer/assets/index-CHhltkjS.css,:root,timer-text-success,#0e9985,14 153 133 / 1.0
+3,dist/renderer/assets/index-CHhltkjS.css,:root,timer-text-done-title,#8c8c8c,140 140 140 / 1.0
+3,dist/renderer/assets/index-CHhltkjS.css,:root,timer-btn-bg,#fff,255 255 255 / 1.0
+3,dist/renderer/assets/index-CHhltkjS.css,:root,timer-btn-border,#e0e0e0,224 224 224 / 1.0
+3,dist/renderer/assets/index-CHhltkjS.css,:root,timer-btn-hover,#ebebeb,235 235 235 / 1.0
+3,dist/renderer/assets/index-CHhltkjS.css,:root,timer-btn-pressed,#e0e0e0,224 224 224 / 1.0
+3,dist/renderer/assets/index-CHhltkjS.css,:root,timer-btn-icon,#666,102 102 102 / 1.0
+3,dist/renderer/assets/index-CHhltkjS.css,:root,timer-btn-icon-success,#0e9985,14 153 133 / 1.0
+3,dist/renderer/assets/index-CHhltkjS.css,:root,timer-input-bg,#0000000a,0 0 0 / 0.039
+3,dist/renderer/assets/index-CHhltkjS.css,:root,timer-input-hover,#00000014,0 0 0 / 0.078
+3,dist/renderer/assets/index-CHhltkjS.css,:root,timer-inline-hover,#0000000f,0 0 0 / 0.059
+3,dist/renderer/assets/index-CHhltkjS.css,:root,timer-delta-saved-text,#0e9985,14 153 133 / 1.0
+3,dist/renderer/assets/index-CHhltkjS.css,:root,timer-delta-saved-bg,#0e99851a,14 153 133 / 0.102
+3,dist/renderer/assets/index-CHhltkjS.css,:root,timer-delta-over-text,#cc2e41,204 46 65 / 1.0
+3,dist/renderer/assets/index-CHhltkjS.css,:root,timer-delta-over-bg,#cc2e411a,204 46 65 / 0.102
+3,dist/renderer/assets/index-CHhltkjS.css,:root,timer-gradient-done,"linear-gradient(135deg, #55d9c6, #86d982)",
+3,dist/renderer/assets/index-CHhltkjS.css,:root,timer-glow-success,"linear-gradient(90deg, #4abdad 0%, #9bba6f 100%)",
+3,dist/renderer/assets/index-CHhltkjS.css,.dark,timer-surface-elevated,#262626,38 38 38 / 1.0
+3,dist/renderer/assets/index-CHhltkjS.css,.dark,timer-border,#2b2b2b,43 43 43 / 1.0
+3,dist/renderer/assets/index-CHhltkjS.css,.dark,timer-border-done,#55d9c6,85 217 198 / 1.0
+3,dist/renderer/assets/index-CHhltkjS.css,.dark,timer-text-primary,#fff,255 255 255 / 1.0
+3,dist/renderer/assets/index-CHhltkjS.css,.dark,timer-text-muted,#858585,133 133 133 / 1.0
+3,dist/renderer/assets/index-CHhltkjS.css,.dark,timer-text-success,#55d9c6,85 217 198 / 1.0
+3,dist/renderer/assets/index-CHhltkjS.css,.dark,timer-text-done-title,#858585,133 133 133 / 1.0
+3,dist/renderer/assets/index-CHhltkjS.css,.dark,timer-btn-bg,#262626,38 38 38 / 1.0
+3,dist/renderer/assets/index-CHhltkjS.css,.dark,timer-btn-border,#2b2b2b,43 43 43 / 1.0
+3,dist/renderer/assets/index-CHhltkjS.css,.dark,timer-btn-hover,#363636,54 54 54 / 1.0
+3,dist/renderer/assets/index-CHhltkjS.css,.dark,timer-btn-pressed,#2f2f2f,47 47 47 / 1.0
+3,dist/renderer/assets/index-CHhltkjS.css,.dark,timer-btn-icon,#858585,133 133 133 / 1.0
+3,dist/renderer/assets/index-CHhltkjS.css,.dark,timer-btn-icon-success,#4abdad,74 189 173 / 1.0
+3,dist/renderer/assets/index-CHhltkjS.css,.dark,timer-input-bg,#ffffff14,255 255 255 / 0.078
+3,dist/renderer/assets/index-CHhltkjS.css,.dark,timer-input-hover,#ffffff26,255 255 255 / 0.149
+3,dist/renderer/assets/index-CHhltkjS.css,.dark,timer-inline-hover,#ffffff1a,255 255 255 / 0.102
+3,dist/renderer/assets/index-CHhltkjS.css,.dark,timer-delta-saved-text,#55d9c6,85 217 198 / 1.0
+3,dist/renderer/assets/index-CHhltkjS.css,.dark,timer-delta-saved-bg,#55d9c61f,85 217 198 / 0.122
+3,dist/renderer/assets/index-CHhltkjS.css,.dark,timer-delta-over-text,#ff3d54,255 61 84 / 1.0
+3,dist/renderer/assets/index-CHhltkjS.css,.dark,timer-delta-over-bg,#ff3d541f,255 61 84 / 0.122
+Narro,src/theme.css,light,canvas,#ececec,236 236 236 / 1.0
+Narro,src/theme.css,light,surface-raised,#ffffff,255 255 255 / 1.0
+Narro,src/theme.css,light,surface-deep,#f5f4f4,245 244 244 / 1.0
+Narro,src/theme.css,light,surface-interactive,#f0f1f0,240 241 240 / 1.0
+Narro,src/theme.css,light,surface-interactive-hover,#e4e6e5,228 230 229 / 1.0
+Narro,src/theme.css,light,border-subtle,"rgba(24, 26, 25, 0.08)",
+Narro,src/theme.css,light,border-strong,"rgba(24, 26, 25, 0.18)",
+Narro,src/theme.css,light,text-primary,#181a19,24 26 25 / 1.0
+Narro,src/theme.css,light,text-secondary,#626765,98 103 101 / 1.0
+Narro,src/theme.css,light,text-inverse,#f4f5f5,244 245 245 / 1.0
+Narro,src/theme.css,light,accent-start,#48d6c5,72 214 197 / 1.0
+Narro,src/theme.css,light,accent-end,#b7d96d,183 217 109 / 1.0
+Narro,src/theme.css,light,accent-solid,#16756d,22 117 109 / 1.0
+Narro,src/theme.css,light,accent-contrast,#181a19,24 26 25 / 1.0
+Narro,src/theme.css,light,accent-on-solid,#ffffff,255 255 255 / 1.0
+Narro,src/theme.css,light,success,#1b725f,27 114 95 / 1.0
+Narro,src/theme.css,light,success-surface,#dff4ec,223 244 236 / 1.0
+Narro,src/theme.css,light,warning,#92510e,146 81 14 / 1.0
+Narro,src/theme.css,light,warning-surface,#fff0d9,255 240 217 / 1.0
+Narro,src/theme.css,light,destructive,#b54340,181 67 64 / 1.0
+Narro,src/theme.css,light,destructive-surface,#fde5e3,253 229 227 / 1.0
+Narro,src/theme.css,light,flash-violet,#8768ff,135 104 255 / 1.0
+Narro,src/theme.css,dark,canvas,#111111,17 17 17 / 1.0
+Narro,src/theme.css,dark,surface-raised,#171717,23 23 23 / 1.0
+Narro,src/theme.css,dark,surface-deep,#0e0f0f,14 15 15 / 1.0
+Narro,src/theme.css,dark,surface-interactive,#222424,34 36 36 / 1.0
+Narro,src/theme.css,dark,surface-interactive-hover,#2a2d2c,42 45 44 / 1.0
+Narro,src/theme.css,dark,border-subtle,"rgba(255, 255, 255, 0.08)",
+Narro,src/theme.css,dark,border-strong,"rgba(255, 255, 255, 0.16)",
+Narro,src/theme.css,dark,text-primary,#f4f5f5,244 245 245 / 1.0
+Narro,src/theme.css,dark,text-secondary,#9a9e9c,154 158 156 / 1.0
+Narro,src/theme.css,dark,text-inverse,#181a19,24 26 25 / 1.0
+Narro,src/theme.css,dark,accent-start,#48d6c5,72 214 197 / 1.0
+Narro,src/theme.css,dark,accent-end,#b7d96d,183 217 109 / 1.0
+Narro,src/theme.css,dark,accent-solid,#48d6c5,72 214 197 / 1.0
+Narro,src/theme.css,dark,accent-contrast,#102522,16 37 34 / 1.0
+Narro,src/theme.css,dark,accent-on-solid,#102522,16 37 34 / 1.0
+Narro,src/theme.css,dark,success,#62d8a8,98 216 168 / 1.0
+Narro,src/theme.css,dark,success-surface,#18382f,24 56 47 / 1.0
+Narro,src/theme.css,dark,warning,#efb466,239 180 102 / 1.0
+Narro,src/theme.css,dark,warning-surface,#3b2b18,59 43 24 / 1.0
+Narro,src/theme.css,dark,destructive,#ff8179,255 129 121 / 1.0
+Narro,src/theme.css,dark,destructive-surface,#432321,67 35 33 / 1.0
+Narro,src/theme.css,light,canvas,#111111,17 17 17 / 1.0
+Narro,src/theme.css,light,surface-raised,#171717,23 23 23 / 1.0
+Narro,src/theme.css,light,surface-deep,#0e0f0f,14 15 15 / 1.0
+Narro,src/theme.css,light,surface-interactive,#222424,34 36 36 / 1.0
+Narro,src/theme.css,light,surface-interactive-hover,#2a2d2c,42 45 44 / 1.0
+Narro,src/theme.css,light,border-subtle,"rgba(255, 255, 255, 0.08)",
+Narro,src/theme.css,light,border-strong,"rgba(255, 255, 255, 0.16)",
+Narro,src/theme.css,light,text-primary,#f4f5f5,244 245 245 / 1.0
+Narro,src/theme.css,light,text-secondary,#9a9e9c,154 158 156 / 1.0
+Narro,src/theme.css,light,text-inverse,#181a19,24 26 25 / 1.0
+Narro,src/theme.css,light,accent-start,#48d6c5,72 214 197 / 1.0
+Narro,src/theme.css,light,accent-end,#b7d96d,183 217 109 / 1.0
+Narro,src/theme.css,light,accent-solid,#48d6c5,72 214 197 / 1.0
+Narro,src/theme.css,light,accent-contrast,#102522,16 37 34 / 1.0
+Narro,src/theme.css,light,accent-on-solid,#102522,16 37 34 / 1.0
+Narro,src/theme.css,light,success,#62d8a8,98 216 168 / 1.0
+Narro,src/theme.css,light,success-surface,#18382f,24 56 47 / 1.0
+Narro,src/theme.css,light,warning,#efb466,239 180 102 / 1.0
+Narro,src/theme.css,light,warning-surface,#3b2b18,59 43 24 / 1.0
+Narro,src/theme.css,light,destructive,#ff8179,255 129 121 / 1.0
+Narro,src/theme.css,light,destructive-surface,#432321,67 35 33 / 1.0

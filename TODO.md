@@ -1,6 +1,6 @@
 # TODO - existing M1-M12 requirements and acceptance ledger
 
-**2026-12-27 — M11 WINDOWS CAPTURE CLOSED / ANALYSIS NEXT.** The agreed Windows recordings are frozen in the [M11 capture inventory](docs/BLITZIT_LIVE_REFERENCE_AUDIT.md#frozen-windows-capture-inventory). Recurrence behavior at the next due date is a Narro validation case. M10 remains COMPLETE (18/18; M5–M9 scoped 49/49; accepted Narro application `f39e3aa9dccae2a7701c9354dfb67d8b92e2516c`). Mandatory milestones remain 10/10, M11 is separately incomplete, and M12 is DORMANT / NOT RUN.
+**2026-12-27 — M11 WINDOWS REVIEW / DECISIONS PENDING.** [13 proposals and 105 comparisons](docs/m11-windows/README.md). The agreed Windows recordings are frozen in the [M11 capture inventory](docs/BLITZIT_LIVE_REFERENCE_AUDIT.md#frozen-windows-capture-inventory). Recurrence behavior at the next due date is a Narro validation case. M10 remains COMPLETE (18/18; M5–M9 scoped 49/49; accepted Narro application `f39e3aa9dccae2a7701c9354dfb67d8b92e2516c`). Mandatory milestones remain 10/10, M11 is separately incomplete, and M12 is DORMANT / NOT RUN.
 
 ### Historical M10 closure and prior checkpoints
 
@@ -796,7 +796,7 @@ Use the [M1-M12 closure route](docs/M1_M12_CLOSURE_MAP.md) and [motion contract]
 
 ## Milestone 11 — OPTIONAL live Blitzit reference audit
 
-**STATUS: IN PROGRESS / PAUSED — Codex usage limit, user-confirmed 2026-12-25.** Existing capture campaign has partial verified receipts; the corpus is NOT FROZEN. Resume only through the existing Windows Codex owner and checkpoint in [HANDOFF](HANDOFF.md). All unverified criteria remain unchecked; the hard opt-in gate below applies to starting independent/new work.
+**STATUS — Windows decision review in progress.** [Compare D01–D13](docs/m11-windows/README.md). The December 25 pause is historical. Keep changes pending joint selection.
 
 The user's pre-existing **40-source-uncertainty review questions** are indexed in `docs/BLITZIT_UNVERIFIED_BEHAVIOR_REGISTER.md`. This is a documentation/review obligation during ordinary pre-M11 implementation, **not** preparation/activation of the live M11 capture campaign. Use the register as an input to the existing authorized M11 scope; preserve the complete corpus-first phase ordering.
 
@@ -853,6 +853,13 @@ Do **not** analyze/fix findings opportunistically while the capture campaign is 
 - [ ] Keep sensitive raw network/state captures local; repository evidence contains only sanitized derivatives, manifests, hashes and redacted structural summaries.
 
 ### Phase 4 — full-corpus analysis
+
+**Windows evidence checkpoint, 2026-12-27.** The following scoped results refine the broader audit checklist below. Unobserved branches remain documented limits. Do not restart acquisition by default.
+
+- [x] Inventory [78 archive members](docs/m11-windows/assets.csv) and [15 clips](docs/m11-windows/clips.csv). Check hashes, readability and frame counts.
+- [x] Index all 119,412 frames by consecutive differences and profile [2,395 change groups](docs/m11-windows/changes.csv). Correlate targeted visual checks with native geometry and packaged CSS.
+- [x] Compile [105 component findings](docs/m11-windows/FINDINGS.md), [style and motion evidence](docs/m11-windows/EVIDENCE.md) and [U01–U41](docs/m11-windows/CROSSWALK.md). Record unknowns explicitly.
+- [ ] Decide [D01–D13](docs/m11-windows/README.md) with the user, resolve or explicitly accept remaining coverage limits and freeze the selected plan. Preserve the existing M10 acceptance.
 
 - [ ] Review the **entire frozen visual corpus** systematically for layout, hierarchy, typography, icons, spacing, states, menus/dialogs/tooltips, motion, transitions, transient states and version-dependent differences.
 - [ ] Classify every previously undocumented feature captured as **current in-scope**, **future local-use candidate**, **excluded online service**, or **ambiguous**, with source/version/timecodes and durable deduplicated registration. Do not automatically implement future candidates or count excluded services as missing parity.

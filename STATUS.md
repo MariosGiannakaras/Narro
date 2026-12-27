@@ -1,6 +1,6 @@
-# Current project status — 2026-12-25
+# Current project status — 2026-12-27
 
-**2026-12-27 — M11 WINDOWS CAPTURE CLOSED / ANALYSIS NEXT.** The agreed recordings are frozen in the [M11 capture inventory](docs/BLITZIT_LIVE_REFERENCE_AUDIT.md#frozen-windows-capture-inventory). The [TODO](TODO.md#phase-4--full-corpus-analysis) tracks analysis and Narro validation. M10 remains COMPLETE (18/18; M5–M9 scoped 49/49; accepted Narro application `f39e3aa9dccae2a7701c9354dfb67d8b92e2516c`). Mandatory milestones remain 10/10, M11 is separately incomplete, and M12 is DORMANT / NOT RUN.
+**2026-12-27 — M11 WINDOWS REVIEW / DECISIONS PENDING.** [13 proposals and 105 comparisons](docs/m11-windows/README.md). The agreed recordings are frozen in the [M11 capture inventory](docs/BLITZIT_LIVE_REFERENCE_AUDIT.md#frozen-windows-capture-inventory). The [TODO](TODO.md#phase-4--full-corpus-analysis) tracks the remaining evidence limits, decisions and Narro validation. M10 remains COMPLETE (18/18; M5–M9 scoped 49/49; accepted Narro application `f39e3aa9dccae2a7701c9354dfb67d8b92e2516c`). Mandatory milestones remain 10/10, M11 is separately incomplete, and M12 is DORMANT / NOT RUN.
 
 ### Historical M10 closure and prior checkpoints
 
