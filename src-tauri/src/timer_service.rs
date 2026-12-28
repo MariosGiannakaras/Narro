@@ -682,10 +682,35 @@ impl TimerService {
         ) -> Result<TimerSessionPayload, TimerControllerError>,
         P: FnOnce(&TimerSessionPayload) -> bool,
     {
+        self.transition_with_delivery(
+            predicate,
+            transition,
+            |payload| report_timer_change(app_handle, payload),
+            |alerts, pending| {
+                submit_claimed_timed_alerts(app_handle, alerts);
+                submit_claimed_notifications(app_handle, pending);
+            },
+        )
+    }
+
+    fn transition_with_delivery<F, P>(
+        &self,
+        predicate: P,
+        transition: F,
+        report: impl Fn(&TimerSessionPayload),
+        deliver: impl FnOnce(Vec<TimedAlertEffect>, Vec<PomodoroBoundaryEffect>),
+    ) -> CommandResult<Option<TimerSessionPayload>>
+    where
+        F: FnOnce(
+            &mut TimerController,
+            u64,
+            &str,
+        ) -> Result<TimerSessionPayload, TimerControllerError>,
+        P: FnOnce(&TimerSessionPayload) -> bool,
+    {
         let trace = crate::timer_diagnostics::Scope::enter("transition_if");
         // Declare before the mutex guard to ensure safe error-path drop order.
-        let mut reports =
-            DeferredTimerReports::new(|payload| report_timer_change(app_handle, payload));
+        let mut reports = DeferredTimerReports::new(&report);
         trace.stage("lock-state");
         let (mut state, raw_ms, wall_time) = self.lock_and_sample("transition_if")?;
         let now_ms = state.clock.now(raw_ms).map_err(clock_error)?;
@@ -755,11 +780,10 @@ impl TimerService {
 
         if let Ok(Some(payload)) = &result {
             if payload.change.is_some() {
-                report_timer_change(app_handle, payload);
+                report(payload);
             }
         }
-        submit_claimed_timed_alerts(app_handle, timed_alerts);
-        submit_claimed_notifications(app_handle, pending);
+        deliver(timed_alerts, pending);
         result
     }
 
@@ -1535,6 +1559,108 @@ mod tests {
 
     const T0: &str = "2026-09-05T12:00:00Z";
     const T6: &str = "2026-09-05T12:00:06Z";
+
+    #[test]
+    fn prior_alert_is_delivered_after_unlock_on_stale_failed_and_committed_actions() {
+        for (stale, invalid) in [(true, false), (false, true), (false, false)] {
+            let (controller, mut effects, task_id, path) = fixture();
+            drop(controller);
+            let connection = Connection::open(&path).unwrap();
+            configure_connection(&connection).unwrap();
+            let mut service = TimerService::recover_at(connection, T0).unwrap();
+            let (old_id, live_id) = {
+                let mut state = service.state.lock().unwrap();
+                let first = state
+                    .controller
+                    .start_task(task_id, TimerMode::CountUp, 0, T0)
+                    .unwrap();
+                state.controller.skip_task(1000, T6).unwrap();
+                let second = state
+                    .controller
+                    .start_task(task_id, TimerMode::CountUp, 2000, T6)
+                    .unwrap();
+                state.observed_ms = 2000;
+                (
+                    first.runtime.open_session_id.unwrap(),
+                    second.runtime.open_session_id.unwrap(),
+                )
+            };
+            assert_ne!(old_id, live_id);
+            // Create a due, still unclaimed alert without sleeping or starting Windows.
+            for elapsed in [0, 1] {
+                observe_timed_alert_run(
+                    &mut effects,
+                    TimedAlertObservation {
+                        task_id,
+                        seed_run_id: live_id,
+                        work_elapsed_seconds: elapsed,
+                        enabled: true,
+                        interval_seconds: 1,
+                        reset_run: elapsed == 0,
+                    },
+                    T6,
+                )
+                .unwrap();
+            }
+            service.monotonic_origin = Instant::now() - Duration::from_secs(4);
+            let id = if stale { old_id } else { live_id };
+            let expected: ExpectedWorkSession = serde_json::from_value(serde_json::json!({
+                "taskId": task_id, "sessionId": id
+            }))
+            .unwrap();
+            assert!(serde_json::from_value::<ExpectedWorkSession>(
+                serde_json::json!({ "taskId": task_id })
+            )
+            .is_err());
+            let mut delivered = Vec::new();
+            let outcome = service.transition_with_delivery(
+                |before| expected.matches(before),
+                |controller, now, wall| {
+                    if invalid {
+                        // Finishing a break during Work must fail before persistence.
+                        controller.finish_break(now, wall)
+                    } else {
+                        controller.pause(now, wall)
+                    }
+                },
+                |_| assert!(service.state.try_lock().is_ok()),
+                |alerts, _| {
+                    assert!(service.state.try_lock().is_ok());
+                    assert_eq!(
+                        service.snapshot().unwrap().runtime.open_session_id,
+                        Some(live_id)
+                    );
+                    delivered.extend(alerts);
+                },
+            );
+            if stale {
+                assert!(outcome.unwrap().is_none());
+            } else if invalid {
+                assert!(outcome.is_err());
+            } else {
+                assert_eq!(
+                    outcome.unwrap().unwrap().runtime.timer.state,
+                    TimerStateKind::Paused
+                );
+            }
+            if stale || invalid {
+                assert_eq!(
+                    service.snapshot().unwrap().runtime.timer.state,
+                    TimerStateKind::Running
+                );
+            }
+            assert_eq!(delivered.len(), 1);
+            assert_eq!(delivered[0].run_id, live_id);
+            assert_eq!(delivered[0].boundary_seconds, 1);
+            assert!(claim_pending_timed_alerts(&mut effects, T6)
+                .unwrap()
+                .is_empty());
+            assert_eq!(get_open_session(&effects).unwrap().unwrap().id, live_id);
+            drop(effects);
+            drop(service);
+            fs::remove_file(path).unwrap();
+        }
+    }
 
     #[test]
     fn failed_hint_lookup_preserves_committed_pause_and_reports_explicit_read_errors() {
