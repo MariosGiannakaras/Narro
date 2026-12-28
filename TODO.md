@@ -787,6 +787,7 @@ Do **not** analyze/fix findings opportunistically while the capture campaign is 
   - [x] [W3a · first batch](https://github.com/MariosGiannakaras/Narro/commit/a7b5e63368b8a5eafa968260fb736cbf3752439e) source · optional last active list on startup, narrow side columns, two-axis drag scrolling with cancel restoration, applied report filter retention across tabs.
   - [ ] W3b · Shared editor, draft identity, Search, Settings, typography and color roles. Continue alongside P0a.
     - Partial D10.3: [exact search navigation and focus](work-log/2026-12-28-m11-w3b-search-focus.md) · a5255a10; regression definitions NOT RUN. Non-blocking Search remains pending; no substep credit.
+    - Partial D09.4: [shared rich Notes drafts and guarded recovery](work-log/2026-12-28-m11-w3b-shared-note-drafts.md) · 08587795; native and renderer regression definitions NOT RUN. Shared title drafts, already-open editor reconciliation and mounted coverage remain pending; no substep credit.
   - [ ] W3c · Finish keyboard, focus, motion and theme integration after P5b and P8.
 
 **M11 phase 1 · shared work** · Apply [error handling, edge cases and QA](docs/m11-windows/QUALITY.md) before crediting each new substep. Use the [dependency table](docs/m11-windows/IMPLEMENTATION.md#dependencies) for scheduling and [code integration notes](docs/m11-windows/RECONCILIATION.md#integration) for the affected consumers. Parallel work can start when its inputs are available. M12 stays separate.
