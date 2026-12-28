@@ -114,6 +114,7 @@ function sessionRowView(
     endTimeValue: endParts.timeKey,
     durationLabel: exact ? formatExactDuration(session.durationSeconds) : formatReportDuration(session.durationSeconds),
     updatedAt: session.updatedAt,
+    historyTimeZone: timeZone,
   };
 }
 

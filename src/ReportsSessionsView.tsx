@@ -1,4 +1,7 @@
 import { ActionIcon } from "./ActionIcon";
+import { SessionIntervalEditor } from "./SessionIntervalEditor";
+import { getSessionHistory, type SessionHistoryRow } from "./reportsApi";
+import { formatInvokeError } from "./diagnosticApi";
 import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ReportListBadges } from "./ReportListBadges";
 import { Menu, MenuItem } from "./overlayPrimitives";
@@ -29,6 +32,8 @@ export type ReportsSessionViewRow = {
   durationLabel: string;
   updatedAt: string;
   initiallyEditing?: boolean;
+  /** Native rows use the full, shared history editor; frozen fixtures retain the original layout. */
+  historyTimeZone?: string;
 };
 
 export type ReportsSessionGroup = {
@@ -184,6 +189,28 @@ function SessionRow({
   const actionTriggerRef = useRef<HTMLButtonElement>(null);
   const [editing, setEditing] = useState(Boolean(row.initiallyEditing));
   const [endTime, setEndTime] = useState(row.endTimeValue);
+  const [fullEdit, setFullEdit] = useState<{ id: string; version: string } | null>(null);
+  const [fullHistory, setFullHistory] = useState<SessionHistoryRow | null>(null);
+  const [historyError, setHistoryError] = useState<string | null>(null);
+  const [historyPending, setHistoryPending] = useState(false);
+  const historyOpener = useRef<HTMLButtonElement>(null);
+  const closeFullHistory = () => {
+    setFullEdit(null); setFullHistory(null); setHistoryError(null);
+    historyOpener.current?.focus({ preventScroll: true });
+  };
+  useEffect(() => {
+    if (!fullEdit) return;
+    let disposed = false;
+    setFullHistory(null); setHistoryError(null);
+    void getSessionHistory(fullEdit.id).then(history => {
+      if (disposed) return;
+      if (history.session.id !== fullEdit.id || history.session.updatedAt !== fullEdit.version || !history.session.endedAt) {
+        setHistoryError("This session changed. Close the editor and reopen it."); return;
+      }
+      setFullHistory(history);
+    }).catch(failure => { if (!disposed) setHistoryError(formatInvokeError(failure)); });
+    return () => { disposed = true; };
+  }, [fullEdit]);
 
   const commit = async () => {
     if (endTime === row.endTimeValue) {
@@ -235,11 +262,18 @@ function SessionRow({
           <button
             type="button"
             className="reports-sessions__editable-time"
+            ref={historyOpener}
+            aria-expanded={row.historyTimeZone ? fullEdit !== null : undefined}
             onClick={() => {
-              setEndTime(row.endTimeValue);
-              setEditing(true);
+              if (row.historyTimeZone) {
+                if (fullEdit) closeFullHistory();
+                else setFullEdit({ id: row.id, version: row.updatedAt });
+              } else {
+                setEndTime(row.endTimeValue);
+                setEditing(true);
+              }
             }}
-            disabled={pending}
+            disabled={pending || historyPending}
           >
             {row.endLabel}
           </button>
@@ -264,10 +298,18 @@ function SessionRow({
             Edit
           </MenuItem>
         ) : null}
-        <MenuItem destructive disabled={pending} onSelect={() => onDelete(row)}>
+        <MenuItem destructive disabled={pending || historyPending || fullEdit !== null} onSelect={() => onDelete(row)}>
           Delete
         </MenuItem>
       </Menu>
+      {fullEdit && row.historyTimeZone && (fullHistory ? (
+        <SessionIntervalEditor key={fullEdit.id + fullEdit.version} taskId={row.taskId} history={fullHistory}
+          timeZone={row.historyTimeZone} onPendingChange={setHistoryPending}
+          onCancel={closeFullHistory} onCommitted={() => closeFullHistory()} />
+      ) : <div className="session-history-editor-load">
+        <span role={historyError ? "alert" : "status"}>{historyError ?? "Loading session history…"}</span>
+        <button type="button" onClick={closeFullHistory}>Cancel</button>
+      </div>)}
     </article>
   );
 }
