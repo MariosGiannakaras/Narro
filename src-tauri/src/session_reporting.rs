@@ -116,7 +116,7 @@ fn closed_work_ordinals(
     for task_id in ordered_task_ids {
         let mut ordinal = 0_u64;
         for session in sessions_for_task(conn, task_id)? {
-            if session.kind != SessionKind::Work || session.ended_at.is_none() {
+            if session.kind != SessionKind::Work || session.ended_at.is_none() || session.duration_seconds == 0 {
                 continue;
             }
             ordinal = ordinal

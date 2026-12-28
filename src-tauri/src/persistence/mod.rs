@@ -19,6 +19,7 @@ pub mod subtask_board;
 pub mod subtasks;
 pub mod task_estimate_edit;
 pub mod time_adjustments;
+pub mod task_time_history;
 pub mod task_identity;
 pub mod task_metadata;
 pub mod task_schedule_edit;
@@ -209,6 +210,36 @@ mod tests {
             .expect("ordinal column");
         assert_eq!(count, 1);
         run_migrations(&mut conn).expect("repeated migration should succeed without errors");
+    }
+
+    #[test]
+    fn interval_migration_retains_open_checkpoint_and_legacy_unallocated_credit() {
+        use crate::domain::ids::{SessionId, TaskId};
+        use crate::persistence::session_intervals::interval_history;
+        use crate::persistence::sessions::get_session;
+        let mut conn = Connection::open_in_memory().unwrap();
+        configure_connection(&conn).unwrap();
+        migrations().to_version(&mut conn, 12).unwrap();
+        insert_list(&conn, "inbox");
+        let task = TaskId::generate();
+        let session = SessionId::generate();
+        insert_task(&conn, &task.to_string(), "inbox");
+        conn.execute("INSERT INTO sessions (id, task_id, kind, started_at, ended_at, duration_seconds, source, created_at, updated_at)
+            VALUES (?1, ?2, 'work', ?3, NULL, 25, 'focus', ?3, ?3)",
+            params![session.to_string(), task.to_string(), NOW]).unwrap();
+        conn.execute("INSERT INTO timer_runtime_checkpoint (singleton, session_id, payload_json, updated_at)
+            VALUES (1, ?1, '{}', ?2)", params![session.to_string(), NOW]).unwrap();
+        run_migrations(&mut conn).unwrap();
+        let original = get_session(&conn, session).unwrap();
+        assert!(original.is_open());
+        let history = interval_history(&conn, &original).unwrap();
+        assert!(history.legacy);
+        assert_eq!(history.unallocated_seconds, 25);
+        assert!(history.intervals.is_empty());
+        assert_eq!(conn.query_row("SELECT payload_json FROM timer_runtime_checkpoint WHERE singleton = 1", [],
+            |row| row.get::<_, String>(0)).unwrap(), "{}");
+        run_migrations(&mut conn).unwrap();
+        assert_eq!(interval_history(&conn, &get_session(&conn, session).unwrap()).unwrap(), history);
     }
 
     #[test]
