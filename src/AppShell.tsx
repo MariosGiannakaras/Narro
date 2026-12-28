@@ -3,7 +3,7 @@ import narroLogoLight from "../assets/branding/narro-logo-horizontal-light.svg";
 import narroSymbol from "../assets/branding/narro-symbol.svg";
 import { emitTo } from "@tauri-apps/api/event";
 import { invoke } from "@tauri-apps/api/core";
-import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ArchivePanel } from "./ArchivePanel";
 import { listenForBoardInvalidation } from "./boardInvalidation";
 import { formatInvokeError } from "./diagnosticApi";
@@ -29,8 +29,6 @@ import {
   resolveInAppShortcut,
 } from "./inAppShortcuts";
 import { ThemeSettingsPanel } from "./ThemeSettingsPanel";
-import { PreferencesDialog } from "./PreferencesDialog";
-import { WindowsShortcutsDialog } from "./WindowsShortcutsDialog";
 import { snapshotTimerSession } from "./timerSessionApi";
 import "./appShell.css";
 
@@ -138,7 +136,14 @@ export function AppShell({ children, fixtureMode = false, homeContent }: AppShel
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchFocusRequest, setSearchFocusRequest] = useState(0);
   const [preferencesOpen, setPreferencesOpen] = useState(false);
-  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const settingsOpenerRef = useRef<HTMLElement | null>(null);
+  const restoreSettingsFocusRef = useRef(false);
+  useLayoutEffect(() => {
+    if (!preferencesOpen && restoreSettingsFocusRef.current) {
+      restoreSettingsFocusRef.current = false;
+      if (settingsOpenerRef.current?.isConnected) settingsOpenerRef.current.focus({ preventScroll: true });
+    }
+  }, [preferencesOpen]);
   const [searchMode, setSearchMode] = useState<SearchPaletteMode>("search");
   const [shortcutFeedback, setShortcutFeedback] = useState<string | null>(null);
   const [homeRefreshKey, setHomeRefreshKey] = useState(0);
@@ -306,12 +311,11 @@ export function AppShell({ children, fixtureMode = false, homeContent }: AppShel
     startupPending.current = false;
     if (destination === "settings") {
       setSearchOpen(false);
-      setShortcutsOpen(false);
+      if (!preferencesOpen) settingsOpenerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
       setPreferencesOpen(true);
       return;
     }
     setPreferencesOpen(false);
-    setShortcutsOpen(false);
     if (destination === "search") {
       setSearchMode("search");
       setBoardTaskFocus(null);
@@ -428,7 +432,7 @@ export function AppShell({ children, fixtureMode = false, homeContent }: AppShel
             </div>
           </header>
 
-          <main className="app-shell__content" id="main-content" tabIndex={-1}>
+          <main className="app-shell__content" id={preferencesOpen ? undefined : "main-content"} tabIndex={-1} hidden={preferencesOpen} inert={preferencesOpen}>
             {boardTarget ? (
               <ListBoard target={boardTarget} onTargetChange={openBoardTarget} searchFocusRequest={boardTaskFocus} />
             ) : activeDestination === "home" ? (
@@ -450,6 +454,15 @@ export function AppShell({ children, fixtureMode = false, homeContent }: AppShel
             {children}
           </main>
 
+          {preferencesOpen ? (
+            <main className="app-shell__content app-shell__content--settings" id="main-content" tabIndex={-1}>
+              <ThemeSettingsPanel onRequestClose={() => {
+                restoreSettingsFocusRef.current = true;
+                setPreferencesOpen(false);
+              }} />
+            </main>
+          ) : null}
+
           <nav className="app-shell__primary-nav" aria-label="Primary">
             <NavButton
               destination="home"
@@ -468,24 +481,6 @@ export function AppShell({ children, fixtureMode = false, homeContent }: AppShel
           </nav>
         </section>
       </div>
-
-      {preferencesOpen ? (
-        <PreferencesDialog onRequestClose={() => setPreferencesOpen(false)}>
-          <ThemeSettingsPanel onOpenShortcuts={() => {
-            // Only one modal owns Main at a time; preserve the underlying
-            // board/report destination while switching to the dedicated dialog.
-            setPreferencesOpen(false);
-            setShortcutsOpen(true);
-          }} />
-        </PreferencesDialog>
-      ) : null}
-
-      {shortcutsOpen ? (
-        <WindowsShortcutsDialog onRequestClose={() => {
-          setShortcutsOpen(false);
-          setPreferencesOpen(true);
-        }} />
-      ) : null}
 
       {editorState ? (
         <ListEditorModal

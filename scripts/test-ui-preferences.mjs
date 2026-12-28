@@ -110,20 +110,13 @@ const shortcutSettingsCss = await read("src/windowsShortcutSettingsPanel.css");
 const modalSource = await read("src/PreferencesDialog.tsx");
 const modalCss = await read("src/preferencesDialog.css");
 const shellSource = await read("src/AppShell.tsx");
-invariant(shellSource.includes("setPreferencesOpen(true)"), "full Preferences opens as overlay, not a route replacement");
-invariant(modalSource.includes('role="dialog"'), "full Preferences has native dialog semantics");
-invariant(modalSource.includes('aria-modal="true"'), "full Preferences traps focus and owns input");
-invariant(modalSource.includes('aria-labelledby="theme-settings-title"'), "dialog labels current Preferences heading");
-invariant(modalCss.includes("overflow-y: auto"), "full Preferences has bounded internal scroll");
-invariant(modalSource.includes("openerRef.current?.focus()"), "full Preferences returns focus to utility opener");
-invariant(shellSource.includes("<WindowsShortcutsDialog"), "Main can open dedicated shortcuts modal");
-invariant(shellSource.includes("setPreferencesOpen(false);\n            setShortcutsOpen(true);"),
-  "dedicated Shortcuts replaces, rather than nests under, the Preferences modal");
-invariant(shellSource.includes("setShortcutsOpen(false);\n          setPreferencesOpen(true);"),
-  "closing shortcuts restores Preferences without resetting the current destination");
-invariant(themePanel.includes("onOpenShortcuts={onOpenShortcuts}")
-  && themePanel.includes('data-shortcuts-dialog-entry="true"'),
-  "Preferences exposes real access to dedicated Shortcuts dialog");
+const workspaceSource = await read("src/SettingsWorkspaceView.tsx");
+invariant(shellSource.includes("setPreferencesOpen(true)") && shellSource.includes("hidden={preferencesOpen} inert={preferencesOpen}"), "Settings preserves the mounted previous destination");
+invariant(shellSource.includes("<ThemeSettingsPanel onRequestClose=") && !shellSource.includes("<PreferencesDialog"), "Main settings uses the workspace, not a blocking modal");
+invariant(workspaceSource.includes('data-settings-active-section={section}') && workspaceSource.includes('aria-current={section === id ? "page" : undefined}'), "Settings has internal accessible navigation");
+invariant(themePanel.includes("shortcuts: <WindowsShortcutSettingsPanel />"), "Shortcuts shares the workspace rather than opening a second modal");
+invariant(shellSource.includes("restoreSettingsFocusRef.current = true") && shellSource.includes("settingsOpenerRef.current.focus"), "explicit close returns focus to opener");
+invariant(workspaceSource.includes('if (section !== "general")') && workspaceSource.includes('generalRef.current?.focus()'), "Escape closes one Settings level at a time");
 invariant(shortcutsDialogSource.includes('role="dialog"')
   && shortcutsDialogSource.includes('aria-modal="true"'),
   "Shortcuts has its own accessible modal owner");

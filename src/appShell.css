@@ -341,3 +341,5 @@
   background: var(--color-surface-raised);
   box-shadow: var(--elevation-overlay);
 }
+
+.app-shell__content[hidden] { display: none; }

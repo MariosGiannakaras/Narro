@@ -164,3 +164,54 @@
     min-width: 0;
   }
 }
+
+/* M11: settings is a page in the existing Main workspace. Keep the
+   underlying destination mounted; navigation groups share the same runtime. */
+.theme-settings--workspace {
+  width: 100%;
+  max-width: 100%;
+  padding: 0;
+}
+.theme-settings__workspace-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.theme-settings__workspace-layout {
+  display: grid;
+  grid-template-columns: minmax(9rem, auto) minmax(0, 1fr);
+  gap: var(--space-5);
+  align-items: start;
+}
+.theme-settings__workspace-nav {
+  display: grid;
+  gap: var(--space-1);
+  position: sticky;
+  top: 0;
+}
+.theme-settings__workspace-nav > button {
+  text-align: left;
+  min-height: 2.5rem;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--color-text-secondary);
+}
+.theme-settings__workspace-nav > button[aria-current="page"] {
+  border-color: var(--color-border-subtle);
+  background: var(--color-surface-interactive);
+  color: var(--color-text-primary);
+}
+.theme-settings__workspace-nav > button:focus-visible {
+  outline: 2px solid var(--color-accent-solid);
+  outline-offset: 2px;
+}
+.theme-settings__workspace-body {
+  min-width: 0;
+  max-width: 760px;
+}
+@media (max-width: 720px) {
+  .theme-settings__workspace-layout { grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
+  .theme-settings__workspace-nav { position: static; display: flex; flex-wrap: wrap; }
+  .theme-settings__workspace-nav > button { flex: 1 1 auto; }
+}

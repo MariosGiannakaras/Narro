@@ -301,11 +301,13 @@ export function LowerPreferenceSections({
   snapshot,
   pendingKey,
   onSave,
-}: Pick<CommonProps, "snapshot" | "pendingKey" | "onSave">) {
+  group = "all",
+}: Pick<CommonProps, "snapshot" | "pendingKey" | "onSave"> & { group?: "all" | "focus" | "notifications" }) {
   const busy = pendingKey !== null;
   const soundUnavailable = !snapshot.localSoundCatalogAvailable;
   return (
     <>
+      {group !== "notifications" ? (
       <section className="theme-settings__section preference-settings__section" aria-labelledby="preferences-blitz-mode-title">
         <div className="theme-settings__section-heading">
           <div>
@@ -358,7 +360,9 @@ export function LowerPreferenceSections({
           />
         </Row>
       </section>
+      ) : null}
 
+      {group !== "focus" ? <>
       <section className="theme-settings__section preference-settings__section" aria-labelledby="preferences-alerts-title">
         <div className="theme-settings__section-heading">
           <div>
@@ -552,6 +556,7 @@ export function LowerPreferenceSections({
           </div>
         </Row>
       </section>
+      </> : null}
     </>
   );
 }

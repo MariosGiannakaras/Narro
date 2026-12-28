@@ -1,6 +1,7 @@
 import { runNativeHandoffRegression } from "./nativeHandoffRegression";
 import { createRoot } from "react-dom/client";
 import { SearchPalette } from "./SearchPalette";
+import { SettingsWorkspaceView } from "./SettingsWorkspaceView";
 import { flushSync } from "react-dom";
 import { useState } from "react";
 import { FloatingTimerFoundation } from "./FloatingTimerFoundation";
@@ -843,6 +844,33 @@ export async function runM7IntegrationRegression(container: HTMLElement) {
   assert(container.textContent?.includes(tasks[2].title),
     "Q18 stale initial board read replaced the newer event snapshot");
   flushSync(() => root.render(<div data-q18-inversion-done="true" />)); await wait();
+
+  // D10.1/D10.4: exercise the real internal settings route and nested Escape.
+  const settingsHost = document.createElement("div");
+  document.body.appendChild(settingsHost);
+  const settingsRoot = createRoot(settingsHost);
+  let settingsClosed = 0;
+  try {
+    flushSync(() => settingsRoot.render(<SettingsWorkspaceView onRequestClose={() => { settingsClosed++; }}
+      groups={{ general: <button>General control</button>, focus: <button>Focus control</button>,
+        notifications: <button>Notifications control</button>, appearance: <button>Theme control</button>,
+        shortcuts: <button>Shortcut control</button> }} />));
+    assert(settingsHost.querySelector('[data-settings-active-section="general"]') && !settingsHost.querySelector('[aria-modal="true"]'),
+      "D10.1 Settings did not open as an internal workspace");
+    for (const id of ["focus", "notifications", "appearance", "shortcuts"]) {
+      settingsHost.querySelector<HTMLButtonElement>('[data-settings-section="' + id + '"]')!.click();
+      await wait();
+      assert(settingsHost.querySelector('[data-settings-active-section="' + id + '"]')
+        && settingsHost.querySelector('[data-settings-section="' + id + '"][aria-current="page"]'), "D10.1 active settings section did not match navigation");
+    }
+    settingsHost.querySelector('[data-settings-active-section="shortcuts"] button')!.dispatchEvent(new KeyboardEvent("keydown", {key:"Escape", bubbles:true, cancelable:true}));
+    await wait();
+    assert(settingsClosed === 0 && settingsHost.querySelector('[data-settings-active-section="general"]')
+      && document.activeElement === settingsHost.querySelector('[data-settings-section="general"]'), "D10.4 nested Escape did not return to Settings root");
+    document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", {key:"Escape", bubbles:true, cancelable:true}));
+    await wait();
+    assert(Number(settingsClosed) === 1, "D10.4 root Escape did not close Settings");
+  } finally { flushSync(() => settingsRoot.unmount()); settingsHost.remove(); }
 
   // M11 D10.3: production modeless palette must not own the workspace Tab order.
   const modelessRoot = document.createElement("div");

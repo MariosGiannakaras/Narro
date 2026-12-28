@@ -12,6 +12,7 @@ import {
 import { useThemeRuntime } from "./ThemeRuntime";
 import type { ThemePreference } from "./themeApi";
 import { WindowsShortcutSettingsPanel } from "./WindowsShortcutSettingsPanel";
+import { SettingsWorkspaceView } from "./SettingsWorkspaceView";
 import "./themeSettingsPanel.css";
 
 type ThemeSettingsPanelViewProps = {
@@ -31,6 +32,36 @@ const THEME_OPTIONS: Array<{ value: ThemePreference; label: string; description:
   { value: "dark", label: "Dark", description: "Use Narro's dark surfaces" },
   { value: "light", label: "Light", description: "Use Narro's light surfaces" },
 ];
+
+function ThemeChoiceRow({ theme, pending, onSelectTheme }: Pick<ThemeSettingsPanelViewProps, "theme" | "pending" | "onSelectTheme">) {
+  return (
+        <div className="theme-settings__row">
+          <div className="theme-settings__copy">
+            <strong>Theme</strong>
+            <span className="type-metadata">System follows your current Windows light or dark preference.</span>
+          </div>
+          <div className="theme-settings__segments" role="group" aria-label="Theme">
+            {THEME_OPTIONS.map((option) => {
+              const selected = option.value === theme;
+              return (
+                <button
+                  key={option.value}
+                  type="button"
+                  className={`theme-settings__segment motion-interactive${selected ? " theme-settings__segment--selected" : ""}`}
+                  aria-pressed={selected}
+                  aria-label={`${option.label} theme — ${option.description}`}
+                  disabled={pending}
+                  data-theme-option={option.value}
+                  onClick={() => onSelectTheme(option.value)}
+                >
+                  {option.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+  );
+}
 
 export function ThemeSettingsPanelView({
   theme,
@@ -63,31 +94,7 @@ export function ThemeSettingsPanelView({
           {pending ? <span className="theme-settings__saving" role="status">Saving…</span> : null}
         </div>
 
-        <div className="theme-settings__row">
-          <div className="theme-settings__copy">
-            <strong>Theme</strong>
-            <span className="type-metadata">System follows your current Windows light or dark preference.</span>
-          </div>
-          <div className="theme-settings__segments" role="group" aria-label="Theme">
-            {THEME_OPTIONS.map((option) => {
-              const selected = option.value === theme;
-              return (
-                <button
-                  key={option.value}
-                  type="button"
-                  className={`theme-settings__segment motion-interactive${selected ? " theme-settings__segment--selected" : ""}`}
-                  aria-pressed={selected}
-                  aria-label={`${option.label} theme — ${option.description}`}
-                  disabled={pending}
-                  data-theme-option={option.value}
-                  onClick={() => onSelectTheme(option.value)}
-                >
-                  {option.label}
-                </button>
-              );
-            })}
-          </div>
-        </div>
+        <ThemeChoiceRow theme={theme} pending={pending} onSelectTheme={onSelectTheme} />
 
         {generalChildren}
         {error ? <div className="theme-settings__error" role="alert">{error}</div> : null}
@@ -109,7 +116,7 @@ export function ThemeSettingsPanelView({
   );
 }
 
-function ThemeSettingsPanelContent({ onOpenShortcuts }: { onOpenShortcuts?: () => void }) {
+function ThemeSettingsPanelContent({ onOpenShortcuts, onRequestClose }: { onOpenShortcuts?: () => void; onRequestClose?: () => void }) {
   const { theme, pending, error: themeError, saveTheme } = useThemeRuntime();
   const preferences = usePreferenceSettingsRuntime();
   // Preserve the native save outcome for SoundPreferenceControl's rollback
@@ -186,6 +193,44 @@ function ThemeSettingsPanelContent({ onOpenShortcuts }: { onOpenShortcuts?: () =
     )
   ) : null;
 
+  if (onRequestClose) {
+    const snapshot = preferences.snapshot;
+    const shared = snapshot ? { snapshot, pendingKey: preferences.pendingKey, onSave: save } : null;
+    const preferenceError = preferences.error && snapshot
+      ? <div className="theme-settings__error" role="alert">{preferences.error}</div> : null;
+    const pendingStatus = preferences.pendingKey !== null
+      ? <span className="theme-settings__saving" role="status">Saving…</span> : null;
+    const general = shared ? <>
+      {preferenceError}{pendingStatus}
+      <section className="theme-settings__section preference-settings__section" aria-label="General">
+        <GeneralPreferenceRows {...shared} />
+      </section>
+      <section className="theme-settings__section preference-settings__section" aria-label="Time">
+        <h2 className="type-section-title">Time</h2>
+        <TimePreferenceRows {...shared} />
+      </section>
+    </> : loadingContent;
+    const focus = shared ? <>
+      {preferenceError}{pendingStatus}
+      <BlitzPanelPreferenceSection {...shared} monitors={preferences.monitors} />
+      <LowerPreferenceSections {...shared} group="focus" />
+    </> : loadingContent;
+    const notifications = shared ? <>
+      {preferenceError}{pendingStatus}
+      <LowerPreferenceSections {...shared} group="notifications" />
+    </> : loadingContent;
+    const appearance = (
+      <section className="theme-settings__section preference-settings__section" aria-label="Appearance">
+        <h2 className="type-section-title">Appearance</h2>
+        {pending ? <span className="theme-settings__saving" role="status">Saving…</span> : null}
+        <ThemeChoiceRow theme={theme} pending={pending} onSelectTheme={next => void saveTheme(next)} />
+        {themeError ? <div className="theme-settings__error" role="alert">{themeError}</div> : null}
+      </section>
+    );
+    return <SettingsWorkspaceView onRequestClose={onRequestClose}
+      groups={{ general, focus, notifications, appearance, shortcuts: <WindowsShortcutSettingsPanel /> }} />;
+  }
+
   return (
     <ThemeSettingsPanelView
       theme={theme}
@@ -238,10 +283,10 @@ function ThemeSettingsPanelContent({ onOpenShortcuts }: { onOpenShortcuts?: () =
   );
 }
 
-export function ThemeSettingsPanel({ onOpenShortcuts }: { onOpenShortcuts?: () => void } = {}) {
+export function ThemeSettingsPanel({ onOpenShortcuts, onRequestClose }: { onOpenShortcuts?: () => void; onRequestClose?: () => void } = {}) {
   return (
     <PreferenceSettingsRuntimeProvider>
-      <ThemeSettingsPanelContent onOpenShortcuts={onOpenShortcuts} />
+      <ThemeSettingsPanelContent onOpenShortcuts={onOpenShortcuts} onRequestClose={onRequestClose} />
     </PreferenceSettingsRuntimeProvider>
   );
 }

@@ -66,7 +66,7 @@ for (const [source, needle, label] of [
   [panel, "Dark", "Dark option"],
   [panel, "Light", "Light option"],
   [panel, 'role="group" aria-label="Theme"', "accessible segmented theme group"],
-  [shell, '<ThemeSettingsPanel onOpenShortcuts=', "production Settings destination"],
+  [shell, '<ThemeSettingsPanel onRequestClose=', "production Settings workspace"],
   [fixture, 'dataset.themeSettingsFixtureReady = "true"', "fixture readiness marker"],
   [fixture, 'shortcutsDialog ? (', "separate Windows Shortcuts modal fixture"],
   [fixture, 'settingsContent={(', "modal must render shared real shortcut rows with a fixture snapshot"],
