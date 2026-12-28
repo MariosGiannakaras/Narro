@@ -5,8 +5,9 @@ use crate::domain::sessions::{SessionKind, SessionRecord};
 use chrono::DateTime;
 use rusqlite::{params, Connection};
 use serde_json::Value;
+use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SessionInterval {
     pub id: i64,
     pub started_at: Option<String>,
@@ -16,7 +17,7 @@ pub struct SessionInterval {
     pub observed: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SessionIntervalHistory {
     pub original_source: String,
     pub legacy: bool,
@@ -105,15 +106,19 @@ pub(crate) fn record_explicit_interval(conn: &Connection, session: &SessionRecor
 }
 
 pub fn interval_history(conn: &Connection, session: &SessionRecord) -> rusqlite::Result<SessionIntervalHistory> {
+    interval_history_by_id(conn, session.id, session.duration_seconds)
+}
+
+pub(crate) fn interval_history_by_id(conn: &Connection, session_id: SessionId, duration_seconds: u64) -> rusqlite::Result<SessionIntervalHistory> {
     let (original_source, legacy): (String, bool) = conn.query_row(
         "SELECT original_source, legacy FROM session_history_origin WHERE session_id = ?1",
-        [session.id.to_string()], |row| Ok((row.get(0)?, row.get(1)?)),
+        [session_id.to_string()], |row| Ok((row.get(0)?, row.get(1)?)),
     )?;
     let mut statement = conn.prepare(
         "SELECT id, started_at, ended_at, elapsed_ms, credited_seconds, placement
          FROM session_time_intervals WHERE session_id = ?1 ORDER BY id",
     )?;
-    let rows = statement.query_map([session.id.to_string()], |row| {
+    let rows = statement.query_map([session_id.to_string()], |row| {
         let placement: String = row.get(5)?;
         Ok(SessionInterval {
             id: row.get(0)?, started_at: row.get(1)?, ended_at: row.get(2)?,
@@ -135,9 +140,9 @@ pub fn interval_history(conn: &Connection, session: &SessionRecord) -> rusqlite:
         }
         intervals.push(row);
     }
-    if recorded > session.duration_seconds { return Err(rusqlite::Error::InvalidQuery); }
+    if recorded > duration_seconds { return Err(rusqlite::Error::InvalidQuery); }
     Ok(SessionIntervalHistory {
         original_source, legacy, intervals,
-        unallocated_seconds: session.duration_seconds.checked_sub(located).ok_or(rusqlite::Error::InvalidQuery)?,
+        unallocated_seconds: duration_seconds.checked_sub(located).ok_or(rusqlite::Error::InvalidQuery)?,
     })
 }

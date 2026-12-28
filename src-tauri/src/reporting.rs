@@ -1,5 +1,6 @@
 use crate::domain::ids::{ListId, SessionId, TaskId};
 use crate::domain::sessions::{SessionKind, SessionSource};
+use crate::persistence::session_intervals::{interval_history_by_id, SessionIntervalHistory};
 use chrono::{DateTime, Datelike, FixedOffset, NaiveDate};
 use jiff::{tz::TimeZone, Timestamp};
 use rusqlite::{Connection, Row};
@@ -56,11 +57,39 @@ pub struct ReportCompletedTaskRow {
     pub list_archived: bool,
 }
 
+/// Complete intervals remain intact; downstream period aggregations intersect
+/// observed spans with the requested range, never count a session twice.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReportTimeSession {
+    pub session: ReportSessionRow,
+    pub history: SessionIntervalHistory,
+    /// Unallocated credit belongs to the legacy start-day bucket only.
+    pub start_in_range: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReportTimeAdjustment {
+    pub id: i64,
+    pub task_id: TaskId,
+    pub list_id: ListId,
+    pub delta_seconds: String,
+    pub occurred_at: String,
+    pub provenance: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReportTimeBasis {
+    pub sessions: Vec<ReportTimeSession>,
+    pub adjustments: Vec<ReportTimeAdjustment>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ReportHistorySnapshot {
     pub range: ReportRange,
     pub sessions: Vec<ReportSessionRow>,
     pub completed_tasks: Vec<ReportCompletedTaskRow>,
+    #[serde(default)]
+    pub time_basis: ReportTimeBasis,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -308,17 +337,11 @@ fn raw_session_row(row: &Row<'_>) -> rusqlite::Result<RawSessionRow> {
     })
 }
 
-fn decode_session_row(
-    raw: RawSessionRow,
-    validated: &ValidatedRange,
-) -> Result<Option<ReportSessionRow>, ReportingError> {
+fn decode_session_row(raw: RawSessionRow) -> Result<ReportSessionRow, ReportingError> {
     let id = parse_session_id(raw.id)?;
-    let started = parse_stored_timestamp("session.started_at", &raw.started_at)?;
+    parse_stored_timestamp("session.started_at", &raw.started_at)?;
     parse_stored_timestamp("session.ended_at", &raw.ended_at)?;
     parse_stored_timestamp("session.updated_at", &raw.updated_at)?;
-    if started < validated.start || started >= validated.end {
-        return Ok(None);
-    }
 
     let kind = SessionKind::parse(&raw.kind).ok_or_else(|| ReportingError::CorruptToken {
         field: "session.kind",
@@ -346,7 +369,7 @@ fn decode_session_row(
         return Err(ReportingError::MissingJoinedTask(id));
     }
 
-    Ok(Some(ReportSessionRow {
+    Ok(ReportSessionRow {
         id,
         task_id,
         task_title: raw.task_title,
@@ -361,7 +384,7 @@ fn decode_session_row(
         updated_at: raw.updated_at,
         task_archived: raw.task_archived_at.is_some(),
         list_archived: raw.list_archived_at.is_some(),
-    }))
+    })
 }
 
 #[derive(Debug)]
@@ -451,7 +474,7 @@ fn report_sessions(
     conn: &Connection,
     range: &ReportRange,
     validated: &ValidatedRange,
-) -> Result<Vec<ReportSessionRow>, ReportingError> {
+) -> Result<(Vec<ReportSessionRow>, Vec<ReportTimeSession>), ReportingError> {
     let mut statement = conn.prepare(
         "SELECT
             s.id,
@@ -470,17 +493,60 @@ fn report_sessions(
          FROM sessions s
          LEFT JOIN tasks t ON t.id = s.task_id
          LEFT JOIN lists l ON l.id = COALESCE(t.list_id, s.break_list_id)
-         WHERE s.ended_at IS NOT NULL
+         WHERE s.ended_at IS NOT NULL AND s.duration_seconds > 0
          ORDER BY s.started_at, s.id",
     )?;
     let rows = statement.query_map([], raw_session_row)?;
     let mut result = Vec::new();
+    let mut basis = Vec::new();
     for row in rows {
-        if let Some(decoded) = decode_session_row(row?, validated)? {
-            if range.includes_list(decoded.list_id) {
-                result.push(decoded);
+        let session = decode_session_row(row?)?;
+        if !range.includes_list(session.list_id) { continue; }
+        let start = parse_stored_timestamp("session.started_at", &session.started_at)?;
+        let end = parse_stored_timestamp("session.ended_at", &session.ended_at)?;
+        let start_in_range = start >= validated.start && start < validated.end;
+        // Keep the existing start-based view until P7 switches every
+        // aggregate/export together. The canonical basis also finds crossing spans.
+        if !start_in_range && (end <= validated.start || start >= validated.end) { continue; }
+        let history = interval_history_by_id(conn, session.id, session.duration_seconds)?;
+        let mut overlaps = false;
+        for span in history.intervals.iter().filter(|span| span.observed) {
+            if let (Some(from), Some(to)) = (&span.started_at, &span.ended_at) {
+                let from = parse_stored_timestamp("interval.started_at", from)?;
+                let to = parse_stored_timestamp("interval.ended_at", to)?;
+                overlaps |= from < validated.end && to > validated.start;
             }
         }
+        if start_in_range {
+            result.push(session.clone());
+        }
+        if start_in_range || overlaps {
+            basis.push(ReportTimeSession { session, history, start_in_range });
+        }
+    }
+    Ok((result, basis))
+}
+
+fn report_adjustments(conn: &Connection, range: &ReportRange, validated: &ValidatedRange)
+    -> Result<Vec<ReportTimeAdjustment>, ReportingError> {
+    let mut statement = conn.prepare(
+        "SELECT a.id, a.task_id, t.list_id, a.balance_before, a.balance_after, a.occurred_at, a.provenance
+         FROM task_time_adjustments a JOIN tasks t ON t.id = a.task_id
+         WHERE a.occurred_at IS NOT NULL ORDER BY a.id",
+    )?;
+    let rows = statement.query_map([], |row| Ok((
+        row.get::<_, i64>(0)?, row.get::<_, String>(1)?, row.get::<_, String>(2)?,
+        row.get::<_, i64>(3)?, row.get::<_, i64>(4)?, row.get::<_, String>(5)?, row.get::<_, String>(6)?,
+    )))?;
+    let mut result = Vec::new();
+    for row in rows {
+        let (id, task, list, before, after, occurred_at, provenance) = row?;
+        let date = parse_stored_timestamp("adjustment.occurred_at", &occurred_at)?;
+        if date < validated.start || date >= validated.end { continue; }
+        let list_id = parse_list_id(list)?;
+        if !range.includes_list(Some(list_id)) { continue; }
+        result.push(ReportTimeAdjustment { id, task_id: parse_task_id("task", task)?, list_id,
+            delta_seconds: (i128::from(after) - i128::from(before)).to_string(), occurred_at, provenance });
     }
     Ok(result)
 }
@@ -532,12 +598,17 @@ pub fn report_history_snapshot(
     range: ReportRange,
 ) -> Result<ReportHistorySnapshot, ReportingError> {
     let validated = validate_range(&range)?;
-    let sessions = report_sessions(conn, &range, &validated)?;
-    let completed_tasks = report_completed_tasks(conn, &range, &validated)?;
+    // Read the three related projections from a single SQLite snapshot.
+    let tx = conn.unchecked_transaction()?;
+    let (sessions, time_sessions) = report_sessions(&tx, &range, &validated)?;
+    let completed_tasks = report_completed_tasks(&tx, &range, &validated)?;
+    let adjustments = report_adjustments(&tx, &range, &validated)?;
+    tx.commit()?;
     Ok(ReportHistorySnapshot {
         range,
         sessions,
         completed_tasks,
+        time_basis: ReportTimeBasis { sessions: time_sessions, adjustments },
     })
 }
 
@@ -919,6 +990,7 @@ mod tests {
         let second = TaskId::generate();
         let partial = TaskId::generate();
         let history = ReportHistorySnapshot {
+            time_basis: ReportTimeBasis::default(),
             range: ReportRange {
                 start_at: "2026-09-01T00:00:00Z".into(),
                 end_at: "2026-10-01T00:00:00Z".into(),
@@ -1015,6 +1087,7 @@ mod tests {
         let on_time = TaskId::generate();
         let no_est = TaskId::generate();
         let history = ReportHistorySnapshot {
+            time_basis: ReportTimeBasis::default(),
             range: ReportRange {
                 start_at: START.into(),
                 end_at: END.into(),
@@ -1068,6 +1141,7 @@ mod tests {
         let list_id = ListId::generate();
         let task_id = TaskId::generate();
         let history = ReportHistorySnapshot {
+            time_basis: ReportTimeBasis::default(),
             range: ReportRange {
                 start_at: "2026-11-01T00:00:00Z".into(),
                 end_at: "2026-11-02T12:00:00Z".into(),
@@ -1119,6 +1193,7 @@ mod tests {
     #[test]
     fn daily_series_rejects_unbounded_multi_decade_calendar_without_allocating_dates() {
         let history = ReportHistorySnapshot {
+            time_basis: ReportTimeBasis::default(),
             range: ReportRange {
                 start_at: "1990-01-01T00:00:00Z".into(),
                 end_at: "2026-01-01T00:00:00Z".into(),
@@ -1138,6 +1213,7 @@ mod tests {
         let list_id = ListId::generate();
         let task_id = TaskId::generate();
         let history = ReportHistorySnapshot {
+            time_basis: ReportTimeBasis::default(),
             range: ReportRange {
                 start_at: START.into(),
                 end_at: END.into(),
@@ -1187,6 +1263,7 @@ mod tests {
     #[test]
     fn overview_rejects_invalid_display_timezone_before_aggregation() {
         let history = ReportHistorySnapshot {
+            time_basis: ReportTimeBasis::default(),
             range: ReportRange {
                 start_at: START.into(),
                 end_at: END.into(),

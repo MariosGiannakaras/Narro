@@ -319,6 +319,7 @@ mod tests {
 
     fn history(sessions: Vec<ReportSessionRow>) -> ReportHistorySnapshot {
         ReportHistorySnapshot {
+            time_basis: crate::reporting::ReportTimeBasis::default(),
             range: ReportRange {
                 start_at: "2026-09-01T00:00:00Z".into(),
                 end_at: "2026-10-01T00:00:00Z".into(),
