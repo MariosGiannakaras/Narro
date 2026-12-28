@@ -2,6 +2,10 @@
 
 This file defines the default implementation quality bar for all Narro coding agents. It supplements `AGENTS.md` and applies to every milestone.
 
+## Chain of effects and phase ownership
+
+For every change, trace the user action through each writer, durable state, published events, other windows and recovery. Implement error handling and executable regression cases alongside the change. Distinguish rejected operations, unknown outcomes and saved changes with stale readback. Record what must remain unchanged after each failure. Apply the [M11 phase rules](docs/m11-windows/QUALITY.md#stages) during M11. Use impact mapping without execution in phase 1, perform the automated checks below in phase 2, review remaining risks independently in phase 3, then build and observe the Windows candidate in phases 4 and 5.
+
 ## Core standard
 
 Prefer correctness, explicit invariants and predictable failure behavior over expedient code that merely passes the happy path.
