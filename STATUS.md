@@ -7,7 +7,7 @@
 | M1–M9 | Accepted in the recorded scope, including 49/49 scoped M5–M9 criteria. Animated Motion v4 retained. Prior A/B comparator holds retired. |
 | M10 | [18/18 acceptance](docs/M10_FINAL_ACCEPTANCE.md) on application `f39e3aa9`. Mandatory roadmap 10/10. HDMI, tray and sign-in observations retain their recorded candidate identities. No public release claimed. |
 | M11 design | [24/24 decisions](docs/m11-windows/README.md) approved. [105 findings and 28 interactions](docs/m11-windows/RECONCILIATION.md) reconciled for the agreed Windows scope. [Evidence limits](docs/m11-windows/EVIDENCE.md) retained. |
-| M11 implementation | [W1–W4](docs/m11-windows/IMPLEMENTATION.md) pending. V01–V10 NOT RUN for the new target. Track progress separately from decision approval. |
+| M11 implementation | [W1a PR #536](https://github.com/MariosGiannakaras/Narro/pull/536) in review. [Local checks](work-log/2026-12-28-m11-w1a.md) recorded. [W1–W4](docs/m11-windows/IMPLEMENTATION.md) remain open pending validation and subsequent slices. |
 | Later product work | P0–P8 and V11–V22 remain separate under D13. |
 | M12 and final review | M12 dormant, independent explicit opt-in for in-app user QA. [Final review](TODO.md#final-comprehensive-review-stage--after-the-mandatory-m10-and-any-separately-activated-optional-m11m12) remains pending under the applicable roadmap. |
 
