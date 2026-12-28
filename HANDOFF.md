@@ -1,20 +1,22 @@
 # Narro · Current handoff
 
-**2026-12-28 · M11 / W1a · PREPARED**
+**2026-12-28 · M11 / W1–W2 and first W3 batch · SOURCE PUSHED · LOCAL LOGIC PASSED · INTEGRATION PENDING**
 
-**Owner** · ChatGPT or assigned source implementer. Windows host owns later physical evidence. No active capture, source PR or W1 build at this checkpoint.
+**Owner** · [W3 first batch](https://github.com/MariosGiannakaras/Narro/commit/a7b5e63368b8a5eafa968260fb736cbf3752439e) at `a7b5e63368b8a5eafa968260fb736cbf3752439e` on `feat/m11-w1-completion-duration` includes W1a–c, W2 and part of W3. [PR #536](https://github.com/MariosGiannakaras/Narro/pull/536) covers W1a only. Main holds tracking only. Check both branch heads before continuing.
 
-**NEXT AGENT ACTION** · For the next implementation request, start [W1a](docs/m11-windows/W1.md) on a fresh branch from current main. Inspect the EST transition and recovery tests first. Reproduce the 60 s boundary with a first delayed observation at 72 s, then change runtime and persistence together. Keep the worktree and PR scoped. Follow [the plan](docs/m11-windows/IMPLEMENTATION.md) through W1b and W1c.
+**Progress reporting** · Read the [live counters](docs/m11-windows/IMPLEMENTATION.md#delivery) before each update. Include phase x/5, implementations x/y, substeps x/y and active D x/y. Update totals with the affected rows in one commit.
 
-**Verified basis** · [M10](docs/M10_FINAL_ACCEPTANCE.md) application `f39e3aa9dccae2a7701c9354dfb67d8b92e2516c`. [PR535 CI](https://github.com/MariosGiannakaras/Narro/actions/runs/51324936413) passed on `14b567776e896260471cbc22daeb2a98c78fc8e3` with the same tree. [Plan v1](https://github.com/MariosGiannakaras/Narro/commit/f52304b99d92d470494e2b2657c43fa3c2112a2b) and this documentation cleanup do not change the application. Resolve latest main and check intervening changes. No historic executable is a W1 candidate.
+**NEXT AGENT ACTION** · Phase **1/5 · implementation only**. Resolve the latest `feat/m11-w1-completion-duration` tip before editing. The last application change is `a7b5e633`. Later documentation syncs do not reset progress. Use the [dependency table](docs/m11-windows/IMPLEMENTATION.md#dependencies) and [code integration notes](docs/m11-windows/RECONCILIATION.md#integration). Start **W3b** with D09.2 and D09.4 for inline editing and cross-window draft identity. Work on **P0a** independently for the history model and original EST. See [earlier coverage](work-log/2026-12-28-m11-w1-batch.md#w3-first-batch).
 
-**Scope** · [24 approved D decisions](docs/m11-windows/README.md) govern the target. [C01–C28](docs/m11-windows/RECONCILIATION.md) are suggested resolutions for combinations. Confirm genuinely conflicting product alternatives before changing those semantics. M11 covers W1–W4. D13 keeps P0–P8 separate. The [Windows reference inventory](docs/BLITZIT_LIVE_REFERENCE_AUDIT.md#frozen-windows-capture-inventory) and [beta walkthrough](docs/m11-windows/BETA-151439.md) are closed for this scope. V10 is a Narro recurrence check.
+ChatGPT owns the remaining source substeps and test definitions. Keep shared writes in one place. At phase handoff, refresh counts from the [tracker](docs/m11-windows/IMPLEMENTATION.md#delivery) and pass one consolidated source commit to Codex for phases 2–5. Defer tests, build and Windows observation until their assigned stages.
 
-**Evidence** · W1 source, automated checks, Windows artifacts and physical observations are NOT RUN. The earlier M10 acceptance remains valid for its recorded scope. The previous intermittent focus-frame diagnostic is documented in M10. Revisit only on recurrence.
+**Verified basis** · [M10](docs/M10_FINAL_ACCEPTANCE.md) application `f39e3aa9dccae2a7701c9354dfb67d8b92e2516c`. [PR535 CI](https://github.com/MariosGiannakaras/Narro/actions/runs/51324936413) passed on `14b567776e896260471cbc22daeb2a98c78fc8e3` with the same tree. [Original plan v1](https://github.com/MariosGiannakaras/Narro/commit/f52304b99d92d470494e2b2657c43fa3c2112a2b) and this documentation cleanup do not change the application. Resolve latest main and check intervening changes. No historic executable is a W1 candidate.
 
-**Windows handoff** · Use the [session protocol](docs/PHYSICAL_SESSION_OBSERVABILITY.md) and [W4 scope](docs/m11-windows/IMPLEMENTATION.md) when a matching candidate exists. No current physical operation.
+**Scope** · [24 approved D decisions](docs/m11-windows/README.md) govern the target. [C01–C28](docs/m11-windows/RECONCILIATION.md) are suggested resolutions for combinations. Confirm genuinely conflicting product alternatives before changing those semantics. D13 now includes P0–P8 in M11. W4 follows all W1–W3 and P0–P8 implementation, consolidated verification and one Windows candidate. M12 remains separate. The [Windows reference inventory](docs/BLITZIT_LIVE_REFERENCE_AUDIT.md#frozen-windows-capture-inventory) and [beta walkthrough](docs/m11-windows/BETA-151439.md) are closed for this scope. V10 is a Narro recurrence check.
 
-**USER ACTION REQUIRED** · None for W1a. No open source blocker identified. Keep user-owned work intact and check live PR ownership before editing.
+**Evidence** · W1a CI passed 3/3. W2 geometry passed 502 local Rust library tests. The subsequent Panel/Notes changes passed 38 frontend steps and nine local React render scenarios. W3 first batch passed 504 Rust library tests, Clippy and 44 distinct frontend steps including build. Windows packaging and [W4 integrated observation](docs/m11-windows/IMPLEMENTATION.md) are pending. Batch physical checks after tests, deep pre-physical review and Windows build.
+
+**USER ACTION REQUIRED** · None. C05 approved on 28 December. Always require an explicit choice after Done, even with success visuals disabled.
 
 ---
 

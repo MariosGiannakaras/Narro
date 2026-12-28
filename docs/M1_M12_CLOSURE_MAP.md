@@ -7,7 +7,7 @@ See [STATUS](../STATUS.md) for current scope, [HANDOFF](../HANDOFF.md) for the a
 | M1-M4 | Accepted within their recorded scopes | Preserve identity/persistence/timer/scheduling invariants. Reopen only a claim invalidated by replacement or demonstrated regression; do not restart the scaffold or old M1 harness campaign. |
 | M5-M9 | Accepted in M10 reconciliation (49/49 scoped) | Retain [M10 final acceptance](M10_FINAL_ACCEPTANCE.md) and its scoped evidence; reopen only invalidated claims or demonstrated regressions. |
 | M10 | COMPLETE · 18/18 | Preserve [accepted candidate and evidence](M10_FINAL_ACCEPTANCE.md). Public distribution is a separate decision. |
-| M11 | DESIGN 24/24 · IMPLEMENTATION OPEN | [W1–W4](m11-windows/IMPLEMENTATION.md) and [evidence limits](m11-windows/EVIDENCE.md). P0–P8 are separate product work. |
+| M11 | DESIGN 24/24 · IMPLEMENTATION OPEN | [W1–W3 and P0–P8 before W4](m11-windows/IMPLEMENTATION.md) and [evidence limits](m11-windows/EVIDENCE.md). |
 | M12 | DORMANT / separate explicit opt-in | If activated on a validated relevant candidate, follow [Narro user QA](NARRO_OPTIONAL_USER_QA.md). Its in-app scope does not replace OS, installer or hardware acceptance. |
 
 The existing Final Comprehensive Review remains governed by TODO after the applicable preceding path. M10 is complete; M11 has an approved design and pending implementation; M12 remains independently dormant. The following earlier source routes are retained as historical evidence only, not current work.

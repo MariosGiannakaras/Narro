@@ -46,4 +46,4 @@ The historical 40-question list grew to 41. Narro local implementation coverage 
 | U38 | Take a Break after completed task | F032, F095 · 40 315–320s shows timed break after success. Stable does not prove one. Keep separate actions. |
 | U39 | All Clear empty-lane presentation | F025 · Tower All clear and empty Done lane are distinct states. |
 | U40 | Today Add vs eligibility state | F024–025 · Add and queue states captured. Empty versus all ineligible CTA not isolated. |
-| U41 | Done: next-task auto-start when success screen disabled | F031 · explicit Next with success enabled. Success OFF remains unobserved. Keep existing Narro setting behavior. |
+| U41 | Done with success visuals disabled | F031 shows explicit Next with success enabled. Success OFF remains unobserved in Blitzit. Narro C05 was independently approved on 28 December. Show a compact explicit choice. |

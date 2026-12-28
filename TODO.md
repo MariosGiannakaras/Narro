@@ -691,7 +691,7 @@ Use the [M1-M12 closure route](docs/M1_M12_CLOSURE_MAP.md) and [motion contract]
 The user's pre-existing **40-source-uncertainty review questions** are indexed in `docs/BLITZIT_UNVERIFIED_BEHAVIOR_REGISTER.md`. This is a documentation/review obligation during ordinary pre-M11 implementation, **not** preparation/activation of the live M11 capture campaign. Use the register as an input to the existing authorized M11 scope; preserve the complete corpus-first phase ordering.
 
 
-**Activation satisfied for M11 Windows.** The opt-in procedure below is retained for scope history. Continue with the agreed W1–W4 queue. M12 requires an independent user decision.
+**Activation satisfied for M11 Windows.** The opt-in procedure below is retained for scope history. Complete W1–W3 and P0–P8 before W4. M12 requires an independent user decision.
 
 Original dormant-stage rules before activation:
 - every checkbox below is ignored for required-progress/blocker purposes;
@@ -750,7 +750,7 @@ Do **not** analyze/fix findings opportunistically while the capture campaign is 
 - [x] Index all 119,412 frames by consecutive differences and profile [2,395 change groups](docs/m11-windows/changes.csv). Correlate targeted visual checks with native geometry and packaged CSS.
 - [x] Compile [105 component findings](docs/m11-windows/FINDINGS.md), [style and motion evidence](docs/m11-windows/EVIDENCE.md) and [U01–U41](docs/m11-windows/CROSSWALK.md). Record unknowns explicitly.
 - [x] Decide [D01–D24](docs/m11-windows/README.md) with the user.
-- [x] Freeze [W1–W4 and separate P0–P8](docs/m11-windows/IMPLEMENTATION.md) for the agreed Windows scope. Preserve the existing M10 acceptance.
+- [x] Unify [W1–W3 and P0–P8 before W4](docs/m11-windows/IMPLEMENTATION.md) for the agreed Windows scope. Preserve the existing M10 acceptance.
 
 **Original broader reference checklist.** These entries do not imply missing captures in the agreed Windows set. Keep unobserved evidence limits explicit. Do not recapture or infer hidden behavior.
 
@@ -774,28 +774,48 @@ Do **not** analyze/fix findings opportunistically while the capture campaign is 
 **M11 implementation queue**
 
 - [ ] W1 · EST, recovery, post-completion Break, time presentation. V01–V04.
+  - [x] W1a source · [W1a PR #536](https://github.com/MariosGiannakaras/Narro/pull/536). EST overtime, recovery and signed excess. Included in [W1a–c source](https://github.com/MariosGiannakaras/Narro/commit/1b705f3296a44159ecb41b95a29aa428c6ea5eb8).
+  - [x] W1b source · C05 approved. Explicit Next, Break or Close with visuals on and off. Standalone Break, recovery and rollback.
+  - [x] W1c source · Consistent compact and exact duration, separate work and break totals. See the [batch receipt](work-log/2026-12-28-m11-w1-batch.md).
+  - [ ] Integrate the combined source after required validation. Carry visible V01–V04 checks to W4.
 - [ ] W2 · Compact Timer, Panel and Motion v4. V05–V06.
+  - [x] [W2 D02](https://github.com/MariosGiannakaras/Narro/commit/f5236cc97da559deca69c9e03c939128b8b55930) source · Explicit six-slot action row with persistent heading and keyboard return. Local checks passed.
+  - [x] D01/D03 · [W2 Timer geometry](https://github.com/MariosGiannakaras/Narro/commit/939b673c4813bfbed3b5c19ab787a8d523ffca51) source for 56/110/300 px, temporary lift, keyboard and Motion v4 source bounds.
+  - [x] [W2 Panel and Notes](https://github.com/MariosGiannakaras/Narro/commit/c11ae3d9f125a292782b01c9e19f8d3eeea82e7f) source · Today denominator, eligible Next recheck, separate heading and actions, collapsible metrics, drafts and interrupted Notes requests.
+  - [ ] Integrate with W3 and verify native and visual behavior in W4, including V05–V06.
 - [ ] W3 · Home, Board, inline editing, Settings, Search and Reports. V07–V09.
-- [ ] W4 · Integrated Windows paths A/B, local once-only recurrence V10, evidence, candidate and final report.
+  - [x] [W3a · first batch](https://github.com/MariosGiannakaras/Narro/commit/a7b5e63368b8a5eafa968260fb736cbf3752439e) source · optional last active list on startup, narrow side columns, two-axis drag scrolling with cancel restoration, applied report filter retention across tabs.
+  - [ ] W3b · Shared editor, draft identity, Search, Settings, typography and color roles. Start alongside P0a.
+  - [ ] W3c · Finish keyboard, focus, motion and theme integration after P5b and P8.
 
-**Separate product backlog under D13** · [Dependencies and acceptance](docs/m11-windows/IMPLEMENTATION.md). These packages do not expand M11 or activate M12.
+**M11 phase 1 · shared work** · Use the [dependency table](docs/m11-windows/IMPLEMENTATION.md#dependencies) for scheduling and [code integration notes](docs/m11-windows/RECONCILIATION.md#integration) for the affected consumers. Parallel work can start when its inputs are available. M12 stays separate.
 
-- [ ] P0 · D24, D23 foundations. Session history, original estimate, corrections and Undo.
-- [ ] P1 · D19. Do Date, Deadline, reminders and Snooze.
-- [ ] P2 · D18, D17. Tags and shared filters.
-- [ ] P3 · D20. Recurrence, Routines and Habits.
-- [ ] P4 · D21. Calendar, time blocks and workload.
-- [ ] P5 · D15, D14, D16. List editor, folders, copy and archive.
-- [ ] P6 · D22. Matrix and Quick Prioritize.
-- [ ] P7 · D20, D21, D23. Reports and comparisons.
-- [ ] P8 · D24. Split, Move, Undo and integrated path Γ.
+- [ ] P0a · Time segments, original estimate, provenance, short sessions and signed adjustments. Preserve migrations through 0012.
+- [ ] P0b · Shared history editor, transaction checks and Undo on W3b and P0a.
+- [ ] P1 · Board and Focus scheduling, manual lane recovery, Do Date, Deadline, reminders and Snooze.
+- [ ] P2a · Tags, quick entry and selection. P5a can proceed independently.
+- [ ] P5a · List and folder form, hierarchy and Home.
+- [ ] P2b · Shared filters, progress, visible positions and full-order drag.
+- [ ] P3 · Recurrence, Routines and Habits. Reuse the V10 scenario.
+- [ ] P5b · List actions, selective duplication and archive recovery.
+- [ ] P4 · Calendar, time blocks and workload on shared selections, occurrences and history.
+- [ ] P6 · Matrix and Quick Prioritize.
+- [ ] P7 · Reports, Habits analytics and comparisons. Independent of Matrix and the list menu.
+- [ ] P8 · Split, Move and cross-view reconciliation. Save path Γ for W4.
 
-### Phase 6–7 — implementation, revalidation and closure
+- [ ] [M11 execution order](docs/m11-windows/IMPLEMENTATION.md#m11-order) · current stage 1/5. See the [single decision tracker](docs/m11-windows/IMPLEMENTATION.md#delivery) for per-decision status and evidence.
+  - [ ] 1. Complete W1–W3 and P0–P8 implementation plus V01–V22 test definitions.
+  - [ ] 2. Run consolidated local logic and automated tests, reconcile required CI and record gaps.
+  - [ ] 3. Complete deep pre-physical review and prepare the combined Windows checklist.
+  - [ ] 4. Build and identify the reviewed Windows candidate.
+  - [ ] 5. W4 · Batch Windows paths Α/Β/Γ and once-only recurrence V10 on the same candidate. Reuse shared actions and reconcile V01–V22 with evidence in one report.
 
-- [ ] Implement only the evidence-backed corrections selected by the frozen remediation plan; preserve Narro's local-only architecture and reproduce observable semantics rather than Blitzit's private cloud architecture.
+### M11 shared requirements across the five stages
+
+- [ ] Implement the approved D01–D12 and D14–D24 scope, including the unified P0–P8 packages, and retain D13/V10 at exit. Preserve Narro's local-only architecture and reproduce observable semantics rather than Blitzit's private cloud architecture.
 - [ ] Apply D12's shared Narro tokens to affected surfaces using the approved semantic mapping. Preserve the approved Spectrum Core Create/Edit List appearance/behavior, image upload, 218 offline icons and user-selected custom list colors; document justified accessibility/Windows exceptions and regression-test both themes.
 - [ ] Add/update regression coverage for material visual/behavior/state-contract findings.
-- [ ] Re-run affected automated/Windows/source-parity/data-integrity gates.
+- [ ] Cover affected automated, source-parity and data-integrity checks in consolidated verification. Use the same W4 campaign for remaining Windows checks.
 - [ ] Publish the final M11 report with Blitzit provenance/version, frozen capture inventory, visual findings, **extracted original palette with per-color evidence/confidence and Narro token mapping**, observable protocol/state findings, unknown backend limits, version-specific differences, accepted deviations, remediation diff and exact resulting Narro SHA, plus a separate dated **announced/unshipped Blitzit feature register** (or evidence-backed none-found/unknown disposition). Its entries are research only, not Narro implementation commitments.
 
 ### Follow-up on the stable Blitzit 2.x Windows release
