@@ -16,7 +16,7 @@ type Notice = {
 };
 
 export async function runHistoryUndoRegression(container: HTMLElement) {
-  function check(condition: unknown, detail: string): asserts condition {
+  function check(condition: unknown, detail: string): void {
     if (!condition) throw new Error("D24.6 mounted Undo: " + detail);
   }
   async function waitFor(condition: () => unknown, detail: string) {
@@ -86,7 +86,7 @@ export async function runHistoryUndoRegression(container: HTMLElement) {
         const token = String(args.token); attempts.push(token);
         if (latest?.token !== token) throw new Error("History has changed");
         // Shared stub commits one exact receipt, independent of callback order.
-        const operation = latest.operation;
+        const operation = latest!.operation;
         latest = null;
         if (operation === "delete" && token.startsWith("popover-delete-")) historyRows = [row];
         if (holdUndo) await new Promise<void>(resolve => heldUndo.push(resolve));
@@ -131,7 +131,7 @@ export async function runHistoryUndoRegression(container: HTMLElement) {
     const target = Array.from(host.querySelectorAll<HTMLButtonElement>("button"))
       .find(node => node.textContent?.trim() === text);
     check(target && !target.disabled, "missing enabled button " + text);
-    target.click();
+    target!.click();
   };
   try {
     render();
