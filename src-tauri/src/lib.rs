@@ -84,6 +84,7 @@ const FOCUS_PRESENTATION_UNKNOWN: u8 = 0;
 const FOCUS_PRESENTATION_PANEL: u8 = 1;
 const FOCUS_PRESENTATION_TIMER_COMPACT: u8 = 2;
 const FOCUS_PRESENTATION_TIMER_EXPANDED: u8 = 3;
+const FOCUS_PRESENTATION_TIMER_RESTING: u8 = 4;
 const FOCUS_POSITION_MOTION_STEP_MS: u64 = 16;
 const FOCUS_POSITION_MOTION_MAX_MS: u64 = 1_000;
 const BLITZ_MAIN_MORPH_MS: u64 = 220;
@@ -270,6 +271,7 @@ pub(crate) enum FocusSurfaceMode {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum FocusSurfacePresentation {
     Panel,
+    TimerResting,
     TimerCompact,
     TimerExpanded,
 }
@@ -278,7 +280,9 @@ impl FocusSurfacePresentation {
     fn mode(self) -> FocusSurfaceMode {
         match self {
             Self::Panel => FocusSurfaceMode::Panel,
-            Self::TimerCompact | Self::TimerExpanded => FocusSurfaceMode::Timer,
+            Self::TimerResting | Self::TimerCompact | Self::TimerExpanded => {
+                FocusSurfaceMode::Timer
+            }
         }
     }
 
@@ -289,7 +293,7 @@ impl FocusSurfacePresentation {
     fn event_name(self) -> &'static str {
         match self {
             Self::Panel => "panel",
-            Self::TimerCompact => "timerCompact",
+            Self::TimerResting | Self::TimerCompact => "timerCompact",
             Self::TimerExpanded => "timerExpanded",
         }
     }
@@ -297,6 +301,7 @@ impl FocusSurfacePresentation {
     fn region(self) -> tauri::LogicalSize<f64> {
         match self {
             Self::Panel => timer_region::panel_logical_size(),
+            Self::TimerResting => timer_region::resting_logical_size(),
             Self::TimerCompact => timer_region::timer_logical_size(false),
             Self::TimerExpanded => timer_region::timer_logical_size(true),
         }
@@ -1060,6 +1065,7 @@ fn focus_panel_placement_position(
 fn record_focus_surface_presentation(presentation: FocusSurfacePresentation) {
     let state = match presentation {
         FocusSurfacePresentation::Panel => FOCUS_PRESENTATION_PANEL,
+        FocusSurfacePresentation::TimerResting => FOCUS_PRESENTATION_TIMER_RESTING,
         FocusSurfacePresentation::TimerCompact => FOCUS_PRESENTATION_TIMER_COMPACT,
         FocusSurfacePresentation::TimerExpanded => FOCUS_PRESENTATION_TIMER_EXPANDED,
     };
@@ -1069,6 +1075,7 @@ fn record_focus_surface_presentation(presentation: FocusSurfacePresentation) {
 fn current_focus_surface_presentation() -> Option<FocusSurfacePresentation> {
     match FOCUS_SURFACE_PRESENTATION_STATE.load(AtomicOrdering::Acquire) {
         FOCUS_PRESENTATION_PANEL => Some(FocusSurfacePresentation::Panel),
+        FOCUS_PRESENTATION_TIMER_RESTING => Some(FocusSurfacePresentation::TimerResting),
         FOCUS_PRESENTATION_TIMER_COMPACT => Some(FocusSurfacePresentation::TimerCompact),
         FOCUS_PRESENTATION_TIMER_EXPANDED => Some(FocusSurfacePresentation::TimerExpanded),
         _ => None,
@@ -1480,7 +1487,9 @@ fn apply_focus_native_target(
                 apply_panel_native(window, work_area, scale_factor, side)
             },
         ),
-        FocusSurfacePresentation::TimerCompact | FocusSurfacePresentation::TimerExpanded => {
+        FocusSurfacePresentation::TimerResting
+        | FocusSurfacePresentation::TimerCompact
+        | FocusSurfacePresentation::TimerExpanded => {
             apply_timer_native(app_handle, window, previous, target, compact_frame)
         }
     }
@@ -1497,7 +1506,9 @@ fn planned_focus_presentation_position(
             let target_size = focus_host_size_for_target_scale(work_area, scale_factor)?;
             focus_panel_placement_position(work_area, target_size, side, scale_factor)
         }
-        FocusSurfacePresentation::TimerCompact | FocusSurfacePresentation::TimerExpanded => {
+        FocusSurfacePresentation::TimerResting
+        | FocusSurfacePresentation::TimerCompact
+        | FocusSurfacePresentation::TimerExpanded => {
             floating_placement::planned_timer_position(app_handle, window, target.expanded())
         }
     }
@@ -2071,6 +2082,50 @@ fn focus_runtime_capture_seed_timer_placement(app_handle: tauri::AppHandle) -> C
     Ok(())
 }
 
+// Resting is a native compact substate. The renderer still owns one Timer
+// presentation, and a pending raster always owns its complete geometry.
+#[tauri::command]
+fn focus_surface_set_resting(
+    app_handle: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+    resting: bool,
+) -> CommandResult<bool> {
+    use FocusSurfacePresentation::{TimerCompact, TimerResting};
+    let _guard = presentation_guard()?;
+    ensure_no_mode_raster()?;
+    if window.label() != FOCUS_SURFACE_LABEL
+        || !matches!(
+            current_focus_surface_presentation(),
+            Some(TimerCompact | TimerResting)
+        )
+    {
+        return Ok(false);
+    }
+    let target = if resting { TimerResting } else { TimerCompact };
+    if current_focus_surface_presentation() == Some(target) {
+        return Ok(resting);
+    }
+    if windows::focus_interactive_move_active() {
+        return Err(CommandError::new(
+            "FOCUS_PRESENTATION_BUSY",
+            "Timer is being dragged",
+        ));
+    }
+    let previous = capture_focus_native_snapshot(&window)?;
+    let _save_guard = floating_placement::suspend_saves();
+    floating_placement::resize_compact(
+        &app_handle,
+        &window,
+        resting,
+        GeometryPoint {
+            x: previous.position.x,
+            y: previous.position.y,
+        },
+    )?;
+    record_focus_surface_presentation(target);
+    Ok(resting)
+}
+
 #[tauri::command(rename_all = "camelCase")]
 fn focus_surface_apply_presentation(
     app_handle: tauri::AppHandle,
@@ -2286,6 +2341,8 @@ async fn focus_surface_prepare_v4_panel_plate(
         &window,
         if region == 700.0 {
             FocusSurfacePresentation::Panel.region()
+        } else if region == timer_region::TIMER_RESTING_HEIGHT_LOGICAL {
+            timer_region::resting_logical_size()
         } else if region == 300.0 {
             FocusSurfacePresentation::TimerExpanded.region()
         } else {
@@ -3439,6 +3496,7 @@ pub fn run() {
                 focus_runtime_capture_checkpoint,
                 focus_runtime_capture_acknowledged,
                 focus_runtime_capture_seed_timer_placement,
+                focus_surface_set_resting,
                 focus_surface_apply_presentation,
                 focus_surface_capture_compact_frame,
                 focus_surface_prepare_mode_raster,

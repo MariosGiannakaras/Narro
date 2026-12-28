@@ -148,6 +148,51 @@ invariant(prevented && focused && !hovered && !context.compactActionsVisible, "E
 keyDown({ ...escape, target: heading, key: "Tab" });
 invariant(context.compactActionsVisible, "Tab must restore keyboard access after dismissal");
 
+invariant(region.includes("TIMER_RESTING_HEIGHT_LOGICAL: f64 = 56.0")
+  && css.includes('data-floating-resting="true"] {\n  height: 56px;')
+  && fixture.includes('requestedState === "resting"'),
+  "native, renderer and fixture must share the resting geometry");
+const effect = foundation.slice(foundation.indexOf("  const canRest ="), foundation.indexOf("  const liveTimer = timer ?"));
+const schedule = ts.transpileModule("(function(liveTask, compactActionsVisible) {" + effect + "})", {
+  compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None },
+}).outputText;
+const pending = [], results = [], issued = [];
+const queue = { current: Promise.resolve() };
+let release, cleanup;
+const run = vm.runInNewContext(schedule, {
+  boardError: null, timerError: null, resizeError: null, transitionError: null, shortcutStatus: null,
+  controlledExpanded: false, expanded: false, fixtureMode: false, presentationActive: true,
+  resizePending: false, transitionPending: false, liveTaskId: "task", compactQueue: queue,
+  useEffect: fn => { cleanup = fn(); },
+  setTimerResting: value => {
+    issued.push(value);
+    if (issued.length === 1) return new Promise(resolve => { release = resolve; });
+    if (issued.length === 2) throw { code: "FOCUS_PRESENTATION_BUSY" };
+    return value;
+  },
+  setResting: value => results.push(value), setRestingError: error => invariant(!error, "unexpected IPC error"),
+  window: { setTimeout: fn => pending.push(fn), clearTimeout() {} },
+});
+const zero = { subtaskTotalCount: 0 };
+run(zero, false);
+pending.shift()();
+await Promise.resolve();
+cleanup();
+run(zero, true);
+pending.shift()();
+release(true);
+await queue.current;
+pending.shift()();
+await queue.current;
+invariant(issued.join() === "true,false,false" && results.join() === "false",
+  "late shrink must not replace hover, busy native command must retry");
+for (const count of [0, 1, 0]) {
+  cleanup();
+  run({ subtaskTotalCount: count }, false);
+  pending.shift()();
+  await queue.current;
+}
+invariant(results.join() === "false,true,false,true", "0 to 1 to 0 must restore the short Timer");
 const compactRows = css.match(/grid-template-rows: (26)px (32)px (32)px;\s*row-gap: (4)px;/);
 invariant(compactRows && compactRows.slice(1, 4).reduce((sum, n) => sum + Number(n), 0)
   + 2 * Number(compactRows[4]) + 2 * (5 + 1) === 110,

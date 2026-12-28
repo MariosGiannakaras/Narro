@@ -12,6 +12,7 @@ const MOVE_SETTLE_DELAY: Duration = Duration::from_millis(600);
 static MOVE_REVISION: AtomicU64 = AtomicU64::new(0);
 static MOVE_WORKER_ACTIVE: AtomicBool = AtomicBool::new(false);
 static SAVE_SUSPENSIONS: AtomicUsize = AtomicUsize::new(0);
+static COMPACT_RETURN: Mutex<Option<(PhysicalPoint, PhysicalPoint)>> = Mutex::new(None);
 static USER_MOVE_START: Mutex<Option<PhysicalPoint>> = Mutex::new(None);
 static USER_PLACEMENT_DIRTY: AtomicBool = AtomicBool::new(false);
 // Timer position always lives in memory during a process. On a fresh launch,
@@ -149,6 +150,9 @@ pub(crate) fn finish_user_timer_move(app: &tauri::AppHandle) {
             y: point.y,
         });
     if start.zip(end).is_some_and(|(start, end)| start != end) {
+        if let Ok(mut anchor) = COMPACT_RETURN.lock() {
+            *anchor = None;
+        }
         USER_PLACEMENT_DIRTY.store(true, Ordering::Release);
         note_timer_moved(app);
     }
@@ -352,15 +356,23 @@ fn current_outer_rect(window: &tauri::WebviewWindow) -> CommandResult<PhysicalRe
     })
 }
 
+fn active_timer_size(expanded: bool) -> tauri::LogicalSize<f64> {
+    if !expanded
+        && crate::current_focus_surface_presentation()
+            == Some(crate::FocusSurfacePresentation::TimerResting)
+    {
+        crate::timer_region::resting_logical_size()
+    } else {
+        crate::timer_region::timer_logical_size(expanded)
+    }
+}
+
 fn current_visible_rect(
     window: &tauri::WebviewWindow,
     expanded: bool,
 ) -> CommandResult<PhysicalRect> {
     let outer = current_outer_rect(window)?;
-    let visible = crate::timer_region::visible_size(
-        window,
-        crate::timer_region::timer_logical_size(expanded),
-    )?;
+    let visible = crate::timer_region::visible_size(window, active_timer_size(expanded))?;
     Ok(PhysicalRect {
         position: outer.position,
         size: PhysicalSize {
@@ -370,20 +382,81 @@ fn current_visible_rect(
     })
 }
 
+fn return_origin(
+    anchor: Option<(PhysicalPoint, PhysicalPoint)>,
+    current: PhysicalPoint,
+) -> PhysicalPoint {
+    anchor
+        .filter(|(_, shifted)| *shifted == current)
+        .map_or(current, |(original, _)| original)
+}
+
+pub(crate) fn resize_compact(
+    app: &tauri::AppHandle,
+    window: &tauri::WebviewWindow,
+    resting: bool,
+    current: PhysicalPoint,
+) -> CommandResult<()> {
+    let old = active_timer_size(false);
+    let next = if resting {
+        crate::timer_region::resting_logical_size()
+    } else {
+        crate::timer_region::timer_logical_size(false)
+    };
+    let anchor = *COMPACT_RETURN
+        .lock()
+        .map_err(|e| placement_error("read compact anchor", e))?;
+    let preferred = if resting {
+        return_origin(anchor, current)
+    } else {
+        current
+    };
+    let desired = safe_position_for_size(app, window, next, Some(preferred))?;
+    if resting {
+        crate::timer_region::apply(window, next)?;
+        if let Err(error) = crate::set_focus_position(window, desired, "restore resting origin") {
+            crate::timer_region::apply(window, old)?;
+            return Err(error);
+        }
+    } else {
+        crate::set_focus_position(window, desired, "make room for compact controls")?;
+        if let Err(error) = crate::timer_region::apply(window, next) {
+            crate::set_focus_position(window, current, "restore resting origin")?;
+            return Err(error);
+        }
+    }
+    *COMPACT_RETURN
+        .lock()
+        .map_err(|e| placement_error("save compact anchor", e))? =
+        (!resting && desired != current).then_some((current, desired));
+    Ok(())
+}
+
 pub fn safe_position_for_timer_region(
     app_handle: &tauri::AppHandle,
     window: &tauri::WebviewWindow,
     target_expanded: bool,
     preferred: Option<PhysicalPoint>,
 ) -> CommandResult<PhysicalPoint> {
+    safe_position_for_size(
+        app_handle,
+        window,
+        crate::timer_region::timer_logical_size(target_expanded),
+        preferred,
+    )
+}
+
+fn safe_position_for_size(
+    app_handle: &tauri::AppHandle,
+    window: &tauri::WebviewWindow,
+    size: tauri::LogicalSize<f64>,
+    preferred: Option<PhysicalPoint>,
+) -> CommandResult<PhysicalPoint> {
     let current = current_visible_rect(window, crate::current_focus_surface_expanded())?;
     let areas = available_work_areas(app_handle)?;
     let fallback = primary_work_area(app_handle).unwrap_or_else(|| areas[0].clone());
     let selected = best_work_area_for_window(current, &areas, &fallback);
-    let target = crate::timer_region::visible_size(
-        window,
-        crate::timer_region::timer_logical_size(target_expanded),
-    )?;
+    let target = crate::timer_region::visible_size(window, size)?;
     clamp_top_left(
         selected.rect,
         PhysicalSize {
@@ -739,6 +812,16 @@ fn remember_visible_timer_position(
     let areas = available_work_areas(app_handle)?;
     let previous = timer_position_for_current_policy(app_handle)?;
     let user_moved = USER_PLACEMENT_DIRTY.load(Ordering::Acquire);
+    // A hover near the lower edge can lift the controls. That temporary
+    // position must never replace a saved origin at Quit or Panel handoff.
+    if !capture_seed && !user_moved {
+        let anchor = *COMPACT_RETURN
+            .lock()
+            .map_err(|e| placement_error("read compact anchor", e))?;
+        if return_origin(anchor, current_window.position) != current_window.position {
+            return Ok(false);
+        }
+    }
     if !capture_seed && !should_remember_session_position(previous.is_some(), user_moved) {
         // Never pin the automatically inherited Panel position without an
         // actual completed native Timer drag in this application run.
@@ -963,10 +1046,7 @@ pub fn revalidate_visible_timer_after_display_change(
         }
         for pass in 0..2 {
             fit_window_outer_size(&window, selected.rect)?;
-            let actual = crate::timer_region::visible_size(
-                &window,
-                crate::timer_region::timer_logical_size(expanded),
-            )?;
+            let actual = crate::timer_region::visible_size(&window, active_timer_size(expanded))?;
             let actual_size = PhysicalSize {
                 width: actual.width,
                 height: actual.height,
@@ -978,7 +1058,7 @@ pub fn revalidate_visible_timer_after_display_change(
                 ensure_fixed_focus_host_size(&window)?;
             }
         }
-        crate::timer_region::apply(&window, crate::timer_region::timer_logical_size(expanded))?;
+        crate::timer_region::apply(&window, active_timer_size(expanded))?;
         if needs_hide {
             window
                 .show()
@@ -1001,10 +1081,7 @@ pub fn revalidate_visible_timer_after_display_change(
                     previous.position.y,
                 )
                 .map_err(|failure| placement_error("restore Timer position", failure));
-                let region = crate::timer_region::apply(
-                    &window,
-                    crate::timer_region::timer_logical_size(expanded),
-                );
+                let region = crate::timer_region::apply(&window, active_timer_size(expanded));
                 let visibility = window
                     .show()
                     .map_err(|failure| placement_error("restore Timer visibility", failure));
@@ -1086,6 +1163,17 @@ pub fn note_timer_moved(app_handle: &tauri::AppHandle) -> bool {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn temporary_compact_lift_restores_only_if_the_timer_has_not_moved() {
+        let bottom = super::PhysicalPoint { x: -340, y: 1024 };
+        let lifted = super::PhysicalPoint { x: -340, y: 970 };
+        let dragged = super::PhysicalPoint { x: 23, y: 125 };
+        let anchor = Some((bottom, lifted));
+        assert_eq!(super::return_origin(anchor, lifted), bottom);
+        assert_eq!(super::return_origin(anchor, dragged), dragged);
+        assert_eq!(super::return_origin(None, lifted), lifted);
+    }
+
     #[test]
     fn restart_opt_in_distinguishes_prior_disk_state_from_current_run_drag() {
         let legacy = SavedFloatingPlacement {

@@ -75,7 +75,7 @@ export function measureMotionV4PanelTimer(
       || timer.querySelector('[data-floating-subtasks-loading="true"]')) return null;
   return measure(host,timer,timer.dataset.floatingLiveTaskId ?? "",
     '[data-floating-task-title="true"]','[data-floating-live-timer="true"]',
-    expanded ? 300 : 110);
+    expanded ? 300 : timer.dataset.floatingResting === "true" ? 56 : 110);
 }
 
 /** Both endpoint glyphs must denote exactly one unchanged semantic task. */
@@ -87,7 +87,7 @@ export function createMotionV4PanelLayout(
 ): MotionV4PanelLayout | null {
   if (!from || !to || !from.taskId || from.taskId !== to.taskId
       || from.titleText !== to.titleText || from.timerText !== to.timerText
-      || ![110,300,700].includes(fromHeight) || ![110,300,700].includes(toHeight)
+      || ![56,110,300,700].includes(fromHeight) || ![110,300,700].includes(toHeight)
       || (fromHeight !== 700 && toHeight !== 700) || fromHeight === toHeight
       || !physical(from.title,fromHeight) || !physical(from.timer,fromHeight)
       || !physical(to.title,toHeight) || !physical(to.timer,toHeight)

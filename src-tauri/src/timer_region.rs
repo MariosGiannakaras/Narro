@@ -8,6 +8,7 @@ use crate::error::{CommandError, CommandResult};
 
 pub const FOCUS_HOST_WIDTH_LOGICAL: f64 = 340.0;
 pub const FOCUS_HOST_HEIGHT_LOGICAL: f64 = 700.0;
+pub const TIMER_RESTING_HEIGHT_LOGICAL: f64 = 56.0;
 pub const TIMER_COMPACT_HEIGHT_LOGICAL: f64 = 110.0;
 pub const TIMER_EXPANDED_HEIGHT_LOGICAL: f64 = 300.0;
 
@@ -20,6 +21,13 @@ pub fn host_logical_size() -> tauri::LogicalSize<f64> {
 
 pub fn panel_logical_size() -> tauri::LogicalSize<f64> {
     host_logical_size()
+}
+
+pub fn resting_logical_size() -> tauri::LogicalSize<f64> {
+    tauri::LogicalSize {
+        width: FOCUS_HOST_WIDTH_LOGICAL,
+        height: TIMER_RESTING_HEIGHT_LOGICAL,
+    }
 }
 
 pub fn timer_logical_size(expanded: bool) -> tauri::LogicalSize<f64> {
@@ -364,6 +372,17 @@ pub use native::{apply, apply_full_host, apply_with_scale, apply_without_redraw,
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn resting_removes_invisible_hit_area_without_changing_host() {
+        let host = tauri::PhysicalSize::new(340, 700);
+        let clipped = super::clipped_size(host, 1.0, super::resting_logical_size()).unwrap();
+        assert_eq!(clipped.width, 340);
+        assert_eq!(clipped.height, 56);
+        assert_eq!(super::timer_logical_size(false).height, 110.0);
+        assert_eq!(super::timer_logical_size(true).height, 300.0);
+        assert_eq!(super::host_logical_size().height, 700.0);
+    }
+
     use super::{clipped_size, host_logical_size, panel_logical_size, timer_logical_size};
 
     #[test]

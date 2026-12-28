@@ -12,7 +12,8 @@ const idleRecovery = requestedState === "idle-recovery";
 const timeUpFixture = requestedState === "time-up-compact" || requestedState === "time-up-expanded";
 const fixtureState = requestedState === "expanded" || requestedState === "time-up-expanded" || idleRecovery ? "expanded" : "collapsed";
 const expanded = fixtureState === "expanded";
-const fixtureHeight = expanded ? 300 : 110;
+const restingFixture = requestedState === "resting";
+const fixtureHeight = expanded ? 300 : restingFixture ? 56 : 110;
 const viewportHeight = expanded ? 380 : 240;
 
 document.documentElement.dataset.theme = theme;
@@ -30,13 +31,15 @@ const task: ListBoardTask = {
   title: "Prepare BFCM strategy",
   estSeconds: 3600,
   timeTakenSeconds: "1320",
-  subtaskTotalCount: 4,
-  subtaskCompletedCount: expanded ? 3 : 1,
+  subtaskTotalCount: restingFixture ? 0 : 4,
+  subtaskCompletedCount: restingFixture ? 0 : expanded ? 3 : 1,
   scheduledLocalDate: null,
   scheduledLocalTime: null,
   isOverdue: false,
   completedAt: null,
 };
+
+if (restingFixture) task.title = "Προετοιμασία παρουσίασης και αναλυτικός έλεγχος προθεσμιών";
 
 const subtaskSnapshot: BoardSubtaskSnapshot = {
   taskId: task.id,
@@ -129,7 +132,7 @@ flushSync(() => {
 const renderedTimer = document.querySelector<HTMLElement>(".floating-timer-foundation");
 if (!renderedTimer) throw new Error("Floating Timer fixture production surface is missing.");
 renderedTimer.style.width = "340px";
-renderedTimer.style.height = `${fixtureHeight}px`;
+if (!restingFixture) renderedTimer.style.height = `${fixtureHeight}px`;
 
 function box(selector: string) {
   const node = document.querySelector<HTMLElement>(selector);
@@ -213,7 +216,7 @@ if (params.get("state") === "cycle") {
     const nextExpanded = renderedTimer.dataset.floatingExpanded === "true";
     const nextHeight = nextExpanded ? 300 : 110;
     root.style.height = `${nextHeight}px`;
-    renderedTimer.style.height = `${nextHeight}px`;
+    if (!restingFixture) renderedTimer.style.height = `${nextHeight}px`;
   };
 
   observe();

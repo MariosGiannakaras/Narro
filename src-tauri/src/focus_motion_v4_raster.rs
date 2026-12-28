@@ -159,7 +159,7 @@ pub(crate) struct PanelLayout {
 impl PanelLayout {
     pub(crate) fn validate_for_native(&self, from: f64, to: f64) -> CommandResult<()> {
         if !((from == 700.0 && (to == 110.0 || to == 300.0))
-            || (to == 700.0 && (from == 110.0 || from == 300.0)))
+            || (to == 700.0 && (from == 56.0 || from == 110.0 || from == 300.0)))
             || !self.title.from.valid()
             || !self.title.to.valid()
             || !self.timer.from.valid()
@@ -500,6 +500,8 @@ pub(crate) fn compose_panel(
         layout.validate_for_native(
             if (from_height - 300.0).abs() < 0.6 {
                 300.0
+            } else if (from_height - 56.0).abs() < 0.6 {
+                56.0
             } else if (from_height - 110.0).abs() < 0.6 {
                 110.0
             } else {

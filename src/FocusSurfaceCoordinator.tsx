@@ -260,6 +260,8 @@ export function FocusSurfaceCoordinator() {
     const assertSameTask = () => assertMotionV4TaskIdentity(
       sourceTaskId, timerProjectionRef.current?.runtime.timer.task_id ?? null,
     );
+    const sourceResting = previousPresentation === "timerCompact"
+      && document.querySelector('[data-floating-resting="true"]') !== null;
     const sourcePanelAnchors = previousPresentation === "panel"
       ? measureMotionV4Panel(document)
       : measureMotionV4PanelTimer(document, previousPresentation === "timerExpanded");
@@ -303,7 +305,7 @@ export function FocusSurfaceCoordinator() {
             const targetAnchors = targetPresentation === "panel"
               ? measureMotionV4Panel(document)
               : measureMotionV4PanelTimer(document, targetPresentation === "timerExpanded");
-            const fromHeight = previousPresentation === "panel" ? 700 : previousPresentation === "timerExpanded" ? 300 : 110;
+            const fromHeight = previousPresentation === "panel" ? 700 : previousPresentation === "timerExpanded" ? 300 : sourceResting ? 56 : 110;
             const toHeight = targetPresentation === "panel" ? 700 : targetPresentation === "timerExpanded" ? 300 : 110;
             const layout = createMotionV4PanelLayout(sourcePanelAnchors, targetAnchors, fromHeight, toHeight);
             if (layout) await panelStage("target", layout);

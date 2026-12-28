@@ -13,6 +13,10 @@
   --focus-visible-height: 110px;
 }
 
+.focus-surface-coordinator[data-focus-presentation="timerCompact"]:has([data-floating-resting="true"]) {
+  --focus-visible-height: 56px;
+}
+
 .focus-surface-coordinator[data-focus-presentation="timerExpanded"] {
   --focus-visible-height: 300px;
 }

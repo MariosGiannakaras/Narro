@@ -1,6 +1,10 @@
 import { invoke } from "@tauri-apps/api/core";
 
 export type FocusSurfacePresentation = "panel" | "timerCompact" | "timerExpanded";
+export function setTimerResting(resting: boolean): Promise<boolean> {
+  return invoke<boolean>("focus_surface_set_resting", { resting });
+}
+
 export type FocusSurfaceMode = "panel" | "timer";
 
 export function focusSurfaceModeOf(presentation: FocusSurfacePresentation): FocusSurfaceMode {

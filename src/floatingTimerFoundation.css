@@ -16,6 +16,24 @@
   transition: clip-path var(--floating-timer-geometry-motion-duration) var(--motion-ease-enter);
 }
 
+/* The HWND is clipped separately. A short renderer must have no hidden
+   subtask tab stops while the native hit region ends at the title row. */
+.floating-timer-foundation[data-floating-resting="true"] {
+  height: 56px;
+}
+.floating-timer-foundation[data-floating-resting="true"][data-floating-expanded="false"] .floating-timer-foundation__content:has([data-floating-actions-controller]) {
+  grid-template-rows: 44px;
+  row-gap: 0;
+}
+.floating-timer-foundation[data-floating-resting="true"] .floating-timer-foundation__subtasks {
+  display: none;
+}
+.floating-timer-foundation[data-floating-resting="true"] .floating-timer-foundation__actions-wrap {
+  position: absolute;
+  top: 56px;
+  width: 100%;
+}
+
 /* Explanatory text can overlap a neighboring hit target in the compact host.
    Keep the text visible without making it an input surface. */
 .floating-timer-foundation .overlay-tooltip[data-open="true"] {
@@ -227,7 +245,7 @@
   row-gap: 4px;
 }
 /* Center the resting heading in the unused space. Keep the title draggable. */
-.floating-timer-foundation[data-floating-expanded="false"][data-floating-compact-actions="false"][data-floating-resize-pending="false"] .floating-timer-foundation__content:has([data-floating-actions-controller]) .floating-timer-foundation__heading {
+.floating-timer-foundation[data-floating-expanded="false"][data-floating-resting="false"][data-floating-compact-actions="false"][data-floating-resize-pending="false"] .floating-timer-foundation__content:has([data-floating-actions-controller]) .floating-timer-foundation__heading {
   position: relative;
   top: 16px;
 }

@@ -1,3 +1,4 @@
+import { setTimerResting } from "./focusSurfaceModeApi";
 import { ActionIcon } from "./ActionIcon";
 import { type CSSProperties, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
@@ -256,6 +257,51 @@ export function FloatingTimerFoundation({
     () => liveTaskId === null ? null : board?.today.tasks.find((task) => task.id === liveTaskId) ?? null,
     [board, liveTaskId],
   );
+  const [resting, setResting] = useState(false);
+  const [restingError, setRestingError] = useState<string | null>(null);
+  const compactQueue = useRef(Promise.resolve());
+  const canRest = liveTask?.subtaskTotalCount === 0 && !compactActionsVisible
+    && !boardError && !timerError && !resizeError && !transitionError && !shortcutStatus;
+  // Serialize native regions. Ignore work superseded before dispatch and reconcile
+  // any command already in flight with the newest hover/focus or task intent.
+  useEffect(() => {
+    if (fixtureMode || expanded || controlledExpanded || !presentationActive) {
+      setResting(false);
+      return;
+    }
+    if (transitionPending || resizePending) return;
+    let cancelled = false;
+    let attempts = 0;
+    let retry: number | undefined;
+    const commit = async () => {
+      if (cancelled) return;
+      try {
+        const accepted = await setTimerResting(canRest);
+        if (!cancelled) {
+          setResting(accepted);
+          setRestingError(null);
+        }
+      } catch (failure) {
+        if (cancelled) return;
+        if ((failure as { code?: string } | null)?.code === "FOCUS_PRESENTATION_BUSY" && attempts++ < 3) {
+          retry = window.setTimeout(() => {
+            compactQueue.current = compactQueue.current.then(commit);
+          }, 60 * attempts);
+        } else {
+          setRestingError(formatInvokeError(failure));
+        }
+      }
+    };
+    const delay = window.setTimeout(() => {
+      compactQueue.current = compactQueue.current.then(commit);
+    }, canRest ? 150 : 0);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(delay);
+      window.clearTimeout(retry);
+    };
+  }, [canRest, controlledExpanded, expanded, fixtureMode, liveTaskId, presentationActive, resizePending, transitionPending]);
+
   const liveTimer = timer ? focusTimerPresentation(timer.runtime.timer) : null;
   const timeUp = timer?.runtime.timer.state === "time_up";
   const progress = useMemo(() => subtaskProgress(liveTask), [liveTask]);
@@ -401,6 +447,7 @@ export function FloatingTimerFoundation({
       data-floating-live-state={timer?.runtime.timer.state ?? "idle"}
       data-floating-live-task-id={liveTaskId ?? ""}
       data-floating-expanded={expanded ? "true" : "false"}
+      data-floating-resting={(fixtureMode ? canRest : resting) && !expanded && !resizePending ? "true" : "false"}
       data-floating-compact-actions={compactActionsVisible ? "true" : "false"}
       data-floating-region-expanded={regionExpanded ? "true" : "false"}
       data-floating-resize-pending={resizePending ? "true" : "false"}
@@ -429,6 +476,7 @@ export function FloatingTimerFoundation({
         if (!event.currentTarget.contains(event.relatedTarget)) setCompactFocused(false);
       }}
     >
+      {restingError && <span className="floating-timer-foundation__shortcut-status" role="alert">{restingError}</span>}
       {shortcutStatus ? (
         <span className="floating-timer-foundation__shortcut-status type-metadata" role="status">
           {shortcutStatus}
