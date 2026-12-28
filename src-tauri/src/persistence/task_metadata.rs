@@ -257,6 +257,9 @@ pub(crate) fn set_task_time_taken_in_transaction(
         .checked_sub(persisted)
         .ok_or(TaskMetadataError::TimeTakenOverflow)?;
 
+    if adjustment == current.manual_time_adjustment_seconds {
+        return Ok(current);
+    }
     let changed = conn.execute(
         "UPDATE tasks
          SET manual_time_adjustment_seconds = ?1, updated_at = ?2
@@ -271,6 +274,20 @@ pub(crate) fn set_task_time_taken_in_transaction(
         conn, id, current.manual_time_adjustment_seconds, adjustment, now, "manual",
     )?;
     get_task(conn, id).map_err(TaskMetadataError::from)
+}
+
+/// Production Board and paused Focus share the same receipt capture. The
+/// caller holds the authoritative transaction and publishes only after commit.
+pub(super) fn set_task_time_taken_with_undo_in_transaction(
+    conn: &Connection, id: TaskId, input: SetTaskTimeTakenInput, now: &str,
+) -> Result<(TaskRecord, Option<crate::persistence::history_undo::HistoryUndoReceipt>), TaskMetadataError> {
+    use crate::persistence::history_undo::{HistoryUndoReceipt, TaskSnapshot};
+    let snapshot_error = |error| TaskMetadataError::Sqlite(rusqlite::Error::ToSqlConversionFailure(Box::new(error)));
+    let before = TaskSnapshot::read(conn, Some(id)).map_err(snapshot_error)?
+        .ok_or(TaskStoreError::NotFound(id))?;
+    let task = set_task_time_taken_in_transaction(conn, id, input, now)?;
+    let receipt = HistoryUndoReceipt::capture_adjustment(conn, before, now).map_err(snapshot_error)?;
+    Ok((task, receipt))
 }
 
 pub fn set_task_time_taken(

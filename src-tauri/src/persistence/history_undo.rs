@@ -70,13 +70,13 @@ impl SessionSnapshot {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct TaskSnapshot {
+pub(super) struct TaskSnapshot {
     id: TaskId,
     sessions: Vec<SessionRecord>,
     adjustments: Vec<TimeAdjustment>,
 }
 impl TaskSnapshot {
-    fn read(conn: &Connection, id: Option<TaskId>) -> Result<Option<Self>, HistoryUndoError> {
+    pub(super) fn read(conn: &Connection, id: Option<TaskId>) -> Result<Option<Self>, HistoryUndoError> {
         let Some(id) = id else { return Ok(None); };
         Ok(Some(Self {
             id,
@@ -89,21 +89,76 @@ impl TaskSnapshot {
     }
 }
 
+/// Manual corrections must remain bound to the task/list and, for paused
+/// work, to exactly the persisted runtime checkpoint which admitted the edit.
+/// Comparing the checkpoint inside the same writer transaction rejects even
+/// a resume/pause cycle that did not change whole-second credit.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct AdjustmentContext {
+    task_version: String,
+    list_id: String,
+    task_archived: Option<String>,
+    list_archived: Option<String>,
+    checkpoint: Option<(String, String, String)>,
+}
+impl AdjustmentContext {
+    fn read(conn: &Connection, task_id: TaskId) -> Result<Self, HistoryUndoError> {
+        let (task_version, list_id, task_archived, list_archived) = conn.query_row(
+            "SELECT t.updated_at, t.list_id, t.archived_at, l.archived_at
+             FROM tasks t JOIN lists l ON l.id=t.list_id WHERE t.id=?1",
+            [task_id.to_string()], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+        )?;
+        let checkpoint = conn.query_row(
+            "SELECT c.session_id,c.payload_json,c.updated_at FROM timer_runtime_checkpoint c
+             JOIN sessions s ON s.id=c.session_id
+             WHERE s.task_id=?1 AND s.ended_at IS NULL AND s.kind='work'",
+            [task_id.to_string()], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        ).optional()?;
+        Ok(Self { task_version, list_id, task_archived, list_archived, checkpoint })
+    }
+}
+
 /// One committed mutation, with both sides of the compare-and-swap.
 /// Not serializable: clients cannot forge or persist an Undo receipt.
 #[derive(Debug)]
 pub struct HistoryUndoReceipt {
-    id: SessionId,
+    id: Option<SessionId>,
     committed_at: String,
+    adjustment_context: Option<AdjustmentContext>,
     before: Option<SessionSnapshot>,
     after: Option<SessionSnapshot>,
     task_before: Option<TaskSnapshot>,
     task_after: Option<TaskSnapshot>,
 }
 impl HistoryUndoReceipt {
-    pub fn session_id(&self) -> SessionId { self.id }
+    pub fn session_id(&self) -> Option<SessionId> { self.id }
     pub fn task_id(&self) -> Option<TaskId> {
-        self.before.as_ref().or(self.after.as_ref()).and_then(|row| row.record.task_id)
+        self.task_before.as_ref().map(|task| task.id)
+            .or_else(|| self.before.as_ref().or(self.after.as_ref()).and_then(|row| row.record.task_id))
+    }
+
+    /// Build the receipt in the same transaction that changed the balance.
+    /// No-op saves do not replace the previous meaningful Undo.
+    pub(super) fn capture_adjustment(conn: &Connection, before: TaskSnapshot, now: &str)
+        -> Result<Option<Self>, HistoryUndoError> {
+        let after = TaskSnapshot::read(conn, Some(before.id))?.ok_or(HistoryUndoError::Changed)?;
+        if before.sessions != after.sessions { return Err(HistoryUndoError::Changed); }
+        if before.adjustments == after.adjustments { return Ok(None); }
+        if !after.adjustments.starts_with(&before.adjustments)
+            || after.adjustments.len() != before.adjustments.len() + 1
+            || after.adjustments.last().is_none_or(|row| row.provenance != "manual") {
+            return Err(HistoryUndoError::UnsafeRestore);
+        }
+        let context = AdjustmentContext::read(conn, before.id)?;
+        if context.task_archived.is_some() || context.list_archived.is_some()
+            || after.sessions.iter().any(|session| session.is_open() && session.kind == crate::domain::sessions::SessionKind::Work)
+                != context.checkpoint.is_some() {
+            return Err(HistoryUndoError::UnsafeRestore);
+        }
+        Ok(Some(Self {
+            id: None, committed_at: now.to_owned(), adjustment_context: Some(context),
+            before: None, after: None, task_before: Some(before), task_after: Some(after),
+        }))
     }
 
     /// The caller consumes the receipt only after this transaction commits.
@@ -111,8 +166,10 @@ impl HistoryUndoReceipt {
     /// chain unchanged. A new version invalidates old open editors.
     pub fn undo(&self, conn: &mut Connection, now: &str) -> Result<(), HistoryUndoError> {
         let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
-        if SessionSnapshot::read(&tx, self.id)? != self.after
-            || TaskSnapshot::read(&tx, self.task_id())? != self.task_after {
+        if let Some(id) = self.id {
+            if SessionSnapshot::read(&tx, id)? != self.after { return Err(HistoryUndoError::Changed); }
+        }
+        if TaskSnapshot::read(&tx, self.task_id())? != self.task_after {
             return Err(HistoryUndoError::Changed);
         }
         let version = instant(now)?;
@@ -124,18 +181,25 @@ impl HistoryUndoReceipt {
                 return Err(HistoryUndoError::UnsafeRestore);
             }
         }
-        if let Some(before) = &self.before {
+        if let Some(context) = &self.adjustment_context {
+            let task = self.task_id().ok_or(HistoryUndoError::UnsafeRestore)?;
+            if AdjustmentContext::read(&tx, task)? != *context
+                || version <= instant(&context.task_version)? {
+                return Err(HistoryUndoError::Changed);
+            }
+        } else if let Some(before) = &self.before {
             verify_restoration_bounds(&tx, before)?;
             restore_session(&tx, before, self.after.is_some(), now)?;
         } else {
             // Undo Add: delete only the exact closed row admitted above.
+            let id = self.id.ok_or(HistoryUndoError::UnsafeRestore)?;
             if tx.execute("DELETE FROM sessions WHERE id = ?1 AND ended_at IS NOT NULL",
-                [self.id.to_string()])? != 1 {
+                [id.to_string()])? != 1 {
                 return Err(HistoryUndoError::Changed);
             }
         }
         match (&self.task_before, &self.task_after) {
-            (Some(before), Some(after)) => restore_adjustments(&tx, before, after)?,
+            (Some(before), Some(after)) => restore_adjustments(&tx, before, after, self.adjustment_context.as_ref().map(|_| now))?,
             (None, None) => {},
             _ => return Err(HistoryUndoError::UnsafeRestore),
         }
@@ -175,11 +239,7 @@ fn restore_session(conn: &Connection, before: &SessionSnapshot, exists: bool, no
     let id = row.id.to_string();
     let task = row.task_id.map(|task| task.to_string());
     let seconds = i64::try_from(row.duration_seconds).map_err(|_| HistoryUndoError::UnsafeRestore)?;
-    // A deleted boundary with an unclaimed notification must never be
-    // resurrected as a new pending effect. Fail closed rather than replay it.
-    if !exists && before.boundary_effect.as_ref().is_some_and(|(_, _, claimed)| claimed.is_none()) {
-        return Err(HistoryUndoError::UnsafeRestore);
-    }
+    // Closed history restoration must not enqueue obsolete Timer notifications.
     let affected = if exists {
         conn.execute(
             "UPDATE sessions SET task_id=?2, kind=?3, started_at=?4, ended_at=?5, duration_seconds=?6,
@@ -218,29 +278,35 @@ fn restore_session(conn: &Connection, before: &SessionSnapshot, exists: bool, no
     }
     if !exists {
         if let Some((kind, decided, claimed)) = &before.boundary_effect {
+            // A claim is an at-most-once admission marker, not a delivery
+            // receipt. Undo restores the historical decision but consumes
+            // any still-unclaimed obsolete notification without delivery.
             conn.execute(
                 "INSERT INTO pomodoro_boundary_effects (session_id,effect_kind,decided_at,notification_claimed_at)
-                 VALUES (?1,?2,?3,?4)", params![id,kind,decided,claimed],
+                 VALUES (?1,?2,?3,?4)", params![id,kind,decided,claimed.as_deref().unwrap_or(now)],
             )?;
         }
     }
     Ok(())
 }
 
-fn restore_adjustments(conn: &Connection, before: &TaskSnapshot, after: &TaskSnapshot) -> Result<(), HistoryUndoError> {
-    // At this stage the history mutation may append exactly one automatic
-    // floor adjustment; never erase unrelated manual or imported adjustments.
+fn restore_adjustments(conn: &Connection, before: &TaskSnapshot, after: &TaskSnapshot,
+    manual_version: Option<&str>) -> Result<(), HistoryUndoError> {
+    // Only the exact appended event is removed. Preserve every unrelated
+    // correction and restore period totals rather than adding a new delta.
     if before.id != after.id || !after.adjustments.starts_with(&before.adjustments) {
         return Err(HistoryUndoError::Changed);
     }
     let tail = &after.adjustments[before.adjustments.len()..];
     if tail.is_empty() { return Ok(()); }
-    if tail.len() != 1 || tail[0].provenance != "history_floor" {
+    let provenance = if manual_version.is_some() { "manual" } else { "history_floor" };
+    if tail.len() != 1 || tail[0].provenance != provenance {
         return Err(HistoryUndoError::UnsafeRestore);
     }
     if conn.execute(
-        "UPDATE tasks SET manual_time_adjustment_seconds=?2 WHERE id=?1 AND manual_time_adjustment_seconds=?3",
-        params![before.id.to_string(), before.balance(), after.balance()],
+        "UPDATE tasks SET manual_time_adjustment_seconds=?2, updated_at=COALESCE(?4,updated_at)
+         WHERE id=?1 AND manual_time_adjustment_seconds=?3",
+        params![before.id.to_string(), before.balance(), after.balance(), manual_version],
     )? != 1 { return Err(HistoryUndoError::Changed); }
     // The trigger appends an inverse balance entry. Undo removes just that
     // entry and the exact floor adjustment, restoring the prior period totals.
@@ -269,7 +335,7 @@ pub fn create_with_undo(conn: &mut Connection, task_id: TaskId, start: &str, end
     let task_before = TaskSnapshot::read(&tx, Some(task_id))?;
     let session = create_history_session_in_transaction(&tx, task_id, start, end, seconds, now)?;
     let receipt = HistoryUndoReceipt {
-        id: session.id, committed_at: now.to_owned(), before: None, after: SessionSnapshot::read(&tx, session.id)?,
+        id: Some(session.id), committed_at: now.to_owned(), adjustment_context: None, before: None, after: SessionSnapshot::read(&tx, session.id)?,
         task_before, task_after: TaskSnapshot::read(&tx, Some(task_id))?,
     };
     tx.commit()?;
@@ -284,7 +350,7 @@ pub fn edit_with_undo(conn: &mut Connection, id: SessionId, expected: &str, star
     let task_before = TaskSnapshot::read(&tx, task_id)?;
     let session = edit_history_session_in_transaction(&tx, id, expected, start, end, seconds, replace_uncertain, now)?;
     let receipt = HistoryUndoReceipt {
-        id, committed_at: now.to_owned(), before: Some(before), after: SessionSnapshot::read(&tx, id)?,
+        id: Some(id), committed_at: now.to_owned(), adjustment_context: None, before: Some(before), after: SessionSnapshot::read(&tx, id)?,
         task_before, task_after: TaskSnapshot::read(&tx, task_id)?,
     };
     tx.commit()?;
@@ -299,7 +365,7 @@ pub fn delete_with_undo(conn: &mut Connection, id: SessionId, expected: &str, no
     let task_before = TaskSnapshot::read(&tx, task_id)?;
     let session = delete_closed_session_in_transaction(&tx, id, expected, now)?;
     let receipt = HistoryUndoReceipt {
-        id, committed_at: now.to_owned(), before: Some(before), after: None,
+        id: Some(id), committed_at: now.to_owned(), adjustment_context: None, before: Some(before), after: None,
         task_before, task_after: TaskSnapshot::read(&tx, task_id)?,
     };
     tx.commit()?;

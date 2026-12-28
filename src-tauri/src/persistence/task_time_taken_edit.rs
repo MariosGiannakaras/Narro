@@ -1,7 +1,7 @@
 use crate::domain::ids::{ListId, TaskId};
 use crate::domain::tasks::{SetTaskTimeTakenInput, TaskRecord};
 use crate::persistence::task_metadata::{
-    set_task_time_taken_in_transaction, task_time_taken_seconds, TaskMetadataError,
+    set_task_time_taken_with_undo_in_transaction, task_time_taken_seconds, TaskMetadataError,
 };
 use crate::persistence::tasks::{get_task, TaskStoreError};
 use rusqlite::{Connection, TransactionBehavior};
@@ -95,6 +95,18 @@ pub fn set_non_live_task_time_taken_if_expected(
     total_seconds: u32,
     now: &str,
 ) -> Result<(TaskRecord, u64), TaskTimeTakenEditError> {
+    set_non_live_task_time_taken_with_undo(conn, task_id, expected_list_id, expected_total_seconds, total_seconds, now)
+        .map(|(task, effective, _)| (task, effective))
+}
+
+pub(crate) fn set_non_live_task_time_taken_with_undo(
+    conn: &mut Connection,
+    task_id: TaskId,
+    expected_list_id: ListId,
+    expected_total_seconds: u64,
+    total_seconds: u32,
+    now: &str,
+) -> Result<(TaskRecord, u64, Option<crate::persistence::history_undo::HistoryUndoReceipt>), TaskTimeTakenEditError> {
     let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
     let current = get_task(&tx, task_id)?;
     if current.list_id != expected_list_id {
@@ -118,7 +130,7 @@ pub fn set_non_live_task_time_taken_if_expected(
         });
     }
 
-    let task = set_task_time_taken_in_transaction(
+    let (task, receipt) = set_task_time_taken_with_undo_in_transaction(
         &tx,
         task_id,
         SetTaskTimeTakenInput { total_seconds },
@@ -126,7 +138,7 @@ pub fn set_non_live_task_time_taken_if_expected(
     )?;
     let effective = task_time_taken_seconds(&tx, task_id)?;
     tx.commit().map_err(TaskStoreError::from)?;
-    Ok((task, effective))
+    Ok((task, effective, receipt))
 }
 
 #[cfg(test)]

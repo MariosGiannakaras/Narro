@@ -183,6 +183,9 @@ pub fn awaiting_resume_for_current_open_work_session(
     awaiting_resume_for_open_work_session(conn, session.id)
 }
 
+/// A non-null claim is a terminal at-most-once admission marker, not proof
+/// of delivery. History Undo may retire a restored obsolete boundary's
+/// notification without dispatching it.
 pub fn claim_pending_notifications(
     conn: &mut Connection,
     claimed_at: &str,

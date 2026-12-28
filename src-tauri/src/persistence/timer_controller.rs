@@ -466,6 +466,18 @@ impl TimerController {
         now_ms: u64,
         wall_time: &str,
     ) -> Result<TimerSessionPayload, TimerControllerError> {
+        self.set_time_taken_while_paused_with_undo(expected_task_id, expected_total_seconds, input, now_ms, wall_time)
+            .map(|(payload, _)| payload)
+    }
+
+    pub(crate) fn set_time_taken_while_paused_with_undo(
+        &mut self,
+        expected_task_id: TaskId,
+        expected_total_seconds: u64,
+        input: SetTaskTimeTakenInput,
+        now_ms: u64,
+        wall_time: &str,
+    ) -> Result<(TimerSessionPayload, Option<crate::persistence::history_undo::HistoryUndoReceipt>), TimerControllerError> {
         let next_revision = self.next_revision()?;
         let updated = self.runtime.set_time_taken_while_paused(
             &mut self.connection,
@@ -475,14 +487,15 @@ impl TimerController {
             now_ms,
             wall_time,
         )?;
-        Ok(self.publish(
+        let payload = self.publish(
             next_revision,
             updated.runtime,
             TimerSessionChange::TimeTakenRebased {
                 task_id: expected_task_id,
                 total_seconds: updated.time_taken_seconds,
             },
-        ))
+        );
+        Ok((payload, updated.history_undo))
     }
 
     fn simple_transition<F>(

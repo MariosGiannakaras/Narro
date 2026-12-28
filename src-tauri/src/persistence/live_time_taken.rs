@@ -3,7 +3,7 @@ use crate::domain::sessions::{SessionKind, SessionSource};
 use crate::domain::tasks::{SetTaskTimeTakenInput, TaskRecord};
 use crate::persistence::sessions::{get_session, SessionStoreError};
 use crate::persistence::task_metadata::{
-    set_task_time_taken_in_transaction, task_time_taken_seconds, TaskMetadataError,
+    set_task_time_taken_with_undo_in_transaction, task_time_taken_seconds, TaskMetadataError,
 };
 use crate::persistence::timer_runtime::{load_runtime_checkpoint, TimerRuntimeStoreError};
 use crate::timer::runtime::{TimerRuntime, TimerRuntimeError, TimerRuntimeSnapshot};
@@ -16,6 +16,7 @@ pub struct LiveTimeTakenUpdate {
     pub runtime: TimerRuntimeSnapshot,
     pub task: TaskRecord,
     pub time_taken_seconds: u64,
+    pub(crate) history_undo: Option<crate::persistence::history_undo::HistoryUndoReceipt>,
 }
 
 #[derive(Debug)]
@@ -181,7 +182,7 @@ impl TimerRuntime {
             });
         }
 
-        let task = set_task_time_taken_in_transaction(&tx, task_id, input, wall_time)?;
+        let (task, history_undo) = set_task_time_taken_with_undo_in_transaction(&tx, task_id, input, wall_time)?;
         let time_taken_seconds = task_time_taken_seconds(&tx, task_id)?;
         tx.commit()?;
 
@@ -189,6 +190,7 @@ impl TimerRuntime {
             runtime,
             task,
             time_taken_seconds,
+            history_undo,
         })
     }
 }
