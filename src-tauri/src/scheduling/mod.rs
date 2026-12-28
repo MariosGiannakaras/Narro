@@ -218,11 +218,48 @@ pub(crate) fn local_date_at(timestamp: Timestamp, timezone: &str) -> Result<Naiv
 /// midnight advances to the first compatible instant, a fold uses the first.
 pub(crate) fn next_day_boundary(now: Timestamp, timezone: &str) -> Result<Timestamp, SchedulingError> {
     let tomorrow = checked_add_days(local_date_at(now, timezone)?, 1)?;
-    let midnight = jiff_local_datetime(tomorrow, NaiveTime::MIN)?;
+    day_start(tomorrow, timezone)
+}
+
+fn day_start(day: NaiveDate, timezone: &str) -> Result<Timestamp, SchedulingError> {
+    let midnight = jiff_local_datetime(day, NaiveTime::MIN)?;
     resolve_timezone(timezone)?
         .to_ambiguous_timestamp(midnight)
         .compatible()
         .map_err(|_| SchedulingError::TimezoneConversionFailed)
+}
+
+/// Date-only deadlines expire at the following display-day boundary.
+/// Explicit times keep their original zone. Lanes and Focus never consult this.
+pub(crate) fn deadline_instant(
+    value: &TaskSchedule,
+    display_timezone: &str,
+) -> Result<Option<Timestamp>, SchedulingError> {
+    match value {
+        TaskSchedule::None => Ok(None),
+        TaskSchedule::DateOnly { local_date } => {
+            day_start(checked_add_days(parse_local_date(local_date)?, 1)?, display_timezone).map(Some)
+        }
+        TaskSchedule::LocalDateTime { local_date, local_time, timezone } => {
+            resolve_local_datetime_strict(parse_local_date(local_date)?, parse_local_time(local_time)?, timezone).map(Some)
+        }
+    }
+}
+
+pub(crate) fn do_date_after_deadline(
+    schedule: &TaskSchedule,
+    deadline: &TaskSchedule,
+    display_timezone: &str,
+) -> Result<bool, SchedulingError> {
+    let Some(end) = deadline_instant(deadline, display_timezone)? else { return Ok(false); };
+    let start = match schedule {
+        TaskSchedule::None => return Ok(false),
+        TaskSchedule::DateOnly { local_date } => day_start(parse_local_date(local_date)?, display_timezone)?,
+        TaskSchedule::LocalDateTime { local_date, local_time, timezone } => {
+            resolve_local_datetime_strict(parse_local_date(local_date)?, parse_local_time(local_time)?, timezone)?
+        }
+    };
+    Ok(start > end || (start == end && matches!(deadline, TaskSchedule::DateOnly { .. })))
 }
 
 pub fn monday_of_week(local_date: NaiveDate) -> Result<NaiveDate, SchedulingError> {
@@ -396,6 +433,24 @@ mod tests {
     use super::*;
     use crate::domain::ids::{ListId, TaskId};
 
+    #[test]
+    fn compare_planning_dates_at_their_actual_boundaries() {
+        let day = |s: &str| TaskSchedule::DateOnly { local_date: s.into() };
+        let timed = |time: &str, zone: &str| TaskSchedule::LocalDateTime {
+            local_date: "2026-03-29".into(), local_time: time.into(), timezone: zone.into(),
+        };
+        let zone = "Europe/Athens";
+        let due = day("2026-03-29");
+        assert_eq!(deadline_instant(&due, zone).unwrap(), Some(timestamp("2026-03-29T21:00:00Z")));
+        assert!(!do_date_after_deadline(&due, &due, zone).unwrap());
+        assert!(do_date_after_deadline(&day("2026-03-30"), &due, zone).unwrap());
+        assert!(!do_date_after_deadline(&TaskSchedule::None, &due, zone).unwrap());
+        let expiry = timed("10:00", zone);
+        assert!(!do_date_after_deadline(&timed("07:00", "UTC"), &expiry, zone).unwrap());
+        assert!(do_date_after_deadline(&timed("07:01", "UTC"), &expiry, zone).unwrap());
+        assert!(deadline_instant(&timed("03:30", zone), zone).is_err());
+    }
+
     fn date(value: &str) -> NaiveDate {
         NaiveDate::parse_from_str(value, "%Y-%m-%d").unwrap()
     }
@@ -419,6 +474,7 @@ mod tests {
             manual_time_adjustment_seconds: 0,
             schedule_kind: ScheduleKind::None,
             auto_move_do_date: true,
+            deadline: TaskSchedule::None,
             scheduled_local_date: None,
             scheduled_local_time: None,
             schedule_timezone: None,

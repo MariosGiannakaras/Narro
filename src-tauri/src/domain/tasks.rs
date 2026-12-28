@@ -24,6 +24,8 @@ pub struct TaskRecord {
     pub schedule_kind: ScheduleKind,
     #[serde(default = "default_do_date_movement")]
     pub auto_move_do_date: bool,
+    #[serde(default)]
+    pub deadline: TaskSchedule,
     pub scheduled_local_date: Option<String>,
     pub scheduled_local_time: Option<String>,
     pub schedule_timezone: Option<String>,
@@ -55,9 +57,10 @@ pub struct TaskDestination {
     pub manual_lane: PlanningLane,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind")]
 pub enum TaskSchedule {
+    #[default]
     #[serde(rename = "none")]
     None,
     #[serde(rename = "date_only")]

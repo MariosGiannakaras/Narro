@@ -16,6 +16,7 @@ import { useScheduleFormDraft } from "./useScheduleFormDraft";
 import { listenForBoardInvalidation } from "./boardInvalidation";
 import {
   getTaskScheduleEditor,
+  previewBoardTaskDates,
   removeTaskRecurrence,
   resolveTaskScheduleShortcut,
   saveTaskRecurrence,
@@ -106,6 +107,7 @@ function inferPreset(rule: BoardRecurrenceRule): RecurrencePreset {
 
 type ScheduleForm = {
   autoMoveDoDate: boolean;
+  deadlineDate: string; deadlineTime: string; deadlineZone: string;
   localDate: string; useTime: boolean; localTime: string; timezone: string;
 };
 type RepeatForm = {
@@ -117,7 +119,8 @@ type RepeatForm = {
 function isScheduleForm(value: unknown): value is ScheduleForm {
   if (!value || typeof value !== "object") return false;
   const form = value as Partial<ScheduleForm>;
-  return typeof form.autoMoveDoDate === "boolean" && typeof form.localDate === "string" && typeof form.useTime === "boolean"
+  return typeof form.deadlineDate === "string" && typeof form.deadlineTime === "string"
+    && typeof form.deadlineZone === "string" && typeof form.autoMoveDoDate === "boolean" && typeof form.localDate === "string" && typeof form.useTime === "boolean"
     && typeof form.localTime === "string" && typeof form.timezone === "string";
 }
 function isRepeatForm(value: unknown): value is RepeatForm {
@@ -200,6 +203,9 @@ export function TaskScheduleDialog({
   const [committed, setCommitted] = useState(false);
   const [calendarStep, setCalendarStep] = useState<"date" | "details">("date");
   const [returnToDetails, setReturnToDetails] = useState(false);
+  const calendarButton = useRef<HTMLButtonElement>(null);
+  const repeatButton = useRef<HTMLButtonElement>(null);
+  const [repeatOpen, setRepeatOpen] = useState(!inline);
   const [todayLocalDate, setTodayLocalDate] = useState<string | null>(null);
   // Destructive intent is deliberately local and must be reconfirmed after
   // navigation or reload. It is not part of either shared draft form.
@@ -207,15 +213,38 @@ export function TaskScheduleDialog({
   const [deleteExisting, setDeleteExisting] = useState(false);
   const generatedOccurrence = snapshot?.recurrenceParentTaskId != null;
   const existingRule = snapshot?.recurrence ?? null;
+  const deadlineInitial = scheduleDraft(snapshot?.deadline ?? { kind: "none" });
   const scheduleInitial = scheduleDraft(snapshot?.schedule ?? { kind: "none" });
   const scheduleForm = useScheduleFormDraft<ScheduleForm>(
     snapshot ? { taskId, listId, field: "schedule", base: JSON.stringify({
       schedule: snapshot.schedule, parentTaskId: snapshot.recurrenceParentTaskId,
-      autoMoveDoDate: snapshot.autoMoveDoDate ?? true,
+      autoMoveDoDate: snapshot.autoMoveDoDate ?? true, deadline: snapshot.deadline ?? { kind: "none" },
     }) } : null,
-    { ...scheduleInitial, autoMoveDoDate: snapshot?.autoMoveDoDate ?? true, timezone: scheduleInitial.timezone || displayTimezone }, isScheduleForm, !inline,
+    { ...scheduleInitial, deadlineDate: deadlineInitial.localDate, deadlineTime: deadlineInitial.localTime,
+      deadlineZone: deadlineInitial.timezone || displayTimezone, autoMoveDoDate: snapshot?.autoMoveDoDate ?? true, timezone: scheduleInitial.timezone || displayTimezone }, isScheduleForm, !inline,
   );
   const { localDate: scheduleLocalDate, useTime: scheduleUseTime, localTime: scheduleLocalTime, timezone: scheduleTimezone } = scheduleForm.form;
+  const { deadlineDate, deadlineTime, deadlineZone } = scheduleForm.form;
+  const dates = useMemo(() => ({
+    schedule: scheduleFromDraft(scheduleLocalDate.trim(), scheduleUseTime, scheduleLocalTime.trim(), scheduleTimezone),
+    deadline: scheduleFromDraft(deadlineDate, Boolean(deadlineTime), deadlineTime, deadlineZone),
+    displayTimezone,
+  }), [scheduleLocalDate, scheduleUseTime, scheduleLocalTime, scheduleTimezone,
+    deadlineDate, deadlineTime, deadlineZone, displayTimezone]);
+  const [preview, setPreview] = useState<{ input: typeof dates; warning: boolean; error?: string } | null>(null);
+  const [previewAttempt, setPreviewAttempt] = useState(0);
+  const checkDeadline = dates.deadline !== null && dates.deadline.kind !== "none" && dates.schedule !== null;
+  useEffect(() => {
+    if (!checkDeadline || !dates.schedule || !dates.deadline) return;
+    let disposed = false;
+    void previewBoardTaskDates(dates.schedule, dates.deadline, dates.displayTimezone)
+      .then(warning => { if (!disposed) setPreview({ input: dates, warning }); })
+      .catch((failure: unknown) => {
+        if (!disposed) setPreview({ input: dates, warning: false, error: formatInvokeError(failure) });
+      });
+    return () => { disposed = true; };
+  }, [dates, checkDeadline, previewAttempt]);
+  const previewReady = !checkDeadline || (preview?.input === dates && !preview.error);
   const repeatForm = useScheduleFormDraft<RepeatForm>(
     snapshot && !generatedOccurrence ? { taskId, listId, field: "recurrence", base: JSON.stringify({
       ruleId: existingRule?.id ?? null, updatedAt: existingRule?.updatedAt ?? null,
@@ -272,7 +301,8 @@ export function TaskScheduleDialog({
           return;
         }
         setSnapshot(value);
-        setCalendarStep(value.schedule.kind === "none" && value.recurrence === null ? "date" : "details");
+        setCalendarStep(!inline && value.schedule.kind === "none" && value.recurrence === null ? "date" : "details");
+        setRepeatOpen(!inline);
         setReturnToDetails(false);
         scheduleForm.resetLocal();
         repeatForm.resetLocal();
@@ -285,7 +315,7 @@ export function TaskScheduleDialog({
     return () => {
       disposed = true;
     };
-  }, [displayTimezone, listId, taskId, loadAttempt]);
+  }, [displayTimezone, listId, taskId, loadAttempt, inline]);
 
   useEffect(() => {
     if (!inline || !snapshot) return;
@@ -390,13 +420,9 @@ export function TaskScheduleDialog({
   const saveSchedule = async () => {
     if (!snapshot || !scheduleForm.ready || scheduleForm.conflict || scheduleForm.error
       || pending || operationRef.current || committedRef.current) return;
-    const schedule = scheduleFromDraft(
-      scheduleLocalDate.trim(),
-      scheduleUseTime,
-      scheduleLocalTime.trim(),
-      scheduleTimezone,
-    );
-    if (!schedule) {
+    const { schedule, deadline } = dates;
+    if (!previewReady) return;
+    if (!schedule || !deadline) {
       setMutationError("Choose a valid local date and optional 24-hour local time.");
       return;
     }
@@ -405,18 +431,19 @@ export function TaskScheduleDialog({
     setMutationError(null);
     try {
       const movement = { expected: snapshot.autoMoveDoDate ?? true, enabled: scheduleForm.form.autoMoveDoDate };
-      const staged = await scheduleForm.prepare({ kind: "schedule", schedule, movement });
+      const details = { movement, expectedDeadline: snapshot.deadline ?? { kind: "none" as const }, deadline };
+      const staged = await scheduleForm.prepare({ kind: "schedule", schedule, details });
       if (!staged) return;
       await updateTaskSchedule({
         taskId,
         listId,
         expectedSchedule: snapshot.schedule,
-        movement,
+        details,
         schedule,
         draftRevision: staged.revision,
       });
       staged.committed();
-      await finishCommitted(schedule.kind === "none" ? "Task schedule cleared." : "Task schedule saved.");
+      await finishCommitted(schedule.kind === "none" && deadline.kind === "none" ? "Task schedule cleared." : "Task schedule saved.");
     } catch (failure: unknown) {
       setMutationError(formatInvokeError(failure));
       scheduleForm.refresh();
@@ -602,8 +629,11 @@ export function TaskScheduleDialog({
         if (inline && calendarStep === "date" && returnToDetails) {
           setReturnToDetails(false);
           setCalendarStep("details");
-        }
-        else closePreservingDrafts();
+          calendarButton.current?.focus();
+        } else if (inline && repeatOpen) {
+          setRepeatOpen(false);
+          repeatButton.current?.focus();
+        } else closePreservingDrafts();
       }
       return;
     }
@@ -691,7 +721,7 @@ export function TaskScheduleDialog({
           <div className="task-schedule-dialog__content">
             {mutationError ? <div className="task-schedule-dialog__error type-metadata" role="alert">{mutationError}</div> : null}
 
-            {calendarStep === "date" ? (
+            {(inline || calendarStep === "date") && (
               <section className="task-schedule-dialog__calendar-step" aria-label="Pick a schedule date">
                 <div className="task-schedule-dialog__shortcuts" aria-label="Schedule shortcuts">
                 {([
@@ -713,28 +743,42 @@ export function TaskScheduleDialog({
                 ))}
               </div>
 
-                <ScheduleCalendarStep
+                {inline && <button type="button" ref={calendarButton}
+                  className="task-schedule-dialog__text-action motion-interactive"
+                  data-task-schedule-control="pick-date" disabled={pending}
+                  aria-expanded={calendarStep === "date"}
+                  onClick={() => {
+                    setReturnToDetails(calendarStep !== "date");
+                    setCalendarStep(calendarStep === "date" ? "details" : "date");
+                  }}>{calendarStep === "date" ? "Hide calendar" : "Pick date"}</button>}
+                {calendarStep === "date" && <ScheduleCalendarStep
                   selectedDate={scheduleLocalDate}
                   todayDate={todayLocalDate}
                   disabled={pending}
                   onSelect={(localDate) => {
                     setScheduleLocalDate(localDate);
+                    if (inline) {
+                      setCalendarStep("details");
+                      setReturnToDetails(false);
+                      calendarButton.current?.focus();
+                    }
                   }}
-                />
+                />}
               </section>
-            ) : (
+            )}
+            {(inline || calendarStep === "details") && (
               <>
-                <button
+                {!inline && <button
                   type="button"
                   className="task-schedule-dialog__pick-date motion-interactive"
                   data-task-schedule-control="pick-date"
                   disabled={pending}
                   onClick={() => { setReturnToDetails(true); setCalendarStep("date"); }}
-                ><ActionIcon name="chevron-left" /> PICK DATE</button>
+                ><ActionIcon name="chevron-left" /> PICK DATE</button>}
             <section className="task-schedule-dialog__section" aria-labelledby="task-schedule-section-title">
               <div className="task-schedule-dialog__section-heading">
                 <div>
-                  <h3 id="task-schedule-section-title">Schedule</h3>
+                  <h3 id="task-schedule-section-title">Do Date</h3>
                   <p className="type-metadata">{scheduleDescription}</p>
                 </div>
                 <button
@@ -832,12 +876,44 @@ export function TaskScheduleDialog({
                 Tasks with a time use {scheduleTimezone || displayTimezone}. Tasks without a time stay on the calendar day you select.
               </p>
 
+              <fieldset className="task-schedule-dialog__deadline" disabled={pending || committed || draftsBusy || scheduleConflict}>
+                <legend>Deadline</legend>
+                <label>Date
+                  <input type="date" value={deadlineDate} data-task-schedule-control="deadline"
+                    onChange={event => {
+                      scheduleForm.set("deadlineDate", event.target.value);
+                      if (!event.target.value) scheduleForm.set("deadlineTime", "");
+                    }} />
+                </label>
+                {deadlineDate && <>
+                  <label>Time (optional)
+                    <input type="time" step="60" value={deadlineTime} data-task-schedule-control="deadline-time"
+                      onChange={event => scheduleForm.set("deadlineTime", event.target.value)} />
+                  </label>
+                  <span className="type-metadata">{deadlineTime ? deadlineZone : "End of day · " + displayTimezone}</span>
+                  <button type="button" className="task-schedule-dialog__text-action" onClick={() => {
+                    scheduleForm.set("deadlineDate", "");
+                    scheduleForm.set("deadlineTime", "");
+                    scheduleForm.set("deadlineZone", displayTimezone);
+                  }}>Remove deadline</button>
+                </>}
+              </fieldset>
+              {checkDeadline && preview?.input === dates && (preview.error
+                ? <p className="task-schedule-dialog__error type-metadata" role="alert">
+                    {preview.error} <button type="button" onClick={() => {
+                      setPreview(null);
+                      setPreviewAttempt(attempt => attempt + 1);
+                    }}>Retry date check</button>
+                  </p>
+                : preview.warning && <p role="status" className="task-schedule-dialog__warning type-metadata">
+                    The Do Date is after the deadline. Saving keeps both dates.
+                  </p>)}
               <div className="task-schedule-dialog__section-actions">
                 <button
                   type="button"
                   className="task-schedule-dialog__primary motion-interactive"
                   data-task-schedule-control="save-schedule"
-                  disabled={pending || committed || draftsBusy || scheduleConflict || Boolean(scheduleForm.error)}
+                  disabled={pending || !previewReady || committed || draftsBusy || scheduleConflict || Boolean(scheduleForm.error)}
                   onClick={() => void saveSchedule()}
                 >
                   Save schedule
@@ -848,18 +924,25 @@ export function TaskScheduleDialog({
             <section className="task-schedule-dialog__section" aria-labelledby="task-recurrence-section-title">
               <div className="task-schedule-dialog__section-heading">
                 <div>
-                  <h3 id="task-recurrence-section-title">Repeat</h3>
-                  <p className="type-metadata">
+                  <h3 id="task-recurrence-section-title">{inline ? (
+                    <button type="button" ref={repeatButton} aria-expanded={repeatOpen}
+                      className="task-schedule-dialog__text-action motion-interactive"
+                      data-task-recurrence-control="expand" disabled={pending}
+                      onClick={() => setRepeatOpen(value => !value)}>
+                      {repeatOpen ? "Hide repeat options" : existingRule ? "Repeat · Edit rule" : "Repeat"}
+                    </button>
+                  ) : "Repeat"}</h3>
+                  {repeatOpen && <p className="type-metadata">
                     {generatedOccurrence
                       ? "This date is part of a repeating task. You can reschedule this occurrence without changing the repeat rule."
                       : existingRule
                         ? "Update how this task repeats. Previously edited tasks and tasks with recorded history are kept."
                         : "Choose how often to repeat this task. Upcoming copies will be added as their dates approach."}
-                  </p>
+                  </p>}
                 </div>
               </div>
 
-              {!generatedOccurrence ? (
+              {repeatOpen && !generatedOccurrence ? (
                 <div className="task-schedule-dialog__recurrence-form">
                   <label>
                     <span className="type-metadata">Pattern</span>
@@ -1115,9 +1198,9 @@ export function TaskScheduleDialog({
             disabled={pending || draftsBusy}
             onClick={() => void discardAndClose()}
           >
-            {inline ? "Discard drafts" : "Cancel"}
+            {inline ? "Cancel and discard drafts" : "Cancel"}
           </button>
-          {snapshot && draftReady && calendarStep === "date" ? (
+          {!inline && snapshot && draftReady && calendarStep === "date" ? (
             <button
               type="button"
               className="task-schedule-dialog__primary motion-interactive"

@@ -114,3 +114,9 @@ export function resolveVisibleDateTimePreferences(
     timeZone: resolved.timeZone,
   };
 }
+
+export function formatDeadline(value: import("./taskScheduleApi").TaskSchedule | undefined): string | null {
+  if (!value || value.kind === "none") return null;
+  return value.kind === "date_only" ? formatVisibleDate(value.local_date)
+    : formatVisibleDateTime(value.local_date, value.local_time) + " · " + value.timezone;
+}

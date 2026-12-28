@@ -41,6 +41,7 @@ export type TaskScheduleEditorSnapshot = {
   listId: string;
   schedule: TaskSchedule;
   autoMoveDoDate?: boolean;
+  deadline?: TaskSchedule;
   updatedAt: string;
   recurrenceParentTaskId: string | null;
   recurrence: BoardRecurrenceRule | null;
@@ -101,12 +102,20 @@ async function committedScheduleMutation<T>(
   return result;
 }
 
+export function previewBoardTaskDates(schedule: TaskSchedule, deadline: TaskSchedule, displayTimezone: string) {
+  return invoke<boolean>("preview_board_task_dates", { schedule, deadline, displayTimezone });
+}
+
 export function updateTaskSchedule(request: {
   draftRevision?: string | null;
   taskId: string;
   listId: string;
   expectedSchedule: TaskSchedule;
-  movement: { expected: boolean; enabled: boolean };
+  details: {
+    movement: { expected: boolean; enabled: boolean };
+    expectedDeadline: TaskSchedule;
+    deadline: TaskSchedule;
+  };
   schedule: TaskSchedule;
 }): Promise<void> {
   return committedScheduleMutation<void>("update_list_board_task_schedule", request);

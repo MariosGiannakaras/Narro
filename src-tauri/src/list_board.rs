@@ -1,7 +1,7 @@
 use crate::domain::ids::{ListId, RecurrenceRuleId, TaskId};
 use crate::domain::model::{PlanningLane, RecurrenceUnit};
 use crate::domain::recurrence::RecurrenceRuleRecord;
-use crate::domain::tasks::TaskRecord;
+use crate::domain::tasks::{TaskRecord, TaskSchedule};
 use crate::error::{CommandError, CommandResult};
 use crate::persistence;
 use crate::persistence::lists::{active_lists, ListStoreError};
@@ -92,7 +92,9 @@ pub struct ListBoardTask {
     pub recurrence_rule_id: Option<RecurrenceRuleId>,
     pub recurrence_cadence: Option<RecurrenceCadence>,
     pub recurrence_parent_task_id: Option<TaskId>,
-    /// Legacy visual late-Do-Date marker until the independent Deadline projection.
+    pub deadline: TaskSchedule,
+    /// Date in the board's display zone for local-calendar age labels.
+    pub deadline_display_date: Option<String>,
     pub is_overdue: bool,
     pub do_date_late: bool,
     pub focus_eligibility: FocusEligibility,
@@ -252,6 +254,9 @@ struct ProjectedTask {
     subtask_completed_count: u64,
     recurrence_cadence: Option<RecurrenceCadence>,
     planning: scheduling::TaskPlanningProjection,
+    deadline_display_date: Option<String>,
+    deadline_overdue: bool,
+    next_deadline_ms: Option<i64>,
 }
 
 #[derive(Default)]
@@ -313,7 +318,9 @@ impl LaneAccumulator {
                 recurrence_rule_id: projected.task.recurrence_rule_id,
                 recurrence_cadence: projected.recurrence_cadence,
                 recurrence_parent_task_id: projected.task.recurrence_parent_task_id,
-                is_overdue: projected.planning.do_date_late,
+                deadline: projected.task.deadline,
+                deadline_display_date: projected.deadline_display_date,
+                is_overdue: projected.deadline_overdue,
                 do_date_late: projected.planning.do_date_late,
                 focus_eligibility: projected.planning.focus_eligibility,
                 completed_at: projected.task.completed_at,
@@ -478,7 +485,20 @@ fn project_task(
     } else {
         None
     };
+    let due = scheduling::deadline_instant(&task.deadline, display_timezone)?;
+    let deadline_display_date = match (&task.deadline, due) {
+        (TaskSchedule::DateOnly { local_date }, _) => Some(local_date.clone()),
+        (_, Some(at)) => Some(display_local_date(at, display_timezone)?),
+        _ => None,
+    };
+    let active = task.completed_at.is_none() && task.archived_at.is_none()
+        && task.recurrence_rule_id.is_none();
+    let deadline_overdue = active && due.is_some_and(|at| now >= at);
+    let next_deadline_ms = due.filter(|at| active && *at > now).map(|at| at.as_millisecond());
     Ok(ProjectedTask {
+        deadline_display_date,
+        deadline_overdue,
+        next_deadline_ms,
         list_rank,
         task,
         list_title,
@@ -556,6 +576,9 @@ pub fn load_at(
                     now,
                     &display_timezone,
                 )?;
+                if let Some(at) = projected.next_deadline_ms {
+                    next_planning_transition_ms = next_planning_transition_ms.min(at);
+                }
                 if let Some(at) = projected.planning.next_do_transition_ms {
                     next_planning_transition_ms = next_planning_transition_ms.min(at);
                 }
@@ -1211,7 +1234,31 @@ mod tests {
             projected.scheduled_local_date.as_deref(),
             Some("2026-09-07")
         );
-        assert!(projected.is_overdue);
+        assert!(projected.do_date_late);
+        assert!(!projected.is_overdue, "a late Do Date is not a missed deadline");
+    }
+
+    #[test]
+    fn independent_deadline_expires_at_local_day_end_without_changing_admission() {
+        let mut conn = setup();
+        let list = create_named_list(&mut conn, "Work", None);
+        let task = add_task(&mut conn, list, "Deadline only", PlanningLane::Backlog, None);
+        conn.execute("UPDATE tasks SET deadline_local_date='2026-03-29' WHERE id=?1", [task.to_string()]).unwrap();
+        let before = load_at(&conn, Some(list), "2026-03-29T20:59:59Z".parse().unwrap(), "Europe/Athens").unwrap();
+        assert!(!before.backlog.tasks[0].is_overdue);
+        let boundary: Timestamp = "2026-03-29T21:00:00Z".parse().unwrap();
+        assert_eq!(before.next_planning_transition_ms, boundary.as_millisecond());
+        let after = load_at(&conn, Some(list), boundary, "Europe/Athens").unwrap();
+        assert!(after.backlog.tasks[0].is_overdue);
+        assert_eq!(after.backlog.tasks[0].focus_eligibility, FocusEligibility::NotToday);
+        assert!(after.done.tasks.is_empty());
+        conn.execute("UPDATE tasks SET deadline_local_date='2026-03-30', deadline_local_time='01:30',
+            deadline_timezone='Europe/Athens' WHERE id=?1", [task.to_string()]).unwrap();
+        let timed = load_at(&conn, None, boundary, "UTC").unwrap();
+        let due: Timestamp = "2026-03-29T22:30:00Z".parse().unwrap();
+        assert_eq!(timed.next_planning_transition_ms, due.as_millisecond());
+        assert_eq!(timed.backlog.tasks[0].deadline_display_date.as_deref(), Some("2026-03-29"));
+        assert!(load_at(&conn, None, due, "UTC").unwrap().backlog.tasks[0].is_overdue);
     }
 
     #[test]

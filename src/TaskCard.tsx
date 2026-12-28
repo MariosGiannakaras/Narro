@@ -2,7 +2,7 @@ import { formatTaskDuration as formatTimeTaken } from "./taskDuration";
 import { ActionIcon, type ActionIconName } from "./ActionIcon";
 import type { CSSProperties, FormEvent, KeyboardEvent } from "react";
 import { useLayoutEffect, useRef } from "react";
-import { formatVisibleDate, formatVisibleDateTime } from "./dateTimeFormat";
+import { formatDeadline, formatVisibleDate, formatVisibleDateTime } from "./dateTimeFormat";
 import type { BoardSubtask, ListBoardTask } from "./listBoardApi";
 import { Menu, MenuItem, Tooltip } from "./overlayPrimitives";
 import { TaskNotes } from "./TaskNotes";
@@ -716,6 +716,10 @@ export function TaskCard({
 }: TaskCardProps) {
   const state = fixtureState ?? derivedState(task);
   const scheduled = scheduleLabel(task);
+  const deadlineLabel = formatDeadline(task.deadline);
+  const datesLabel = deadlineLabel
+    ? [scheduled && "Do " + scheduled, "Deadline " + deadlineLabel].filter(Boolean).join(" · ")
+    : scheduled;
   const repeatStatus = recurrenceLabel(task);
   const isFixtureOnly = fixtureState !== undefined;
   const showBaseContent = state !== "inline_create";
@@ -754,7 +758,7 @@ export function TaskCard({
   const liveLabel = liveStateLabel(liveState);
   const scheduleStateLabel = task.isOverdue
     ? repeatStatus ? `Overdue · ${repeatStatus}` : "Overdue"
-    : repeatStatus ? `Scheduled · ${repeatStatus}` : "Scheduled";
+    : !scheduled && deadlineLabel ? repeatStatus : repeatStatus ? `Scheduled · ${repeatStatus}` : "Scheduled";
 
   return (
     <article
@@ -862,26 +866,28 @@ export function TaskCard({
             </div>
           )}
 
-          {scheduled ? (
+          {datesLabel ? (
             onScheduleEdit ? (
               <button
                 type="button"
                 className="list-board-task__schedule list-board-task__schedule-button type-metadata motion-interactive"
                 data-overdue={task.isOverdue ? "true" : "false"}
                 data-task-schedule-control="open"
+                data-deadline={deadlineLabel ? "true" : undefined}
+                title={deadlineLabel ? datesLabel : undefined}
                 disabled={interactionDisabled}
-                aria-label={`Edit task schedule: ${scheduled}${repeatStatus ? `, ${repeatStatus}` : ""}`}
+                aria-label={`Edit task schedule: ${task.isOverdue ? "Overdue · " : ""}${datesLabel}${repeatStatus ? `, ${repeatStatus}` : ""}`}
                 draggable={false}
                 onPointerDown={(event) => event.stopPropagation()}
                 onClick={onScheduleEdit}
               >
-                <span>{scheduleStateLabel}</span>
-                <span>{scheduled}</span>
+                {scheduleStateLabel && <span>{scheduleStateLabel}</span>}
+                <span>{datesLabel}</span>
               </button>
             ) : (
-              <div className="list-board-task__schedule type-metadata" data-overdue={task.isOverdue ? "true" : "false"}>
-                <span>{scheduleStateLabel}</span>
-                <span>{scheduled}</span>
+              <div className="list-board-task__schedule type-metadata" data-overdue={task.isOverdue ? "true" : "false"} data-deadline={deadlineLabel ? "true" : undefined}>
+                {scheduleStateLabel && <span>{scheduleStateLabel}</span>}
+                <span>{datesLabel}</span>
               </div>
             )
           ) : null}
@@ -895,7 +901,7 @@ export function TaskCard({
               <span className="list-board-task__live-state">
                 {liveLabel}{repeatStatus ? ` · ${repeatStatus}` : ""}
               </span>
-            ) : onScheduleEdit && !scheduled ? (
+            ) : onScheduleEdit && !datesLabel ? (
               <button
                 type="button"
                 className="list-board-task__schedule-trigger motion-interactive"
@@ -911,7 +917,7 @@ export function TaskCard({
                     ? "Occurrence · Schedule"
                     : "Schedule / Repeat"}
               </button>
-            ) : repeatStatus && !scheduled ? (
+            ) : repeatStatus && !datesLabel ? (
               <span className="list-board-task__recurrence-marker">{repeatStatus}</span>
             ) : <span />}
             <span className="list-board-task__times">

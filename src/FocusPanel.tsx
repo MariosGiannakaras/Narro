@@ -6,7 +6,7 @@ import { createPortal, flushSync } from "react-dom";
 import { InlineTaskEditorMount, useInlineTaskEditorHost } from "./InlineTaskEditorMount";
 import { invoke } from "@tauri-apps/api/core";
 import { type PointerEvent as ReactPointerEvent, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { formatVisibleDate, formatVisibleTime } from "./dateTimeFormat";
+import { formatDeadline, formatVisibleDate, formatVisibleTime } from "./dateTimeFormat";
 import { focusOverdueAge } from "./focusOverdueAge";
 import { usePlanningClock } from "./usePlanningClock";
 import { listenForBoardInvalidation } from "./boardInvalidation";
@@ -189,8 +189,10 @@ function FocusTaskRow({
 }: FocusTaskRowProps) {
   const [moreOpen, setMoreOpen] = useState(false);
   const schedule = taskScheduleLabel(task);
-  const overdueAge = task.isOverdue && (!fixtureMode || allowFixtureOverdueAge) && task.scheduledLocalDate
-    ? focusOverdueAge(task.scheduledLocalDate, displayTimezone, nowForOverdueAge)
+  const deadlineLabel = formatDeadline(task.deadline);
+  const ageDate = task.deadlineDisplayDate ?? (fixtureMode ? task.scheduledLocalDate : null);
+  const overdueAge = task.isOverdue && (!fixtureMode || allowFixtureOverdueAge) && ageDate
+    ? focusOverdueAge(ageDate, displayTimezone, nowForOverdueAge)
     : null;
   const ordinary = !done;
 
@@ -257,13 +259,14 @@ function FocusTaskRow({
               </span>
             ) : null}
           </div>
-          <div className="focus-panel__task-meta type-metadata">
+          <div className="focus-panel__task-meta type-metadata" data-deadline={deadlineLabel ? "true" : undefined}>
             {task.isOverdue ? (
               <span className="focus-panel__overdue" data-focus-overdue-age={overdueAge ?? "unknown"}>
                 {overdueAge ?? "Overdue"}
               </span>
             ) : null}
             {schedule ? <span>{schedule}</span> : null}
+            {deadlineLabel && <span title={deadlineLabel}>Deadline {deadlineLabel}</span>}
             {subtaskLabel(task) ? <span>{subtaskLabel(task)}</span> : null}
           </div>
         </div>

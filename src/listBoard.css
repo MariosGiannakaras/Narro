@@ -760,6 +760,16 @@
   background: var(--color-destructive-surface);
 }
 
+.list-board-task__schedule[data-deadline="true"] {
+  flex-wrap: wrap;
+  text-align: start;
+}
+
+.list-board-task__schedule[data-deadline="true"] span:last-child {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .list-board-task__schedule span:last-child {
   min-width: 0;
   overflow: hidden;

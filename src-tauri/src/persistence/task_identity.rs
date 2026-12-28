@@ -218,13 +218,12 @@ pub fn duplicate_task(
             manual_time_adjustment_seconds, schedule_kind,
             scheduled_local_date, scheduled_local_time, schedule_timezone,
             recurrence_rule_id, recurrence_parent_task_id,
-            completed_at, archived_at, created_at, updated_at, auto_move_do_date
-         ) VALUES (
-            ?1, ?2, ?3, ?4, ?5, ?6,
-            0, ?7, ?8, ?9, ?10,
-            NULL, NULL,
-            NULL, NULL, ?11, ?11, ?12
-         )",
+            completed_at, archived_at, created_at, updated_at, auto_move_do_date,
+            deadline_local_date, deadline_local_time, deadline_timezone
+         ) SELECT ?1, ?2, ?3, ?4, ?5, ?6,
+            0, ?7, ?8, ?9, ?10, NULL, NULL,
+            NULL, NULL, ?11, ?11, ?12, deadline_local_date, deadline_local_time, deadline_timezone
+         FROM tasks WHERE id = ?13",
         params![
             id.to_string(),
             source.list_id.to_string(),
@@ -237,7 +236,8 @@ pub fn duplicate_task(
             source.scheduled_local_time,
             source.schedule_timezone,
             now,
-            source.auto_move_do_date
+            source.auto_move_do_date,
+            source.id.to_string()
         ],
     )?;
     tx.commit()?;
@@ -451,7 +451,7 @@ mod tests {
             "UPDATE tasks
              SET manual_time_adjustment_seconds = 120,
                  schedule_kind = 'date_only',
-                 scheduled_local_date = '2026-09-04', auto_move_do_date = 0
+                 scheduled_local_date = '2026-09-04', auto_move_do_date = 0, deadline_local_date = '2026-09-06'
              WHERE id = ?1",
             [source.id.to_string()],
         )
@@ -473,6 +473,7 @@ mod tests {
         assert_eq!(duplicate.est_seconds, source.est_seconds);
         assert_eq!(duplicate.schedule_kind, source.schedule_kind);
         assert!(!duplicate.auto_move_do_date);
+        assert_eq!(duplicate.deadline, source.deadline);
         assert_eq!(duplicate.scheduled_local_date, source.scheduled_local_date);
         assert_eq!(duplicate.manual_time_adjustment_seconds, 0);
         assert!(duplicate.completed_at.is_none());

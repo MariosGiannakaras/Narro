@@ -18,7 +18,7 @@ use crate::persistence::recurrence_replace::{
     ReplaceExistingError,
 };
 use crate::persistence::task_schedule_edit::{
-    quick_clear_task_schedule_if_expected, update_task_schedule_with_movement, DoDateMovement,
+    quick_clear_task_schedule_if_expected, update_task_schedule_with_movement, ScheduleDetails,
     QuickClearTaskScheduleRequest, TaskScheduleEditError,
 };
 use crate::persistence::tasks::{get_task, TaskStoreError};
@@ -77,6 +77,7 @@ pub struct BoardTaskScheduleEditorSnapshot {
     pub list_id: String,
     pub schedule: TaskSchedule,
     pub auto_move_do_date: bool,
+    pub deadline: TaskSchedule,
     pub updated_at: String,
     pub recurrence_parent_task_id: Option<String>,
     pub recurrence: Option<BoardRecurrenceRule>,
@@ -418,7 +419,7 @@ fn saved_schedule_base(connection: &Connection, task_id: TaskId, list_id: ListId
     let parent = task.recurrence_parent_task_id.map(|id| id.to_string());
     let base = match field {
         ScheduleField::Schedule => json!({ "schedule": task_schedule(&task)?, "parentTaskId": parent,
-            "autoMoveDoDate": task.auto_move_do_date }),
+            "autoMoveDoDate": task.auto_move_do_date, "deadline": &task.deadline }),
         ScheduleField::Recurrence => {
             if parent.is_some() {
                 return Err(CommandError::new("TASK_RECURRENCE_NOT_ALLOWED", "Generated occurrences cannot own repeat rules."));
@@ -503,6 +504,7 @@ pub fn get_list_board_task_schedule_editor(
         list_id: task.list_id.to_string(),
         schedule: task_schedule(&task)?,
         auto_move_do_date: task.auto_move_do_date,
+        deadline: task.deadline.clone(),
         updated_at: task.updated_at.clone(),
         recurrence_parent_task_id: task.recurrence_parent_task_id.map(|id| id.to_string()),
         recurrence,
@@ -522,6 +524,16 @@ pub fn resolve_list_board_schedule_shortcut(
 }
 
 #[tauri::command(rename_all = "camelCase")]
+pub fn preview_board_task_dates(
+    schedule: TaskSchedule,
+    deadline: TaskSchedule,
+    display_timezone: String,
+) -> CommandResult<bool> {
+    crate::scheduling::do_date_after_deadline(&schedule, &deadline, &display_timezone)
+        .map_err(|error| CommandError::invalid_argument("deadline", error.to_string()))
+}
+
+#[tauri::command(rename_all = "camelCase")]
 pub fn update_list_board_task_schedule(
     app_handle: tauri::AppHandle,
     drafts: tauri::State<'_, ScheduleDraftRegistry>,
@@ -529,17 +541,17 @@ pub fn update_list_board_task_schedule(
     list_id: String,
     expected_schedule: TaskSchedule,
     schedule: TaskSchedule,
-    movement: Option<DoDateMovement>,
+    details: Option<ScheduleDetails>,
     draft_revision: Option<String>,
 ) -> CommandResult<()> {
     let task_id = parse_task_id("taskId", &task_id)?;
     let list_id = parse_list_id("listId", &list_id)?;
     let mut connection = app_database(&app_handle)?;
     let base = saved_schedule_base(&connection, task_id, list_id, ScheduleField::Schedule)?;
-    let intent = json!({ "kind": "schedule", "schedule": &schedule, "movement": movement });
+    let intent = json!({ "kind": "schedule", "schedule": &schedule, "details": &details });
     commit_schedule_draft(&drafts, task_id, ScheduleField::Schedule, draft_revision.as_deref(), &base, &intent, || {
         update_task_schedule_with_movement(
-            &mut connection, task_id, list_id, expected_schedule, schedule, movement, &Utc::now().to_rfc3339(),
+            &mut connection, task_id, list_id, expected_schedule, schedule, details, &Utc::now().to_rfc3339(),
         ).map(|_| ()).map_err(map_schedule_error)
     })
 }

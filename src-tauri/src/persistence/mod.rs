@@ -79,7 +79,7 @@ impl From<rusqlite_migration::Error> for PersistenceError {
 }
 
 // Update alongside the migration registry. The fresh-schema test checks it.
-const LATEST_SCHEMA_VERSION: i64 = 16;
+const LATEST_SCHEMA_VERSION: i64 = 17;
 
 fn migrations() -> Migrations<'static> {
     Migrations::new(vec![
@@ -115,6 +115,7 @@ fn migrations() -> Migrations<'static> {
         M::up(include_str!("../../migrations/0014_time_adjustments.sql")),
         M::up(include_str!("../../migrations/0015_session_intervals.sql")),
         M::up(include_str!("../../migrations/0016_do_date_movement.sql")),
+        M::up(include_str!("../../migrations/0017_task_deadline.sql")),
     ])
 }
 
@@ -273,6 +274,21 @@ mod tests {
             .expect("ordinal column");
         assert_eq!(count, 1);
         run_migrations(&mut conn).expect("repeated migration should succeed without errors");
+    }
+
+    #[test]
+    fn deadline_migration_never_infers_deadlines_from_do_dates() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        configure_connection(&conn).unwrap();
+        migrations().to_version(&mut conn, 16).unwrap();
+        insert_list(&conn, "inbox");
+        insert_task(&conn, "legacy", "inbox");
+        conn.execute("UPDATE tasks SET schedule_kind='date_only', scheduled_local_date='2026-09-10',
+            auto_move_do_date=0", []).unwrap();
+        run_migrations(&mut conn).unwrap();
+        assert!(conn.query_row("SELECT deadline_local_date IS NULL AND auto_move_do_date=0
+            AND scheduled_local_date='2026-09-10' FROM tasks", [], |row| row.get::<_, bool>(0)).unwrap());
+        assert!(conn.execute("UPDATE tasks SET deadline_local_time='09:00'", []).is_err());
     }
 
     #[test]

@@ -116,7 +116,7 @@ for (const [haystack, needle, label] of [
   [panel, "focus-panel__progress", "aggregate completion progress"],
   [panel, 'data-focus-live-card="true"', "active live card"],
   [panel, 'data-focus-live-timer="true"', "authoritative live timer readout"],
-  [panel, 'focusOverdueAge(task.scheduledLocalDate, displayTimezone, nowForOverdueAge)', "B31 local-calendar overdue age from source date"],
+  [panel, 'focusOverdueAge(ageDate, displayTimezone, nowForOverdueAge)', "B31 local-calendar overdue age from source date"],
   [panel, 'data-focus-overdue-age={overdueAge ?? "unknown"}', "B31 visible relative age marker"],
   [overdueAge, 'timeZone: displayTimezone', "B31 authoritative Board timezone"],
   [css, '.focus-panel__overdue { color: var(--color-warning)', "B31 calibrated amber overdue metadata"],

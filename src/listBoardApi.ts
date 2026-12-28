@@ -28,7 +28,9 @@ export type ListBoardTask = {
   /** Status projected from the durable parent rule, never inferred from the ID. */
   recurrenceCadence?: "daily" | "weekdays" | "custom" | null;
   recurrenceParentTaskId?: string | null;
-  /** Native Do Date lateness; isOverdue remains the legacy display alias until Deadline. */
+  deadline?: import("./taskScheduleApi").TaskSchedule;
+  deadlineDisplayDate?: string | null;
+  /** Native Do Date lateness is independent of deadline expiry. */
   doDateLate?: boolean;
   /** Native readiness independent of lateness; optional only for frozen fixtures. */
   focusEligibility?: "eligible" | "archived" | "completed" | "not_today" | "future_scheduled_time" | "recurrence_template";

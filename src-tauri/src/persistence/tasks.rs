@@ -1,6 +1,6 @@
 use crate::domain::ids::{ListId, RecurrenceRuleId, TaskId};
 use crate::domain::model::{DomainValueError, PlanningLane, ScheduleKind};
-use crate::domain::tasks::{NewTaskInput, TaskDestination, TaskRecord, UpdateTaskInput};
+use crate::domain::tasks::{NewTaskInput, TaskDestination, TaskRecord, TaskSchedule, UpdateTaskInput};
 use chrono::DateTime;
 use rusqlite::{params, Connection, OptionalExtension, Row, Transaction};
 use std::fmt::{Display, Formatter};
@@ -99,6 +99,7 @@ struct RawTask {
     manual_time_adjustment_seconds: i64,
     schedule_kind: String,
     auto_move_do_date: bool,
+    deadline: TaskSchedule,
     scheduled_local_date: Option<String>,
     scheduled_local_time: Option<String>,
     schedule_timezone: Option<String>,
@@ -130,13 +131,21 @@ fn raw_task_from_row(row: &Row<'_>) -> rusqlite::Result<RawTask> {
         created_at: row.get(15)?,
         updated_at: row.get(16)?,
         auto_move_do_date: row.get(17)?,
+        deadline: match (row.get(18)?, row.get(19)?, row.get(20)?) {
+            (None, None, None) => TaskSchedule::None,
+            (Some(local_date), None, None) => TaskSchedule::DateOnly { local_date },
+            (Some(local_date), Some(local_time), Some(timezone)) => {
+                TaskSchedule::LocalDateTime { local_date, local_time, timezone }
+            }
+            _ => return Err(rusqlite::Error::InvalidQuery),
+        },
     })
 }
 
 const TASK_COLUMNS: &str = "id, list_id, title, manual_lane, sort_rank, est_seconds, \
 manual_time_adjustment_seconds, schedule_kind, scheduled_local_date, scheduled_local_time, \
 schedule_timezone, recurrence_rule_id, recurrence_parent_task_id, completed_at, archived_at, \
-created_at, updated_at, auto_move_do_date";
+created_at, updated_at, auto_move_do_date, deadline_local_date, deadline_local_time, deadline_timezone";
 
 fn decode_task(raw: RawTask) -> Result<TaskRecord, TaskStoreError> {
     let id =
@@ -181,6 +190,7 @@ fn decode_task(raw: RawTask) -> Result<TaskRecord, TaskStoreError> {
         manual_time_adjustment_seconds: raw.manual_time_adjustment_seconds,
         schedule_kind,
         auto_move_do_date: raw.auto_move_do_date,
+        deadline: raw.deadline,
         scheduled_local_date: raw.scheduled_local_date,
         scheduled_local_time: raw.scheduled_local_time,
         schedule_timezone: raw.schedule_timezone,
