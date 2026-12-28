@@ -388,6 +388,7 @@ function BoardLane({
   canStartScheduleEditor,
   canChangeListTask,
   timerPayload,
+  historyEnabled,
   hideTaskTimes,
   autoParseEstFromTitle,
   editorState,
@@ -446,6 +447,7 @@ function BoardLane({
   canStartScheduleEditor: boolean;
   canChangeListTask: (task: ListBoardTask) => boolean;
   timerPayload: TimerSessionPayload | null;
+  historyEnabled: boolean;
   hideTaskTimes: boolean;
   autoParseEstFromTitle: boolean;
   editorState: TaskEditorState | null;
@@ -799,6 +801,8 @@ function BoardLane({
                 >
                   <TaskCard
                     task={task}
+                    historyEnabled={historyEnabled}
+                    historyTimezone={displayTimezone}
                     aggregateView={aggregateView}
                     ordinal={taskOrdinalIndex + 1}
                     actions={taskActions}
@@ -2456,6 +2460,7 @@ export function ListBoard({
             canStartScheduleEditor={canStartScheduleEditor}
             canChangeListTask={(task) => selectorOptions.some((option) => option.id !== task.listId)}
             timerPayload={timerPayload}
+            historyEnabled={!fixtureSnapshot}
             hideTaskTimes={hideTaskTimes}
             autoParseEstFromTitle={autoParseEstFromTitle}
             editorState={editorState}

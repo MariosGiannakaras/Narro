@@ -1,3 +1,4 @@
+import { TaskHistoryPopover } from "./TaskHistoryPopover";
 import { formatTaskDuration as formatDuration } from "./taskDuration";
 import { ActionIcon } from "./ActionIcon";
 import { createPortal, flushSync } from "react-dom";
@@ -352,7 +353,9 @@ function FocusTaskRow({
             ) : null}
           </div>
         ) : (
-          <span className="focus-panel__done-time type-metadata">{formatDuration(task.timeTakenSeconds)}</span>
+          fixtureMode ? <span className="focus-panel__done-time type-metadata">{formatDuration(task.timeTakenSeconds)}</span> :
+            <TaskHistoryPopover key={task.id} taskId={task.id} surface="done" timeZone={displayTimezone}
+              value={formatDuration(task.timeTakenSeconds)} refreshToken={task.timeTakenSeconds} />
         )}
       </div>
 

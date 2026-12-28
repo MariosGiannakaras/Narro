@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { formatInvokeError } from "./diagnosticApi";
 import { historyDateTimeCandidates, historyTimestampInput, reportSessionDurationSeconds } from "./reportOverviewPresentation";
 import { createManualReportSession, editReportSession, type ReportSessionMutation, type SessionHistoryRow } from "./reportsApi";
@@ -55,6 +55,8 @@ export function SessionIntervalEditor({ taskId, history, timeZone, onCancel, onC
   const [replaceUncertain, setReplaceUncertain] = useState(false);
   const [pending, setPending] = useState(false);
   const pendingRef = useRef(false);
+  const mounted = useRef(false);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const [error, setError] = useState<string | null>(null);
   const startOptions = useMemo(() => candidates(start.text, timeZone), [start.text, timeZone]);
   const endOptions = useMemo(() => candidates(end.text, timeZone), [end.text, timeZone]);
@@ -76,7 +78,7 @@ export function SessionIntervalEditor({ taskId, history, timeZone, onCancel, onC
     } catch (failure) { setError(formatInvokeError(failure)); }
   };
   async function save() {
-    if (!canSave || pendingRef.current || !startedAt || !endedAt || duration === null) return;
+    if (!canSave || durationDraft || pendingRef.current || !startedAt || !endedAt || duration === null) return;
     pendingRef.current = true;
     setPending(true); onPendingChange?.(true); setError(null);
     let saved: ReportSessionMutation;
@@ -87,14 +89,14 @@ export function SessionIntervalEditor({ taskId, history, timeZone, onCancel, onC
         durationSeconds: duration, replaceUncertain,
       }) : await createManualReportSession({ taskId: taskId!, startedAt, endedAt, durationSeconds: duration });
     } catch (failure) {
-      setError(formatInvokeError(failure));
+      if (mounted.current) setError(formatInvokeError(failure));
       return;
     } finally {
       pendingRef.current = false;
-      setPending(false); onPendingChange?.(false);
+      if (mounted.current) { setPending(false); onPendingChange?.(false); }
     }
     // A projection refresh error is not a retryable session mutation.
-    onCommitted(saved);
+    if (mounted.current) onCommitted(saved);
   }
   return <div className="session-history-editor" data-session-history-editor="true"
     onKeyDown={event => {

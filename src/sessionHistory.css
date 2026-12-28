@@ -41,3 +41,13 @@
 .session-history-editor__error { color: var(--color-danger); }
 .reports-sessions__row .session-history-editor,
 .reports-sessions__row .session-history-editor-load { grid-column: 1 / -1; }
+
+.task-history-popover { position: fixed; z-index: 1200; box-sizing: border-box; overflow: auto; padding: 12px; border: 1px solid var(--color-border-subtle); border-radius: 12px; background: var(--color-surface-raised); color: var(--color-text-primary); box-shadow: 0 10px 28px #0005; font-size: 13px; display: grid; gap: 8px; }
+.task-history-popover header,.task-history-popover__row > div:first-of-type,.task-history-popover__adjustment { display: flex; justify-content: space-between; gap: 8px; align-items: center; flex-wrap: wrap; }
+.task-history-popover__actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.task-history-popover button { font: inherit; color: inherit; background: transparent; border: 1px solid var(--color-border-subtle); border-radius: 5px; padding: 4px 7px; cursor: pointer; }
+.task-history-popover button:disabled { opacity: .5; cursor: default; }
+.task-history-popover__row { display: grid; gap: 5px; padding-block: 4px; border-bottom: 1px solid var(--color-border-subtle); }
+.task-history-popover h4,.task-history-popover p { margin: 0; }
+.task-history-popover small { color: var(--color-text-secondary); }
+.session-history-trigger { background: none; border: none; font: inherit; color: inherit; cursor: pointer; }

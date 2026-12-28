@@ -6,6 +6,7 @@ import { formatVisibleDate, formatVisibleDateTime } from "./dateTimeFormat";
 import type { BoardSubtask, ListBoardTask } from "./listBoardApi";
 import { Menu, MenuItem, Tooltip } from "./overlayPrimitives";
 import { TaskNotes } from "./TaskNotes";
+import { TaskHistoryPopover } from "./TaskHistoryPopover";
 import { InlineTaskEditorMount } from "./InlineTaskEditorMount";
 import { TaskSubtasks, type TaskSubtasksModel } from "./TaskSubtasks";
 import type { TimerStateKind } from "./timerSessionApi";
@@ -106,6 +107,8 @@ type TaskCardProps = {
   titleEditor?: TaskCardTitleEditor;
   onEstimateEdit?: () => void;
   onTimeTakenEdit?: () => void;
+  historyEnabled?: boolean;
+  historyTimezone?: string;
   metricEditor?: TaskCardMetricEditor;
   onScheduleEdit?: () => void;
   scheduleEditorHost?: HTMLDivElement | null;
@@ -698,6 +701,8 @@ export function TaskCard({
   titleEditor,
   onEstimateEdit,
   onTimeTakenEdit,
+  historyEnabled = false,
+  historyTimezone,
   metricEditor,
   onScheduleEdit,
   scheduleEditorHost,
@@ -918,14 +923,18 @@ export function TaskCard({
                 editor={metricEditor}
                 disabled={interactionDisabled}
               />
-              <MetricValue
+              {historyEnabled && metricEditor?.metric !== "time_taken" ? (
+                <TaskHistoryPopover key={task.id} taskId={task.id} surface="board" timeZone={historyTimezone}
+                  value={formatTimeTaken(task.timeTakenSeconds, true)} disabled={interactionDisabled}
+                  onAdjustTotal={onTimeTakenEdit} refreshToken={task.timeTakenSeconds} />
+              ) : <MetricValue
                 metric="time_taken"
                 label="Taken"
                 value={formatTimeTaken(task.timeTakenSeconds, true)}
                 onEdit={onTimeTakenEdit}
                 editor={metricEditor}
                 disabled={interactionDisabled}
-              />
+              />}
             </span>
           </div>
 

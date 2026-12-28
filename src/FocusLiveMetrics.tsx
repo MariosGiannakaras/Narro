@@ -10,6 +10,7 @@ import {
   type ListBoardTask,
 } from "./listBoardApi";
 import { Tooltip } from "./overlayPrimitives";
+import { TaskHistoryPopover } from "./TaskHistoryPopover";
 import {
   setPausedTimerEstimate,
   setPausedTimerTimeTaken,
@@ -332,6 +333,10 @@ export function FocusLiveMetrics({
                   </Tooltip>
                 </span>
               </>
+            ) : metric === "time_taken" && !fixtureMode ? (
+              <TaskHistoryPopover key={task.id} taskId={task.id} surface="focus" value={values[metric]}
+                disabled={interactionBlocked || pending} onAdjustTotal={canEdit ? () => startEdit(metric) : undefined}
+                refreshToken={sessionId} />
             ) : canEdit ? (
               <button
                 type="button"
