@@ -1,5 +1,7 @@
 .task-schedule-dialog__backdrop,
-.task-schedule-dialog__backdrop * {
+.task-schedule-dialog__backdrop *,
+.task-schedule-inline,
+.task-schedule-inline * {
   box-sizing: border-box;
 }
 
@@ -516,5 +518,108 @@
   .task-schedule-dialog__backdrop,
   .task-schedule-dialog {
     transform: none;
+  }
+}
+
+/* M11 card-local schedule editor. The existing card/queue owns scrolling. */
+.inline-task-editor-mount,
+.inline-task-editor-mount > div,
+.task-schedule-inline {
+  min-width: 0;
+  max-width: 100%;
+  width: 100%;
+}
+.task-schedule-dialog.task-schedule-dialog--inline {
+  width: 100%;
+  max-width: 100%;
+  max-height: none;
+  min-width: 0;
+  overflow: visible;
+  border-radius: var(--radius-control);
+  box-shadow: none;
+  container-type: inline-size;
+}
+.task-schedule-dialog--inline .task-schedule-dialog__header,
+.task-schedule-dialog--inline .task-schedule-dialog__footer {
+  position: static;
+  padding: var(--space-2);
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.task-schedule-dialog--inline .task-schedule-dialog__header > div {
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.task-schedule-dialog--inline .task-schedule-dialog__content,
+.task-schedule-dialog--inline .task-schedule-dialog__section,
+.task-schedule-dialog--inline .task-schedule-dialog__inline-time {
+  min-width: 0;
+  padding: var(--space-2);
+  gap: var(--space-2);
+}
+.task-schedule-dialog--inline .task-schedule-dialog__loading,
+.task-schedule-dialog--inline .task-schedule-dialog__error {
+  margin: var(--space-2);
+  overflow-wrap: anywhere;
+}
+.task-schedule-dialog--inline .task-schedule-dialog__calendar {
+  width: 100%;
+  min-width: 0;
+  gap: var(--space-2);
+}
+.task-schedule-dialog--inline .task-schedule-dialog__calendar-navigation {
+  gap: var(--space-1);
+}
+.task-schedule-dialog--inline .task-schedule-dialog__calendar-navigation h3 {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.task-schedule-dialog--inline .task-schedule-dialog__calendar-grid {
+  gap: 0;
+}
+.task-schedule-dialog--inline .task-schedule-dialog__calendar-day {
+  min-width: 0;
+  min-height: 1.5rem;
+  font-size: var(--font-size-metadata);
+}
+.task-schedule-dialog--inline .task-schedule-dialog__calendar-weekday {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: var(--font-size-metadata);
+}
+.task-schedule-dialog--inline .task-schedule-dialog__section-heading,
+.task-schedule-dialog--inline .task-schedule-dialog__section-actions,
+.task-schedule-dialog--inline .task-schedule-dialog__time-row {
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.task-schedule-dialog--inline .task-schedule-dialog__shortcuts,
+.task-schedule-dialog--inline .task-schedule-dialog__inline-time,
+.task-schedule-dialog--inline .task-schedule-dialog__form-grid,
+.task-schedule-dialog--inline .task-schedule-dialog__custom-rule {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+.task-schedule-dialog--inline input,
+.task-schedule-dialog--inline select,
+.task-schedule-dialog--inline button {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.task-schedule-dialog--inline .task-schedule-dialog__primary,
+.task-schedule-dialog--inline .task-schedule-dialog__danger,
+.task-schedule-dialog--inline .task-schedule-dialog__cancel,
+.task-schedule-dialog--inline .task-schedule-dialog__shortcut {
+  padding-inline: var(--space-2);
+}
+@container (max-width: 15rem) {
+  .task-schedule-dialog--inline .task-schedule-dialog__shortcuts,
+  .task-schedule-dialog--inline .task-schedule-dialog__inline-time,
+  .task-schedule-dialog--inline .task-schedule-dialog__form-grid,
+  .task-schedule-dialog--inline .task-schedule-dialog__custom-rule {
+    grid-template-columns: minmax(0, 1fr);
   }
 }

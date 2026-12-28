@@ -6,6 +6,7 @@ import { formatVisibleDate, formatVisibleDateTime } from "./dateTimeFormat";
 import type { BoardSubtask, ListBoardTask } from "./listBoardApi";
 import { Menu, MenuItem, Tooltip } from "./overlayPrimitives";
 import { TaskNotes } from "./TaskNotes";
+import { InlineTaskEditorMount } from "./InlineTaskEditorMount";
 import { TaskSubtasks, type TaskSubtasksModel } from "./TaskSubtasks";
 import type { TimerStateKind } from "./timerSessionApi";
 
@@ -102,6 +103,7 @@ type TaskCardProps = {
   onTimeTakenEdit?: () => void;
   metricEditor?: TaskCardMetricEditor;
   onScheduleEdit?: () => void;
+  scheduleEditorHost?: HTMLDivElement | null;
   notes?: TaskCardNotes;
   subtasks?: TaskCardSubtasks;
   liveState?: TimerStateKind | null;
@@ -683,6 +685,7 @@ export function TaskCard({
   onTimeTakenEdit,
   metricEditor,
   onScheduleEdit,
+  scheduleEditorHost,
   notes,
   subtasks,
   liveState,
@@ -748,6 +751,7 @@ export function TaskCard({
       data-task-recurrence={recurrenceState(task)}
       data-task-notes-expanded={noteExpanded ? "true" : "false"}
       data-task-subtasks-expanded={subtaskExpanded ? "true" : "false"}
+      data-task-schedule-expanded={scheduleEditorHost ? "true" : "false"}
       data-fixture-presentation={isFixtureOnly ? "true" : "false"}
       style={safeListAccent(task.listColor)}
       tabIndex={isFixtureOnly && state === "action_revealed" ? 0 : undefined}
@@ -909,6 +913,8 @@ export function TaskCard({
               />
             </span>
           </div>
+
+          {scheduleEditorHost ? <InlineTaskEditorMount host={scheduleEditorHost} /> : null}
 
           {notes ? (
             <TaskNotes

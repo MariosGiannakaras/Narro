@@ -46,6 +46,7 @@ type Props = {
   listId: string;
   taskTitle: string;
   displayTimezone: string;
+  presentation?: "modal" | "inline";
   onClose: () => void;
   onCommitted: (taskId: string, message: string, warning?: string | null) => Promise<void>;
 };
@@ -132,9 +133,11 @@ export function TaskScheduleDialog({
   listId,
   taskTitle,
   displayTimezone,
+  presentation = "modal",
   onClose,
   onCommitted,
 }: Props) {
+  const inline = presentation === "inline";
   const dialogRef = useRef<HTMLElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const openerRef = useRef<HTMLElement | null>(null);
@@ -167,7 +170,7 @@ export function TaskScheduleDialog({
   useEffect(() => {
     openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     closeButtonRef.current?.focus();
-    return () => openerRef.current?.focus();
+    return () => { if (!inline) openerRef.current?.focus(); };
   }, []);
 
   useEffect(() => {
@@ -184,6 +187,10 @@ export function TaskScheduleDialog({
     void getTaskScheduleEditor(taskId, listId)
       .then((value) => {
         if (disposed) return;
+        if (value.taskId !== taskId || value.listId !== listId) {
+          setLoadError("Schedule details no longer match this task.");
+          return;
+        }
         setSnapshot(value);
         setCalendarStep(value.schedule.kind === "none" && value.recurrence === null ? "date" : "details");
         const draft = scheduleDraft(value.schedule);
@@ -439,13 +446,15 @@ export function TaskScheduleDialog({
 
   const handleDialogKeyDown = (event: ReactKeyboardEvent<HTMLElement>) => {
     if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
       if (!pending) {
-        event.preventDefault();
-        onClose();
+        if (inline && calendarStep === "date" && snapshot?.schedule.kind !== "none") setCalendarStep("details");
+        else onClose();
       }
       return;
     }
-    if (event.key !== "Tab" || !dialogRef.current) return;
+    if (inline || event.key !== "Tab" || !dialogRef.current) return;
 
     const focusable = focusableElements(dialogRef.current);
     if (focusable.length === 0) return;
@@ -463,17 +472,19 @@ export function TaskScheduleDialog({
 
   return (
     <div
-      className="task-schedule-dialog__backdrop"
+      className={inline ? "task-schedule-inline" : "task-schedule-dialog__backdrop"}
       data-task-schedule-dialog="true"
+      data-task-schedule-presentation={presentation}
       onPointerDown={(event) => {
-        if (event.target === event.currentTarget && !pending) onClose();
+        event.stopPropagation();
+        if (!inline && event.target === event.currentTarget && !pending) onClose();
       }}
     >
       <section
         ref={dialogRef}
-        className="task-schedule-dialog motion-overlay"
-        role="dialog"
-        aria-modal="true"
+        className={inline ? "task-schedule-dialog task-schedule-dialog--inline" : "task-schedule-dialog motion-overlay"}
+        role={inline ? "region" : "dialog"}
+        aria-modal={inline ? undefined : true}
         aria-labelledby="task-schedule-dialog-title"
         data-task-schedule-state={snapshot ? "ready" : loadError ? "error" : "loading"}
         onKeyDown={handleDialogKeyDown}

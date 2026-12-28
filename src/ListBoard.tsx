@@ -1,4 +1,5 @@
-import { flushSync } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
+import { useInlineTaskEditorHost } from "./InlineTaskEditorMount";
 import { ActionIcon } from "./ActionIcon";
 import { invoke } from "@tauri-apps/api/core";
 import {
@@ -367,6 +368,7 @@ function InlineCreateEditor({
 function BoardLane({
   compactSide,
   protectedTaskId,
+  scheduleEditorHost,
   searchFocusTaskId,
   laneKey,
   lane,
@@ -423,6 +425,7 @@ function BoardLane({
 }: {
   compactSide: boolean;
   protectedTaskId?: string | null;
+  scheduleEditorHost?: HTMLDivElement | null;
   searchFocusTaskId?: string;
   laneKey: LaneKey;
   lane: ListBoardLane;
@@ -807,6 +810,7 @@ function BoardLane({
                       : undefined}
                     metricEditor={metricEditor}
                     onScheduleEdit={canEditSchedule ? () => onStartScheduleEdit(task) : undefined}
+                    scheduleEditorHost={protectedTaskId === task.id ? scheduleEditorHost : null}
                     notes={noteControls ? {
                       expanded: Boolean(noteExpanded),
                       canExpand: noteExpanded ? true : noteControls.canOpen,
@@ -918,6 +922,7 @@ export function ListBoard({
   const titleSaveInFlight = useRef(false);
   const [editorMutationPending, setEditorMutationPending] = useState(false);
   const [scheduleEditorTaskId, setScheduleEditorTaskId] = useState<string | null>(null);
+  const scheduleEditorHost = useInlineTaskEditorHost(scheduleEditorTaskId);
   const [notePanelTaskId, setNotePanelTaskId] = useState<string | null>(null);
   const [subtaskPanel, setSubtaskPanel] = useState<SubtaskPanelState | null>(null);
   const committedSubtaskRefreshBlockedRef = useRef(false);
@@ -1226,6 +1231,13 @@ export function ListBoard({
   }, [searchRequest, searchTargetKey, searchProjectionReady, searchTask, error,
     fixtureSnapshot, timerPayload, timerProjectionError, compact]);
 
+  useEffect(() => {
+    if (!scheduleEditorTaskId || !snapshot || projectionTargetKeyRef.current !== committedTargetKeyRef.current) return;
+    if (LANES.some(({ key }) => snapshot[key].tasks.some(task => task.id === scheduleEditorTaskId))) return;
+    setScheduleEditorTaskId(null);
+    setMutationError("The scheduled task is no longer visible in this board. Reopen its current list before editing.");
+  }, [scheduleEditorTaskId, snapshot]);
+
   if (error) {
     return (
       <section ref={boardErrorRef} tabIndex={-1} className="list-board list-board--message" data-list-board="error" role="alert">
@@ -1471,11 +1483,23 @@ export function ListBoard({
     markSettling(taskId);
   };
 
+  const restoreScheduleFocus = (taskId: string, targetKey: string) => {
+    window.requestAnimationFrame(() => {
+      if (targetKey !== committedTargetKeyRef.current) return;
+      const row = Array.from(lanesRef.current?.querySelectorAll<HTMLElement>("[data-board-drag-task]") ?? [])
+        .find(node => node.dataset.boardDragTask === taskId);
+      const control = row?.querySelector<HTMLButtonElement>('[data-task-schedule-control="open"]:not(:disabled)')
+        ?? row?.querySelector<HTMLButtonElement>('[data-task-title-control="open"]:not(:disabled)');
+      (control ?? (row && !row.closest('[data-folded="true"]') ? row : boardHeadingRef.current))?.focus();
+    });
+  };
+
   const handleScheduleCommitted = async (
     taskId: string,
     message: string,
     warning?: string | null,
   ) => {
+    const targetKey = committedTargetKeyRef.current;
     setMutationPendingTaskId(taskId);
     setScheduleEditorTaskId(null);
     setMutationStatus(message);
@@ -1489,6 +1513,7 @@ export function ListBoard({
       handleCommittedRefreshFailure(failure);
     } finally {
       setMutationPendingTaskId(null);
+      restoreScheduleFocus(taskId, targetKey);
     }
   };
 
@@ -2388,6 +2413,7 @@ export function ListBoard({
             key={key}
             compactSide={compact && (key === "backlog" || key === "done")}
             protectedTaskId={scheduleEditorTaskId}
+            scheduleEditorHost={scheduleEditorHost}
             searchFocusTaskId={searchTask?.id}
             laneKey={key}
             lane={snapshot[key]}
@@ -2533,15 +2559,19 @@ export function ListBoard({
         />
       ) : null}
 
-      {scheduleEditorTask ? (
+      {scheduleEditorTask && scheduleEditorHost ? createPortal(
         <TaskScheduleDialog
           taskId={scheduleEditorTask.id}
           listId={scheduleEditorTask.listId}
           taskTitle={scheduleEditorTask.title}
           displayTimezone={snapshot.displayTimezone}
-          onClose={() => setScheduleEditorTaskId(null)}
+          presentation="inline"
+          onClose={() => {
+            setScheduleEditorTaskId(null);
+            restoreScheduleFocus(scheduleEditorTask.id, committedTargetKeyRef.current);
+          }}
           onCommitted={handleScheduleCommitted}
-        />
+        />, scheduleEditorHost
       ) : null}
     </section>
   );

@@ -1,6 +1,7 @@
 import { formatTaskDuration as formatDuration } from "./taskDuration";
 import { ActionIcon } from "./ActionIcon";
-import { flushSync } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
+import { InlineTaskEditorMount, useInlineTaskEditorHost } from "./InlineTaskEditorMount";
 import { invoke } from "@tauri-apps/api/core";
 import { type PointerEvent as ReactPointerEvent, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { formatVisibleDate, formatVisibleTime } from "./dateTimeFormat";
@@ -99,6 +100,7 @@ type FocusTaskRowProps = {
   disabled: boolean;
   notesExpanded: boolean;
   subtasksExpanded: boolean;
+  scheduleEditorHost?: HTMLDivElement | null;
   target: ListBoardRequestTarget;
   fixtureMode: boolean;
   canMakeLive: boolean;
@@ -159,6 +161,7 @@ function FocusTaskRow({
   disabled,
   notesExpanded,
   subtasksExpanded,
+  scheduleEditorHost,
   target,
   fixtureMode,
   canMakeLive,
@@ -366,6 +369,8 @@ function FocusTaskRow({
         </div>
       ) : null}
 
+      {ordinary && scheduleEditorHost ? <InlineTaskEditorMount host={scheduleEditorHost} /> : null}
+
       {ordinary && notesExpanded ? (
         <div className="focus-panel__row-notes">
           <TaskNotes
@@ -472,6 +477,9 @@ export function FocusPanel({
   const [notesTaskId, setNotesTaskId] = useState<string | null>(null);
   const [subtasksTaskId, setSubtasksTaskId] = useState<string | null>(null);
   const [scheduleTaskId, setScheduleTaskId] = useState<string | null>(null);
+  const scheduleEditorHost = useInlineTaskEditorHost(scheduleTaskId);
+  const [scheduleRefreshBlocked, setScheduleRefreshBlocked] = useState(false);
+  const panelRootRef = useRef<HTMLElement>(null);
   const [changeListState, setChangeListState] = useState<FocusChangeListState | null>(null);
   const [changeListPending, setChangeListPending] = useState(false);
   const [changeListError, setChangeListError] = useState<string | null>(null);
@@ -658,6 +666,7 @@ export function FocusPanel({
     setNotesTaskId(null);
     setSubtasksTaskId(null);
     setScheduleTaskId(null);
+    setScheduleRefreshBlocked(false);
     setChangeListState(null);
     setChangeListPending(false);
     setChangeListError(null);
@@ -1088,6 +1097,13 @@ export function FocusPanel({
     }
   };
 
+  useEffect(() => {
+    if (!board || !scheduleTaskId || boardReadyTargetKey !== currentTargetKey) return;
+    if (board.today.tasks.some(task => task.id === scheduleTaskId)) return;
+    setScheduleTaskId(null);
+    setError("The scheduled task is no longer in Focus. Reopen its list before editing.");
+  }, [board, scheduleTaskId, boardReadyTargetKey, currentTargetKey]);
+
   const statusError = error ?? (completionBoardPending
     ? "Task completion was saved, but the Focus list needs refresh. Reopen Focus to reconcile the list."
     : preferences.error ?? modeTransitionError);
@@ -1162,6 +1178,7 @@ export function FocusPanel({
     || !presentationActive
     || mutationPendingTaskId !== null
     || scheduleTaskId !== null
+    || scheduleRefreshBlocked
     || changeListState !== null
     || changeListPending
     || deleteTarget !== null
@@ -1231,12 +1248,13 @@ export function FocusPanel({
         disabled={rowInteractionDisabled || mutationPendingTaskId === task.id || suspendedWork}
         notesExpanded={!suspendedWork && notesTaskId === task.id}
         subtasksExpanded={!suspendedWork && subtasksTaskId === task.id}
+        scheduleEditorHost={scheduleTaskId === task.id ? scheduleEditorHost : null}
         target={target}
         fixtureMode={fixtureMode}
         canMakeLive={!scheduled && !suspendedWork}
         canMoveUp={index !== undefined && index > 0}
         canMoveDown={index !== undefined && index < reorderableTasks.length - 1}
-        canReorder={index !== undefined && !suspendedWork && notesTaskId !== task.id && subtasksTaskId !== task.id}
+        canReorder={index !== undefined && !suspendedWork && notesTaskId !== task.id && subtasksTaskId !== task.id && scheduleTaskId !== task.id}
         onMakeLive={() => void makeTaskLive(task)}
         onPointerReorder={(event) => beginFocusTaskReorder(task, event)}
         onKeyboardReorder={(direction) => moveFocusTask(task, direction)}
@@ -1282,8 +1300,18 @@ export function FocusPanel({
     );
   };
 
+  const restoreScheduleFocus = (taskId: string, expectedTarget: string) => {
+    window.requestAnimationFrame(() => {
+      if (expectedTarget !== currentTargetKeyRef.current) return;
+      const row = Array.from(panelRootRef.current?.querySelectorAll<HTMLElement>("[data-focus-task-row][data-task-id]") ?? [])
+        .find(node => node.dataset.taskId === taskId);
+      (row?.querySelector<HTMLButtonElement>('[data-focus-row-action="more"]:not(:disabled)')
+        ?? panelRootRef.current?.querySelector<HTMLElement>('.focus-panel__title'))?.focus();
+    });
+  };
+
   return (
-    <main className="focus-panel" data-focus-panel="main" data-focus-target={board.target.kind}>
+    <main ref={panelRootRef} className="focus-panel" data-focus-panel="main" data-focus-target={board.target.kind}>
       <header className="focus-panel__topbar" inert={Boolean(completionSuccessContent)}>
         <div className="focus-panel__selector-wrap">
           <BoardListPicker
@@ -1296,11 +1324,11 @@ export function FocusPanel({
               iconAsset: list.iconAsset ?? null,
               iconId: list.iconId ?? null,
             }))}
-            disabled={mutationPendingTaskId !== null || addTaskPending || !presentationActive}
+            disabled={mutationPendingTaskId !== null || addTaskPending || scheduleTaskId !== null || !presentationActive}
             onTargetChange={fixtureMode ? undefined : setFocusTarget}
           />
         </div>
-        <h1 className="focus-panel__title">Today</h1>
+        <h1 tabIndex={-1} className="focus-panel__title">Today</h1>
         <div className="focus-panel__quick-controls" aria-label="Focus Panel quick controls">
           <Tooltip content="Preferences">
             <button
@@ -1699,19 +1727,37 @@ export function FocusPanel({
         />
       ) : null}
 
-      {scheduleTask ? (
+      {scheduleTask && scheduleEditorHost ? createPortal(
         <TaskScheduleDialog
           taskId={scheduleTask.id}
           listId={scheduleTask.listId}
           taskTitle={scheduleTask.title}
           displayTimezone={board.displayTimezone}
-          onClose={() => setScheduleTaskId(null)}
-          onCommitted={async (_taskId, message, warning) => {
-            setMutationStatus(warning ? `${message} ${warning}` : message);
-            await refreshBoard();
+          presentation="inline"
+          onClose={() => {
             setScheduleTaskId(null);
+            restoreScheduleFocus(scheduleTask.id, currentTargetKey);
           }}
-        />
+          onCommitted={async (taskId, message, warning) => {
+            if (currentTargetKeyRef.current !== currentTargetKey) return;
+            setMutationPendingTaskId(taskId);
+            setScheduleTaskId(null);
+            setMutationStatus(warning ? message + " " + warning : message);
+            try {
+              await refreshBoard();
+            } catch (failure: unknown) {
+              if (currentTargetKeyRef.current === currentTargetKey) {
+                setScheduleRefreshBlocked(true);
+                setError("Schedule was saved, but Focus could not refresh. " + formatInvokeError(failure));
+              }
+            } finally {
+              if (currentTargetKeyRef.current === currentTargetKey) {
+                setMutationPendingTaskId(null);
+                restoreScheduleFocus(taskId, currentTargetKey);
+              }
+            }
+          }}
+        />, scheduleEditorHost
       ) : null}
 
       {shortcutStatus || mutationStatus ? (
