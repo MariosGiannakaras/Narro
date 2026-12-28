@@ -191,6 +191,7 @@ function FocusTaskRow({
   const ordinary = !done;
 
   const runMoreAction = (action: () => void) => {
+    if (disabled) return;
     setMoreOpen(false);
     action();
   };
@@ -329,19 +330,20 @@ function FocusTaskRow({
             </div>
             {moreOpen && !suspended ? (
               <div className="focus-panel__row-menu" role="menu" aria-label={`Actions for ${task.title}`}>
-                <button type="button" role="menuitem" onClick={() => runMoreAction(onSchedule)}>
+                <button type="button" role="menuitem" disabled={disabled} onClick={() => runMoreAction(onSchedule)}>
                   Schedule
                 </button>
-                <button type="button" role="menuitem" onClick={() => runMoreAction(onChangeList)}>
+                <button type="button" role="menuitem" disabled={disabled} onClick={() => runMoreAction(onChangeList)}>
                   Change list
                 </button>
-                <button type="button" role="menuitem" onClick={() => runMoreAction(onDuplicate)}>
+                <button type="button" role="menuitem" disabled={disabled} onClick={() => runMoreAction(onDuplicate)}>
                   Duplicate
                 </button>
                 <button
                   type="button"
                   role="menuitem"
                   className="focus-panel__row-menu-delete"
+                  disabled={disabled}
                   onClick={() => runMoreAction(onDelete)}
                 >
                   Delete
@@ -1099,10 +1101,10 @@ export function FocusPanel({
 
   useEffect(() => {
     if (!board || !scheduleTaskId || boardReadyTargetKey !== currentTargetKey) return;
-    if (board.today.tasks.some(task => task.id === scheduleTaskId)) return;
+    if (board.today.tasks.some(task => task.id === scheduleTaskId) && timer?.runtime.timer.task_id !== scheduleTaskId) return;
     setScheduleTaskId(null);
     setError("The scheduled task is no longer in Focus. Reopen its list before editing.");
-  }, [board, scheduleTaskId, boardReadyTargetKey, currentTargetKey]);
+  }, [board, scheduleTaskId, boardReadyTargetKey, currentTargetKey, timer?.runtime.timer.task_id]);
 
   const statusError = error ?? (completionBoardPending
     ? "Task completion was saved, but the Focus list needs refresh. Reopen Focus to reconcile the list."
@@ -1739,19 +1741,19 @@ export function FocusPanel({
             restoreScheduleFocus(scheduleTask.id, currentTargetKey);
           }}
           onCommitted={async (taskId, message, warning) => {
-            if (currentTargetKeyRef.current !== currentTargetKey) return;
+            if (currentTargetKeyRef.current !== currentTargetKey || completionTargetRef.current.epoch !== completionTargetEpoch) return;
             setMutationPendingTaskId(taskId);
             setScheduleTaskId(null);
             setMutationStatus(warning ? message + " " + warning : message);
             try {
               await refreshBoard();
             } catch (failure: unknown) {
-              if (currentTargetKeyRef.current === currentTargetKey) {
+              if (currentTargetKeyRef.current === currentTargetKey && completionTargetRef.current.epoch === completionTargetEpoch) {
                 setScheduleRefreshBlocked(true);
                 setError("Schedule was saved, but Focus could not refresh. " + formatInvokeError(failure));
               }
             } finally {
-              if (currentTargetKeyRef.current === currentTargetKey) {
+              if (currentTargetKeyRef.current === currentTargetKey && completionTargetRef.current.epoch === completionTargetEpoch) {
                 setMutationPendingTaskId(null);
                 restoreScheduleFocus(taskId, currentTargetKey);
               }

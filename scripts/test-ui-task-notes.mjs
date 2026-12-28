@@ -133,7 +133,7 @@ const { default: assert } = await import("node:assert/strict");
 const source = ts.transpileModule(read("src/noteDraft.ts"), {
   compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext },
 }).outputText;
-const { openNoteDraft, beginNoteWrite, endNoteWrite, readTitleDraft, editTitleDraft, finishTitleDraft, createSharedNoteDraftWriter } = await import("data:text/javascript;base64," + Buffer.from(source).toString("base64"));
+const { openNoteDraft, beginNoteWrite, endNoteWrite, createSharedNoteDraftWriter, createSharedDraftWriter } = await import("data:text/javascript;base64," + Buffer.from(source).toString("base64"));
 const saved = { blocks: [] };
 const rich = { blocks: [{ kind: "paragraph", runs: [{ text: "Δοκιμή", bold: true }] }] };
 const panelDraft = openNoteDraft("a", null, saved);
@@ -170,15 +170,15 @@ later.detach(() => assert.fail("unmount cannot resurrect a committed draft"));
 assert.equal(openNoteDraft("a", "new-version", rich).restored, false);
 console.log("Rich draft handoff, identity, conflicts, delayed save, and write exclusion passed.");
 
-editTitleDraft("a", "One", "Draft");
-assert.deepEqual(readTitleDraft("a", "One"), { text: "Draft", conflict: false });
-assert.deepEqual(readTitleDraft("b", "Two"), { text: "Two", conflict: false });
-assert.deepEqual(readTitleDraft("a", "New"), { text: "Draft", conflict: true });
-editTitleDraft("a", "New", "Second draft");
-finishTitleDraft("a", "Draft");
-assert.equal(readTitleDraft("a", "New").text, "Second draft");
-finishTitleDraft("a", "Second draft");
-assert.equal(readTitleDraft("a", "Final").text, "Final");
+const titleWrites = [];
+const titleWriter = createSharedDraftWriter({ revision: "t1", draft: null }, async (revision, value) => {
+  titleWrites.push({ revision, value });
+  return { revision: "t" + (titleWrites.length + 1), draft: value };
+});
+await Promise.all([titleWriter.stage({ base: "Old", text: "One" }), titleWriter.stage({ base: "Old", text: "Two" })]);
+assert.deepEqual(titleWrites.map(write => write.revision), ["t1", "t2"]);
+assert.equal(titleWrites.at(-1).value.text, "Two");
+
 
  // M11 D09.4: native snapshots can restore rich text in an independent editor.
 const shared = { revision: "r1", draft: { base: "v1", document: rich } };

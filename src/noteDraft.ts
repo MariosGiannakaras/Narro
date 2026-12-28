@@ -120,20 +120,3 @@ export function createSharedDraftWriter<T>(
 
 export const createSharedNoteDraftWriter = createSharedDraftWriter<SharedNoteDraft>;
 
-type TitleEdit = { original: string; text: string };
-const titleDrafts = new Map<string, TitleEdit>();
-
-export function readTitleDraft(taskId: string, saved: string) {
-  const draft = titleDrafts.get(taskId);
-  if (!draft || draft.text === saved) return { text: saved, conflict: false };
-  return { text: draft.text, conflict: draft.original !== saved };
-}
-
-export function editTitleDraft(taskId: string, saved: string, text: string) {
-  if (text === saved) titleDrafts.delete(taskId);
-  else titleDrafts.set(taskId, { original: saved, text });
-}
-
-export function finishTitleDraft(taskId: string, submitted: string) {
-  if (titleDrafts.get(taskId)?.text === submitted) titleDrafts.delete(taskId);
-}

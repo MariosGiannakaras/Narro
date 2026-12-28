@@ -146,8 +146,12 @@ export function TaskScheduleDialog({
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [mutationError, setMutationError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const operationRef = useRef(false);
+  const committedRef = useRef(false);
+  const [committed, setCommitted] = useState(false);
   const [scheduleLocalDate, setScheduleLocalDate] = useState("");
   const [calendarStep, setCalendarStep] = useState<"date" | "details">("date");
+  const [returnToDetails, setReturnToDetails] = useState(false);
   const [todayLocalDate, setTodayLocalDate] = useState<string | null>(null);
   const [scheduleUseTime, setScheduleUseTime] = useState(false);
   const [scheduleLocalTime, setScheduleLocalTime] = useState("");
@@ -193,6 +197,7 @@ export function TaskScheduleDialog({
         }
         setSnapshot(value);
         setCalendarStep(value.schedule.kind === "none" && value.recurrence === null ? "date" : "details");
+        setReturnToDetails(false);
         const draft = scheduleDraft(value.schedule);
         setScheduleLocalDate(draft.localDate);
         setScheduleUseTime(draft.useTime);
@@ -270,8 +275,19 @@ export function TaskScheduleDialog({
     setScheduleLocalTime(clockTime24(hour12, minute, ampm) ?? "");
   };
 
+  const finishCommitted = async (message: string, warning?: string | null) => {
+    committedRef.current = true;
+    setCommitted(true);
+    try {
+      await onCommitted(taskId, message, warning);
+    } catch (failure: unknown) {
+      setMutationError("The change was saved, but the view could not refresh. " + formatInvokeError(failure));
+    }
+  };
+
   const applyShortcut = async (shortcut: ScheduleShortcut) => {
-    if (pending) return;
+    if (pending || operationRef.current || committedRef.current) return;
+    operationRef.current = true;
     setPending(true);
     setMutationError(null);
     try {
@@ -284,12 +300,13 @@ export function TaskScheduleDialog({
     } catch (failure: unknown) {
       setMutationError(formatInvokeError(failure));
     } finally {
+      operationRef.current = false;
       setPending(false);
     }
   };
 
   const saveSchedule = async () => {
-    if (!snapshot || pending) return;
+    if (!snapshot || pending || operationRef.current || committedRef.current) return;
     const schedule = scheduleFromDraft(
       scheduleLocalDate.trim(),
       scheduleUseTime,
@@ -300,6 +317,7 @@ export function TaskScheduleDialog({
       setMutationError("Choose a valid local date and optional 24-hour local time.");
       return;
     }
+    operationRef.current = true;
     setPending(true);
     setMutationError(null);
     try {
@@ -309,9 +327,11 @@ export function TaskScheduleDialog({
         expectedSchedule: snapshot.schedule,
         schedule,
       });
-      await onCommitted(taskId, schedule.kind === "none" ? "Task schedule cleared." : "Task schedule saved.");
+      await finishCommitted(schedule.kind === "none" ? "Task schedule cleared." : "Task schedule saved.");
     } catch (failure: unknown) {
       setMutationError(formatInvokeError(failure));
+    } finally {
+      operationRef.current = false;
       setPending(false);
     }
   };
@@ -384,9 +404,11 @@ export function TaskScheduleDialog({
   };
 
   const saveRecurrence = async () => {
-    if (!snapshot || pending || !recurrenceEnabled) return;
+    if (!snapshot || pending || !recurrenceEnabled || operationRef.current || committedRef.current) return;
+    operationRef.current = true;
     setPending(true);
     setMutationError(null);
+    try {
 
     if (existingRule && preset === "none") {
       try {
@@ -400,28 +422,24 @@ export function TaskScheduleDialog({
         const protectedMessage = deleteExisting && result.preservedExistingCount > 0
           ? ` ${result.preservedExistingCount} customized, completed, archived, or history-bearing task${result.preservedExistingCount === 1 ? "" : "s"} were preserved as independent tasks.`
           : "";
-        await onCommitted(
-          taskId,
+        await finishCommitted(
           deleteExisting
             ? `Recurrence removed; ${result.removedExistingCount} untouched generated task${result.removedExistingCount === 1 ? "" : "s"} deleted.${protectedMessage}`
             : `Recurrence removed; ${result.preservedExistingCount} existing task${result.preservedExistingCount === 1 ? "" : "s"} remain independent.`,
         );
       } catch (failure: unknown) {
         setMutationError(formatInvokeError(failure));
-        setPending(false);
       }
       return;
     }
 
     const startDate = await ensureRecurrenceStartDate();
     if (!startDate) {
-      setPending(false);
       setMutationError((current) => current ?? "Choose a recurrence start date.");
       return;
     }
     const recurrence = recurrenceDraft(startDate);
     if (!recurrence) {
-      setPending(false);
       setMutationError("Choose a valid recurrence interval, pattern, start date and optional local time.");
       return;
     }
@@ -433,13 +451,15 @@ export function TaskScheduleDialog({
         expectedRuleUpdatedAt: existingRule?.updatedAt ?? null,
         recurrence,
       });
-      await onCommitted(
-        taskId,
+      await finishCommitted(
         existingRule ? "Task recurrence saved." : "Task recurrence created.",
         result.materializationWarning,
       );
     } catch (failure: unknown) {
       setMutationError(formatInvokeError(failure));
+    }
+    } finally {
+      operationRef.current = false;
       setPending(false);
     }
   };
@@ -449,7 +469,10 @@ export function TaskScheduleDialog({
       event.preventDefault();
       event.stopPropagation();
       if (!pending) {
-        if (inline && calendarStep === "date" && snapshot?.schedule.kind !== "none") setCalendarStep("details");
+        if (inline && calendarStep === "date" && returnToDetails) {
+          setReturnToDetails(false);
+          setCalendarStep("details");
+        }
         else onClose();
       }
       return;
@@ -566,7 +589,7 @@ export function TaskScheduleDialog({
                   className="task-schedule-dialog__pick-date motion-interactive"
                   data-task-schedule-control="pick-date"
                   disabled={pending}
-                  onClick={() => setCalendarStep("date")}
+                  onClick={() => { setReturnToDetails(true); setCalendarStep("date"); }}
                 ><ActionIcon name="chevron-left" /> PICK DATE</button>
             <section className="task-schedule-dialog__section" aria-labelledby="task-schedule-section-title">
               <div className="task-schedule-dialog__section-heading">
@@ -665,7 +688,7 @@ export function TaskScheduleDialog({
                   type="button"
                   className="task-schedule-dialog__primary motion-interactive"
                   data-task-schedule-control="save-schedule"
-                  disabled={pending}
+                  disabled={pending || committed}
                   onClick={() => void saveSchedule()}
                 >
                   Save schedule
@@ -922,7 +945,7 @@ export function TaskScheduleDialog({
                       type="button"
                       className="task-schedule-dialog__primary motion-interactive"
                       data-task-recurrence-control="save"
-                      disabled={pending}
+                      disabled={pending || committed}
                       onClick={() => void saveRecurrence()}
                     >
                       {preset === "none" ? "Schedule" : existingRule ? "Save recurrence" : "Create recurrence"}
@@ -953,6 +976,7 @@ export function TaskScheduleDialog({
               disabled={pending || !validCalendarDate(scheduleLocalDate)}
               onClick={() => {
                 if (!existingRule) setStartsLocalDate(scheduleLocalDate);
+                setReturnToDetails(false);
                 setCalendarStep("details");
               }}
             >Next</button>

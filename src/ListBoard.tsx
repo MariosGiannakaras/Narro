@@ -508,6 +508,8 @@ function BoardLane({
   useLayoutEffect(() => {
     if (revealSearchTask) setExpanded(true);
   }, [revealSearchTask]);
+  const revealSchedule = Boolean(protectedTaskId && lane.tasks.some(task => task.id === protectedTaskId));
+  useLayoutEffect(() => { if (revealSchedule) setExpanded(true); }, [revealSchedule]);
   const folded = compactSide && !expanded && !editing && !revealSearchTask;
   // A Done section is a date-local presentation of immutable completion instants;
   // do not rewrite task ownership, archive history or the authoritative count.
@@ -960,11 +962,13 @@ export function ListBoard({
   // Fence readbacks when a different board target commits, before passive
   // effect cleanup. Old post-write responses must never paint a new target.
   const committedTargetKeyRef = useRef(target.kind === "list" ? `list:${target.id}` : "all");
+  const targetEpochRef = useRef(0);
   const projectionTargetKeyRef = useRef<string | null>(null);
   useLayoutEffect(() => {
     const committedKey = target.kind === "list" ? `list:${target.id}` : "all";
     if (committedTargetKeyRef.current !== committedKey) {
       committedTargetKeyRef.current = committedKey;
+      targetEpochRef.current += 1;
       projectionTargetKeyRef.current = null;
       ++externalRefreshRevisionRef.current;
     }
@@ -1330,6 +1334,7 @@ export function ListBoard({
     return null;
   };
   const scheduleEditorTask = scheduleEditorTaskId ? findTask(scheduleEditorTaskId) : null;
+  const scheduleOriginEpoch = targetEpochRef.current;
   const todayDone = Math.max(0, snapshot.todayCompletionCount);
   const todayProgress = {
     done: todayDone,
@@ -1791,19 +1796,19 @@ export function ListBoard({
     titleSaveInFlight.current = true;
     setEditorMutationPending(true);
     setMutationError(null);
-    const targetKey = committedTargetKeyRef.current;
+    const targetEpoch = targetEpochRef.current;
     try {
       if (title === sharedTitle.saved) {
-        if (await sharedTitle.discard() && targetKey === committedTargetKeyRef.current) setEditorState(null);
+        if (await sharedTitle.discard() && targetEpoch === targetEpochRef.current) setEditorState(null);
         return;
       }
       const staged = await sharedTitle.prepareSave();
-      if (!staged || targetKey !== committedTargetKeyRef.current) return;
+      if (!staged || targetEpoch !== targetEpochRef.current) return;
       const { request, committed } = staged;
       try {
         await updateListBoardTaskTitle({ ...request });
       } catch (failure: unknown) {
-        if (targetKey === committedTargetKeyRef.current) {
+        if (targetEpoch === targetEpochRef.current) {
           setMutationError(formatInvokeError(failure));
           setMutationStatus("Could not save task title.");
           sharedTitle.refresh();
@@ -1811,7 +1816,7 @@ export function ListBoard({
         return;
       }
       committed();
-      if (targetKey !== committedTargetKeyRef.current) return;
+      if (targetEpoch !== targetEpochRef.current) return;
       setEditorState(null);
       setMutationStatus("Renamed " + request.expectedTitle + " to " + title + ".");
       try {
@@ -1822,7 +1827,7 @@ export function ListBoard({
       }
     } finally {
       titleSaveInFlight.current = false;
-      if (targetKey === committedTargetKeyRef.current) setEditorMutationPending(false);
+      if (targetEpoch === targetEpochRef.current) setEditorMutationPending(false);
     }
   };
 
@@ -2570,7 +2575,10 @@ export function ListBoard({
             setScheduleEditorTaskId(null);
             restoreScheduleFocus(scheduleEditorTask.id, committedTargetKeyRef.current);
           }}
-          onCommitted={handleScheduleCommitted}
+          onCommitted={async (taskId, message, warning) => {
+            if (scheduleOriginEpoch !== targetEpochRef.current) return;
+            await handleScheduleCommitted(taskId, message, warning);
+          }}
         />, scheduleEditorHost
       ) : null}
     </section>

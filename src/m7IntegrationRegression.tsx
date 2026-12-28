@@ -124,6 +124,7 @@ export async function runM7IntegrationRegression(container: HTMLElement) {
   const dragCalls: Array<Record<string, unknown>> = [];
   const createCalls: Array<Record<string, unknown>> = [];
   const quickClearCalls: Array<Record<string, unknown>> = [];
+  const scheduleSaveCalls: Array<Record<string, unknown>> = [];
   const ownedSubtasks: BoardSubtask[] = [];
   let subtaskCalls = 0, subtaskFail = false, subtaskRefreshFail = false;
   let releaseSubtask: (() => void) | undefined;
@@ -260,6 +261,17 @@ export async function runM7IntegrationRegression(container: HTMLElement) {
         boardTasks = boardTasks.filter(other => other.id !== task.id);
         const before = args.beforeTaskId ? boardTasks.findIndex(other => other.id === args.beforeTaskId) : -1;
         boardTasks.splice(before < 0 ? boardTasks.length : before, 0, task);
+        return;
+      }
+      if (command === "resolve_list_board_schedule_shortcut") return { kind: "date_only", local_date: "2026-10-06" };
+      if (command === "update_list_board_task_schedule") {
+        scheduleSaveCalls.push(args);
+        const task = boardTasks.find(task => task.id === args.taskId && task.listId === args.listId);
+        assert(task && (args.expectedSchedule as { local_date?: string }).local_date === task.scheduledLocalDate,
+          "inline schedule save lost expected date and task identity");
+        const schedule = args.schedule as { kind: string; local_date?: string };
+        boardTasks = boardTasks.map(item => item.id === args.taskId
+          ? { ...item, scheduledLocalDate: schedule.kind === "none" ? null : schedule.local_date ?? null } : item);
         return;
       }
       if (command === "get_list_board_task_schedule_editor") {
@@ -888,6 +900,35 @@ export async function runM7IntegrationRegression(container: HTMLElement) {
   flushSync(() => root.render(<div data-shared-title-done="true" />)); await wait();
   boardTasks = [...tasks];
   titleDraftSlots.clear();
+  // D09.2: production inline scheduling follows the exact task when a
+  // cross-window refresh moves the card; Escape backs out one level at a time.
+  const scheduledTask = { ...tasks[0], scheduledLocalDate: "2026-10-06" };
+  boardTasks = [scheduledTask, tasks[1]];
+  renderBoard("inline-schedule"); await wait(); await wait(); await wait();
+  shell(scheduledTask.id).querySelector<HTMLButtonElement>('[data-task-schedule-control="open"]')!.click();
+  await wait(); await wait();
+  const inlineSchedule = shell(scheduledTask.id).querySelector<HTMLElement>('[data-task-schedule-presentation="inline"]')!;
+  assert(inlineSchedule && !inlineSchedule.querySelector('[aria-modal="true"]'), "D09.2 schedule did not mount in the card");
+  inlineSchedule.querySelector<HTMLButtonElement>('[data-task-schedule-control="pick-date"]')!.click();
+  await wait();
+  taskLanes.set(scheduledTask.id, "backlog");
+  await emitBoardInvalidated(); await wait(); await wait();
+  assert(shell(scheduledTask.id).querySelector('[data-task-schedule-presentation="inline"]') === inlineSchedule
+    && inlineSchedule.querySelector('[data-task-schedule-calendar]'), "D09.2 lane migration discarded the open editor");
+  inlineSchedule.querySelector<HTMLElement>('[data-calendar-day]')!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  await wait();
+  assert(inlineSchedule.querySelector('[data-task-schedule-control="save-schedule"]'), "D09.2 Escape closed the whole editor instead of the nested calendar");
+  inlineSchedule.querySelector<HTMLButtonElement>('[data-task-schedule-control="clear"]')!.click();
+  await wait();
+  const scheduleSave = inlineSchedule.querySelector<HTMLButtonElement>('[data-task-schedule-control="save-schedule"]')!;
+  scheduleSave.click(); scheduleSave.click();
+  await wait(); await wait(); await wait();
+  assert(scheduleSaveCalls.length === 1 && boardTasks[0].scheduledLocalDate === null && boardTasks[1].id === tasks[1].id,
+    "D09.2 schedule mutation was repeated or applied to another task");
+  assert(!container.querySelector('[data-task-schedule-presentation="inline"]'), "D09.2 committed editor remained open");
+  flushSync(() => root.render(<div data-inline-schedule-done="true" />)); await wait();
+  taskLanes.delete(scheduledTask.id);
+  boardTasks = [...tasks];
   const sendPointer = (element: EventTarget, type: string, x: number, y: number, pointerId = 7) =>
     element.dispatchEvent(new PointerEvent(type, {bubbles:true, cancelable:true, isPrimary:true, pointerId,
       pointerType:"mouse", button:0, buttons:type === "pointerup" ? 0 : 1, clientX:x, clientY:y}));
