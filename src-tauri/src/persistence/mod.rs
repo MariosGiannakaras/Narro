@@ -99,6 +99,7 @@ fn migrations() -> Migrations<'static> {
         M::up(include_str!(
             "../../migrations/0012_post_completion_break.sql"
         )),
+        M::up(include_str!("../../migrations/0013_original_estimate.sql")),
     ])
 }
 
@@ -204,6 +205,43 @@ mod tests {
             .expect("ordinal column");
         assert_eq!(count, 1);
         run_migrations(&mut conn).expect("repeated migration should succeed without errors");
+    }
+
+    #[test]
+    fn original_estimate_migration_preserves_unknown_and_first_prework_value() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        configure_connection(&conn).unwrap();
+        migrations().to_version(&mut conn, 12).unwrap();
+        insert_list(&conn, "inbox");
+        insert_task(&conn, "legacy", "inbox");
+        conn.execute("UPDATE tasks SET est_seconds = 900 WHERE id = 'legacy'", []).unwrap();
+        run_migrations(&mut conn).unwrap();
+        let origin = |conn: &Connection, id: &str| -> (Option<i64>, String) {
+            conn.query_row("SELECT original_est_seconds, state FROM task_estimate_origin WHERE task_id = ?1",
+                [id], |row| Ok((row.get(0)?, row.get(1)?))).unwrap()
+        };
+        assert_eq!(origin(&conn, "legacy"), (None, "legacy_unknown".into()));
+        conn.execute("UPDATE tasks SET est_seconds = 1200 WHERE id = 'legacy'", []).unwrap();
+        assert_eq!(origin(&conn, "legacy"), (None, "legacy_unknown".into()));
+        insert_task(&conn, "new", "inbox");
+        conn.execute("UPDATE tasks SET est_seconds = 600 WHERE id = 'new'", []).unwrap();
+        conn.execute("UPDATE tasks SET est_seconds = NULL WHERE id = 'new'", []).unwrap();
+        conn.execute("UPDATE tasks SET est_seconds = 1800 WHERE id = 'new'", []).unwrap();
+        assert_eq!(origin(&conn, "new"), (Some(600), "known".into()));
+        insert_task(&conn, "started", "inbox");
+        conn.execute("INSERT INTO sessions (id, task_id, kind, started_at, ended_at, duration_seconds, source, created_at, updated_at)
+            VALUES ('zero', 'started', 'work', ?1, ?1, 0, 'focus', ?1, ?1)", [NOW]).unwrap();
+        conn.execute("DELETE FROM sessions WHERE id = 'zero'", []).unwrap();
+        conn.execute("UPDATE tasks SET est_seconds = 300 WHERE id = 'started'", []).unwrap();
+        assert_eq!(origin(&conn, "started"), (None, "unestimated".into()));
+        insert_task(&conn, "done", "inbox");
+        conn.execute("UPDATE tasks SET completed_at = ?1 WHERE id = 'done'", [NOW]).unwrap();
+        conn.execute("UPDATE tasks SET est_seconds = 300 WHERE id = 'done'", []).unwrap();
+        assert_eq!(origin(&conn, "done"), (None, "unestimated".into()));
+        run_migrations(&mut conn).unwrap();
+        assert_eq!(origin(&conn, "new"), (Some(600), "known".into()));
+        conn.execute("DELETE FROM tasks WHERE id = 'new'", []).unwrap();
+        assert_eq!(conn.query_row("SELECT COUNT(*) FROM task_estimate_origin WHERE task_id = 'new'", [], |row| row.get::<_, i64>(0)).unwrap(), 0);
     }
 
     #[test]
