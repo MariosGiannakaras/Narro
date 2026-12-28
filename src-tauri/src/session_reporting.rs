@@ -336,6 +336,8 @@ mod tests {
             task_title: "Completed without Focus".to_owned(),
             list_title: "Test List".to_owned(),
             est_seconds: None,
+            original_est_seconds: None,
+            original_est_state: "unestimated".into(),
             completed_at: "2026-09-04T12:00:00Z".to_owned(),
             time_taken_seconds: 0,
             task_archived: false,

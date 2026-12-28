@@ -47,6 +47,9 @@ pub struct ReportCompletedTaskRow {
     pub task_title: String,
     pub list_title: String,
     pub est_seconds: Option<u32>,
+    /// First positive pre-work estimate; legacy or unestimated tasks are excluded from Accuracy.
+    pub original_est_seconds: Option<u32>,
+    pub original_est_state: String,
     pub completed_at: String,
     pub time_taken_seconds: u64,
     pub task_archived: bool,
@@ -368,6 +371,8 @@ struct RawCompletedTaskRow {
     task_title: String,
     list_title: String,
     est_seconds: Option<i64>,
+    original_est_seconds: Option<i64>,
+    original_est_state: String,
     completed_at: String,
     manual_adjustment_seconds: i64,
     work_seconds: i64,
@@ -387,6 +392,8 @@ fn raw_completed_task_row(row: &Row<'_>) -> rusqlite::Result<RawCompletedTaskRow
         work_seconds: row.get(7)?,
         task_archived_at: row.get(8)?,
         list_archived_at: row.get(9)?,
+        original_est_seconds: row.get(10)?,
+        original_est_state: row.get(11)?,
     })
 }
 
@@ -408,6 +415,11 @@ fn decode_completed_task_row(
         Some(value) => return Err(ReportingError::CorruptEstimate(value)),
         None => None,
     };
+    let original_est_seconds = match raw.original_est_seconds {
+        Some(value) if value > 0 => Some(u32::try_from(value).map_err(|_| ReportingError::CorruptEstimate(value))?),
+        Some(value) => return Err(ReportingError::CorruptEstimate(value)),
+        None => None,
+    };
     if raw.work_seconds < 0 {
         return Err(ReportingError::CorruptTimeTaken(raw.work_seconds));
     }
@@ -425,6 +437,8 @@ fn decode_completed_task_row(
         task_title: raw.task_title,
         list_title: raw.list_title,
         est_seconds,
+        original_est_seconds,
+        original_est_state: raw.original_est_state,
         completed_at: raw.completed_at,
         time_taken_seconds: u64::try_from(effective)
             .map_err(|_| ReportingError::TimeTakenOverflow)?,
@@ -487,14 +501,18 @@ fn report_completed_tasks(
             t.manual_time_adjustment_seconds,
             COALESCE(SUM(CASE WHEN s.kind = 'work' THEN s.duration_seconds ELSE 0 END), 0),
             t.archived_at,
-            l.archived_at
+            l.archived_at,
+            o.original_est_seconds,
+            COALESCE(o.state, 'legacy_unknown')
          FROM tasks t
          JOIN lists l ON l.id = t.list_id
+         LEFT JOIN task_estimate_origin o ON o.task_id = t.id
          LEFT JOIN sessions s ON s.task_id = t.id
          WHERE t.completed_at IS NOT NULL
          GROUP BY
             t.id, t.list_id, t.title, l.title, t.est_seconds, t.completed_at,
-            t.manual_time_adjustment_seconds, t.archived_at, l.archived_at
+            t.manual_time_adjustment_seconds, t.archived_at, l.archived_at,
+            o.original_est_seconds, o.state
          ORDER BY t.completed_at, t.id",
     )?;
     let rows = statement.query_map([], raw_completed_task_row)?;
@@ -885,6 +903,8 @@ mod tests {
             task_title: title.to_owned(),
             list_title: "Metrics".to_owned(),
             est_seconds,
+            original_est_seconds: est_seconds,
+            original_est_state: if est_seconds.is_some() { "known" } else { "unestimated" }.into(),
             completed_at: completed_at.to_owned(),
             time_taken_seconds,
             task_archived: false,
@@ -1405,6 +1425,8 @@ mod tests {
         assert_eq!(report.completed_tasks.len(), 1);
         let task = &report.completed_tasks[0];
         assert_eq!(task.est_seconds, Some(900));
+        assert_eq!(task.original_est_seconds, Some(900));
+        assert_eq!(task.original_est_state, "known");
         assert_eq!(task.time_taken_seconds, 660);
     }
 
