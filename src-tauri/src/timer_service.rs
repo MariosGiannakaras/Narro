@@ -1782,6 +1782,8 @@ mod tests {
             .start_task(task_id, TimerMode::CountUp, 6000, T6)
             .unwrap();
         assert!(!expected.matches(&restarted));
+        let replacement_paused = controller.pause(7000, T6).unwrap();
+        assert!(!expected.matches(&replacement_paused), "an old paused editor cannot write a same-task replacement session");
         assert_eq!(
             get_open_session(&effects).unwrap().unwrap().id,
             restarted.runtime.open_session_id.unwrap()

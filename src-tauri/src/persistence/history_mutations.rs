@@ -158,3 +158,57 @@ pub fn edit_history_session(conn: &mut Connection, id: SessionId, expected_updat
     tx.commit()?;
     Ok(updated)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::domain::{lists::NewListInput, model::PlanningLane, tasks::NewTaskInput};
+    use crate::persistence::{lists::create_list, tasks::create_task, run_migrations};
+    use crate::persistence::sessions::{open_focus_work_session, close_session, open_focus_break_session, sessions_for_task};
+    const T0: &str = "2026-09-04T10:00:00Z";
+    const T1: &str = "2026-09-04T10:01:00Z";
+    const T2: &str = "2026-09-04T10:02:00Z";
+    const T3: &str = "2026-09-04T10:03:00Z";
+    const T4: &str = "2026-09-04T10:04:00Z";
+    fn fixture() -> (Connection, TaskId, TaskId) {
+        let mut conn = Connection::open_in_memory().unwrap();
+        run_migrations(&mut conn).unwrap();
+        let list = create_list(&mut conn, NewListInput { title: "History".into(), color: None, icon_asset: None }, T0).unwrap();
+        let mut task = |title: &str| create_task(&mut conn, NewTaskInput {
+            list_id: list.id, title: title.into(), manual_lane: PlanningLane::Today, est_seconds: Some(60),
+        }, T0).unwrap().id;
+        let a = task("A"); let b = task("B"); (conn, a, b)
+    }
+    #[test]
+    fn history_admission_is_global_half_open_and_atomic() {
+        let (mut conn,a,b) = fixture();
+        let first = create_history_session(&mut conn,a,T0,T1,60,T4).unwrap();
+        let next = create_history_session(&mut conn,b,T1,T2,60,T4).unwrap();
+        assert!(matches!(create_history_session(&mut conn,b,"2026-09-04T12:00:30+02:00",T1,30,T4),Err(HistoryMutationError::Overlap { uncertain:false,.. })));
+        assert!(matches!(create_history_session(&mut conn,b,T2,T2,0,T4),Err(HistoryMutationError::InvalidDuration)));
+        assert!(matches!(create_history_session(&mut conn,b,T2,T3,59,T4),Err(HistoryMutationError::InvalidDuration)));
+        assert!(matches!(edit_history_session(&mut conn,next.id,&next.updated_at,T0,T1,60,false,T4),Err(HistoryMutationError::Overlap {..})));
+        assert_eq!(get_session(&conn,next.id).unwrap(), next);
+        assert!(matches!(edit_history_session(&mut conn,first.id,"stale",T0,T1,60,false,T4),Err(HistoryMutationError::Store(SessionStoreError::StaleVersion {..}))));
+        assert_eq!(sessions_for_task(&conn,a).unwrap().len(),1);
+        assert_eq!(sessions_for_task(&conn,b).unwrap().len(),1);
+        let active = open_focus_break_session(&mut conn,None,T3).unwrap();
+        assert!(matches!(create_history_session(&mut conn,a,T3,T4,60,T4),Err(HistoryMutationError::Overlap { uncertain:true,.. })));
+        close_session(&mut conn,active.id,60,T4).unwrap();
+        assert!(matches!(create_history_session(&mut conn,a,T3,T4,60,T4),Err(HistoryMutationError::Overlap {..})));
+        assert!(create_history_session(&mut conn,a,T2,T3,60,T4).is_ok());
+    }
+    #[test]
+    fn uncertain_history_requires_explicit_continuous_replacement() {
+        let (mut conn,a,b) = fixture();
+        let opened = open_focus_work_session(&mut conn,a,T0).unwrap();
+        let old = close_session(&mut conn,opened.id,60,T2).unwrap();
+        assert!(matches!(create_history_session(&mut conn,b,T1,T2,60,T4),Err(HistoryMutationError::Overlap { uncertain:true,.. })));
+        assert!(matches!(edit_history_session(&mut conn,old.id,&old.updated_at,T0,T1,60,false,T4),Err(HistoryMutationError::ReplaceUncertain(_))));
+        assert_eq!(get_session(&conn,old.id).unwrap(),old);
+        let edited = edit_history_session(&mut conn,old.id,&old.updated_at,T0,T1,60,true,T4).unwrap();
+        assert_eq!(edited.id,old.id);
+        assert!(!requires_continuous_replacement(&edited,&interval_history(&conn,&edited).unwrap()).unwrap());
+        assert!(create_history_session(&mut conn,b,T1,T2,60,T4).is_ok());
+    }
+}
