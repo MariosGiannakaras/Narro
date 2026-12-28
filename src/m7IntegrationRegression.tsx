@@ -8,6 +8,7 @@ import { useState } from "react";
 import { FloatingTimerFoundation } from "./FloatingTimerFoundation";
 import { FocusPanel } from "./FocusPanel";
 import { FocusLiveSubtasks } from "./FocusLiveSubtasks";
+import { FocusLiveMetrics } from "./FocusLiveMetrics";
 import { ListBoard } from "./ListBoard";
 import { ArchivedListsPanel } from "./ArchivedListsPanel";
 import type { ArchivedListSummary } from "./listSettingsApi";
@@ -163,6 +164,22 @@ export async function runM7IntegrationRegression(container: HTMLElement) {
           aggregateEstSeconds: 0,
         };
         return { lists: [...lists], pendingCount: boardTasks.length, aggregateEstSeconds: 0 };
+      }
+      if (command === "get_metric_draft" || command === "replace_metric_draft") {
+        const task = boardTasks.find(task => task.id === args.taskId && task.listId === args.listId);
+        if (!task) throw new Error("stale metric task");
+        const key = JSON.stringify([args.taskId, "metric", args.metric]);
+        const slot = titleDraftSlots.get(key) ?? { revision: null, draft: null };
+        if (command === "get_metric_draft") {
+          const value = args.metric === "estimate" ? task.estSeconds : task.timeTakenSeconds;
+          const seconds = value === null ? null : BigInt(value);
+          const savedTitle = seconds === null ? "" : `${seconds / 3600n}:${String((seconds % 3600n) / 60n).padStart(2, "0")}:${String(seconds % 60n).padStart(2, "0")}`;
+          return { taskId: task.id, listId: task.listId, metric: args.metric, savedTitle, slot };
+        }
+        if (slot.revision !== args.expectedRevision) throw new Error("stale metric revision");
+        const next = { revision: String(++titleDraftRevision), draft: args.draft as { base: string; text: string } | null };
+        titleDraftSlots.set(key, next);
+        return next;
       }
       if (command === "get_title_draft") {
         const task = boardTasks.find(task => task.id === args.taskId && task.listId === args.listId);
@@ -1026,6 +1043,42 @@ export async function runM7IntegrationRegression(container: HTMLElement) {
   assert(boardTasks[0].title === "Shared Focus title draft" && boardTasks[1].title === tasks[1].title
     && titleDraftSlots.get(titleTask.id)?.draft === null, "D09.4 title commit lost shared draft identity");
   flushSync(() => root.render(<div data-shared-title-done="true" />)); await wait();
+  boardTasks = [...tasks];
+  titleDraftSlots.clear();
+  // D09.4: a partially typed duration travels between the actual editors,
+  // independently of the other duration field. Neither transition saves it.
+  const metricTask = { ...tasks[0], estSeconds: 3600 };
+  boardTasks = [metricTask, tasks[1]];
+  const metricKey = JSON.stringify([metricTask.id, "metric", "estimate"]);
+  const takenKey = JSON.stringify([metricTask.id, "metric", "time_taken"]);
+  const metricButton = (field: string) => shell(metricTask.id).querySelector<HTMLButtonElement>('[data-task-metric="' + field + '"][data-task-metric-control="open"]')!;
+  renderBoard("shared-metric-board"); await wait(); await wait(); await wait();
+  metricButton("estimate").click(); await wait(); await wait();
+  const metricInput = shell(metricTask.id).querySelector<HTMLInputElement>('[data-task-metric-input="estimate"]')!;
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(metricInput, "0:");
+  metricInput.dispatchEvent(new Event("input", { bubbles: true })); await wait(); await wait();
+  assert(titleDraftSlots.get(metricKey)?.draft?.text === "0:" && boardTasks[0].estSeconds === 3600, "D09.4 partial EST did not stage without saving");
+  const pausedMetricTimer: TimerSessionPayload = { ...timer, runtime: { ...timer.runtime, open_session_id: "metric-handoff-session",
+    timer: { ...timer.runtime.timer, task_id: metricTask.id, state: "paused", mode: { kind: "est_countdown", est_ms: 3600000 } } } };
+  flushSync(() => root.render(<FocusLiveMetrics task={metricTask} target={{ kind: "list", id }} timer={pausedMetricTimer} fixtureMode={false} onTimerPayload={() => {}} />));
+  await wait(); await wait();
+  container.querySelector<HTMLButtonElement>('[data-focus-metric="estimate"] [data-focus-metric-control="open"]')!.click();
+  await wait(); await wait();
+  const focusMetricInput = container.querySelector<HTMLInputElement>('[data-focus-metric-control="input"]')!;
+  assert(focusMetricInput.value === "0:", "D09.4 Focus did not restore incomplete Board EST");
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(focusMetricInput, "0:25");
+  focusMetricInput.dispatchEvent(new Event("input", { bubbles: true })); await wait(); await wait();
+  renderBoard("shared-metric-return"); await wait(); await wait(); await wait();
+  metricButton("time_taken").click(); await wait(); await wait();
+  assert(shell(metricTask.id).querySelector<HTMLInputElement>('[data-task-metric-input="time_taken"]')?.value === "0:00:00"
+    && !titleDraftSlots.get(takenKey)?.draft, "D09.4 EST crossed into Time Taken");
+  shell(metricTask.id).querySelector<HTMLButtonElement>('[data-task-metric-control="cancel"]')!.click(); await wait(); await wait();
+  metricButton("estimate").click(); await wait(); await wait();
+  assert(shell(metricTask.id).querySelector<HTMLInputElement>('[data-task-metric-input="estimate"]')?.value === "0:25"
+    && boardTasks[0].estSeconds === 3600, "D09.4 Focus→Board lost same-field draft or committed without Save");
+  shell(metricTask.id).querySelector<HTMLButtonElement>('[data-task-metric-control="cancel"]')!.click(); await wait(); await wait();
+  assert(titleDraftSlots.get(metricKey)?.draft === null && boardTasks[0].estSeconds === 3600, "D09.4 discard changed durable duration");
+  flushSync(() => root.render(<div data-shared-metric-done="true" />)); await wait();
   boardTasks = [...tasks];
   titleDraftSlots.clear();
   // D09.2: production inline scheduling follows the exact task when a

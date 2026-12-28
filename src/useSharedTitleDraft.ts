@@ -181,6 +181,7 @@ export function useSharedTitleDraft(binding: Binding | null) {
     setBusy(true);
     try {
       const revision = await trackStage(session, copy);
+      retire(session, copy);
       if (current.current !== session) return null;
       return {
         request: { taskId: session.identity.taskId, listId: session.identity.listId, expectedTitle: copy.base, title: copy.text.trim(), draftRevision: revision },

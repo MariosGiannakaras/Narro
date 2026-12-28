@@ -1,6 +1,6 @@
 import { formatExactDuration } from "./taskDuration";
 import { ActionIcon } from "./ActionIcon";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { formatInvokeError } from "./diagnosticApi";
 import { parseMetricDuration, metricBaseSeconds } from "./metricDurationInput";
 import { useSharedTitleDraft } from "./useSharedTitleDraft";
@@ -129,6 +129,14 @@ export function FocusLiveMetrics({
   const mountedRef = useRef(false);
   useEffect(() => { mountedRef.current = true; return () => { mountedRef.current = false; }; }, []);
   const canEdit = pausedEditable && !pending && !refreshBlocked && !interactionBlocked;
+  const metricInputRef = useRef<HTMLInputElement>(null);
+  const focusedMetricRef = useRef<FocusMetricKind | null>(null);
+  useLayoutEffect(() => {
+    if (!editor) { focusedMetricRef.current = null; return; }
+    if (fixtureMode || !sharedMetric.ready || pending || focusedMetricRef.current === editor.metric) return;
+    focusedMetricRef.current = editor.metric;
+    if (document.activeElement === document.body || document.activeElement === metricInputRef.current) metricInputRef.current?.focus();
+  }, [editor?.metric, fixtureMode, sharedMetric.ready, pending]);
 
   useEffect(() => {
     setProjection(task);
@@ -274,6 +282,7 @@ export function FocusLiveMetrics({
                 <input
                   className="focus-panel__metric-input timer-numerals"
                   data-focus-metric-control="input"
+                  ref={metricInputRef}
                   aria-label={`${metricLabel(metric)} duration in H:MM or H:MM:SS`}
                   value={fixtureMode ? editor.value : sharedMetric.text}
                   disabled={pending || interactionBlocked || (!fixtureMode && (!sharedMetric.ready || sharedMetric.busy))}

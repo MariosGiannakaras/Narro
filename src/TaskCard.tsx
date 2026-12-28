@@ -561,6 +561,15 @@ function MetricValue({
   editor?: TaskCardMetricEditor;
   disabled?: boolean;
 }) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const initialFocusRef = useRef(false);
+  const editing = editor?.metric === metric;
+  useLayoutEffect(() => {
+    if (!editing) { initialFocusRef.current = false; return; }
+    if (editor?.ready === false || editor?.pending || initialFocusRef.current) return;
+    initialFocusRef.current = true;
+    if (document.activeElement === document.body || document.activeElement === inputRef.current) inputRef.current?.focus();
+  }, [editing, editor?.ready, editor?.pending]);
   if (editor?.metric === metric) {
     const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
       if (event.key === "Escape") {
@@ -579,6 +588,7 @@ function MetricValue({
           aria-label={`${label} duration in H:MM or H:MM:SS`}
           data-task-metric-control="input"
           data-task-metric-input={metric}
+          ref={inputRef}
           value={editor.value}
           onChange={(event) => editor.onChange(event.target.value)}
           onKeyDown={handleKeyDown}
