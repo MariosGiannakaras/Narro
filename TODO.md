@@ -784,20 +784,24 @@ Do **not** analyze/fix findings opportunistically while the capture campaign is 
   - [x] [W2 Panel and Notes](https://github.com/MariosGiannakaras/Narro/commit/c11ae3d9f125a292782b01c9e19f8d3eeea82e7f) source · Today denominator, eligible Next recheck, separate heading and actions, collapsible metrics, drafts and interrupted Notes requests.
   - [ ] Integrate with W3 and verify native and visual behavior in W4, including V05–V06.
 - [ ] W3 · Home, Board, inline editing, Settings, Search and Reports. V07–V09.
-  - [x] [W3 first batch](https://github.com/MariosGiannakaras/Narro/commit/a7b5e63368b8a5eafa968260fb736cbf3752439e) source · optional last active list on startup, narrow side columns, two-axis drag scrolling with cancel restoration, applied report filter retention across tabs.
-  - [ ] V08 · Search and inline editing, draft identity across Board and Focus, schedule removal, nested Escape, Settings continuity.
-  - [ ] Complete remaining V07 and V09 logic, then verify all affected visual and native paths together in W4.
-**M11 phase 1 · P0–P8** · [Dependencies and acceptance](docs/m11-windows/IMPLEMENTATION.md). P0 starts from W1. Complete these alongside W3. Keep M12 separate.
+  - [x] [W3a · first batch](https://github.com/MariosGiannakaras/Narro/commit/a7b5e63368b8a5eafa968260fb736cbf3752439e) source · optional last active list on startup, narrow side columns, two-axis drag scrolling with cancel restoration, applied report filter retention across tabs.
+  - [ ] W3b · Shared editor, draft identity, Search, Settings, typography and color roles. Start alongside P0a.
+  - [ ] W3c · Finish keyboard, focus, motion and theme integration after P5b and P8.
 
-- [ ] P0 · D24, D23 foundations. Session history, original estimate, corrections and Undo.
-- [ ] P1 · D19. Do Date, Deadline, reminders and Snooze.
-- [ ] P2 · D18, D17. Tags and shared filters.
-- [ ] P3 · D20. Recurrence, Routines and Habits.
-- [ ] P4 · D21. Calendar, time blocks and workload.
-- [ ] P5 · D15, D14, D16. List editor, folders, copy and archive.
-- [ ] P6 · D22. Matrix and Quick Prioritize.
-- [ ] P7 · D20, D21, D23. Reports and comparisons.
-- [ ] P8 · D24. Split, Move, Undo and integrated path Γ.
+**M11 phase 1 · shared work** · Use the [dependency table](docs/m11-windows/IMPLEMENTATION.md#dependencies) for scheduling and [code integration notes](docs/m11-windows/RECONCILIATION.md#integration) for the affected consumers. Parallel work can start when its inputs are available. M12 stays separate.
+
+- [ ] P0a · Time segments, original estimate, provenance, short sessions and signed adjustments. Preserve migrations through 0012.
+- [ ] P0b · Shared history editor, transaction checks and Undo on W3b and P0a.
+- [ ] P1 · Board and Focus scheduling, manual lane recovery, Do Date, Deadline, reminders and Snooze.
+- [ ] P2a · Tags, quick entry and selection. P5a can proceed independently.
+- [ ] P5a · List and folder form, hierarchy and Home.
+- [ ] P2b · Shared filters, progress, visible positions and full-order drag.
+- [ ] P3 · Recurrence, Routines and Habits. Reuse the V10 scenario.
+- [ ] P5b · List actions, selective duplication and archive recovery.
+- [ ] P4 · Calendar, time blocks and workload on shared selections, occurrences and history.
+- [ ] P6 · Matrix and Quick Prioritize.
+- [ ] P7 · Reports, Habits analytics and comparisons. Independent of Matrix and the list menu.
+- [ ] P8 · Split, Move and cross-view reconciliation. Save path Γ for W4.
 
 - [ ] [M11 execution order](docs/m11-windows/IMPLEMENTATION.md#m11-order) · current stage 1/5. See the [single decision tracker](docs/m11-windows/IMPLEMENTATION.md#delivery) for per-decision status and evidence.
   - [ ] 1. Complete W1–W3 and P0–P8 implementation plus V01–V22 test definitions.
