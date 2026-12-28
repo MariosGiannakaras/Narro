@@ -1,4 +1,5 @@
 import { runNativeHandoffRegression } from "./nativeHandoffRegression";
+import { ShortSessionNotice } from "./ShortSessionNotice";
 import { createRoot } from "react-dom/client";
 import { SearchPalette } from "./SearchPalette";
 import { SettingsWorkspaceView } from "./SettingsWorkspaceView";
@@ -27,6 +28,24 @@ export async function runM7IntegrationRegression(container: HTMLElement) {
   const nativeHandoff = await runNativeHandoffRegression(container);
   const assert = (value: unknown, text: string) => { if (!value) throw new Error("M7 projection: " + text); };
   const wait = () => new Promise<void>(resolve => setTimeout(resolve, 25));
+  // Exercise the same compact notice surface without waiting on a real five-second timer.
+  const receiptRoot = createRoot(container);
+  const receipt = { sessionId: "91111111-1111-4111-8111-111111111111", kind: "work" as const, durationSeconds: 35, remainingMs: 5000, deadline: performance.now() + 5000 };
+  const undoCalls: string[] = [];
+  const undo = async (item: typeof receipt | { sessionId: string }) => { undoCalls.push(item.sessionId); };
+  flushSync(() => receiptRoot.render(<ShortSessionNotice compact state={{ notice: receipt, pending: null, feedback: null, undo }} />));
+  const undoButton = container.querySelector<HTMLButtonElement>('[data-short-session-id] button')!;
+  assert(undoButton.getAttribute("aria-label") === "Undo 35 second work session", "short session exact action label");
+  undoButton.click();
+  assert(undoCalls.length === 1 && undoCalls[0] === receipt.sessionId, "short Undo must address the exact receipt");
+  flushSync(() => receiptRoot.render(<ShortSessionNotice compact state={{ notice: receipt, pending: receipt.sessionId, feedback: null, undo }} />));
+  const busyUndo = container.querySelector<HTMLButtonElement>('[data-short-session-id] button')!;
+  assert(busyUndo.disabled, "pending short Undo must disable repeated action");
+  busyUndo.click();
+  assert(undoCalls.length === 1, "disabled Undo sent another action");
+  flushSync(() => receiptRoot.render(<ShortSessionNotice state={{ notice: null, pending: null, feedback: null, undo }} />));
+  assert(container.querySelector("[data-short-session-id]") === null, "expired receipt remained actionable");
+  flushSync(() => receiptRoot.unmount());
   const id = "21111111-1111-4111-8111-111111111111";
   let lists: Array<{ id: string; title: string; color?: string | null; iconAsset?: string | null; iconId?: string | null }> = [{ id, title: "Original" }];
   const tasks: ListBoardTask[] = Array.from({ length: 12 }, (_, index) => ({
@@ -1831,7 +1850,7 @@ export async function runM7IntegrationRegression(container: HTMLElement) {
   assert(boardTasks.length === 1 && boardTasks[0].id === tasks[1].id, "confirmed delete did not preserve independent task identity");
   await openDelete(); // Leave the source comparison state visible in the capture.
   await new Promise<void>(resolve => setTimeout(resolve, 250));
-  return { ...nativeHandoff, catalogCommittedCrud: true, catalogStaleResponsesRejected: true, focusBoardStaleResponsesRejected: true, catalogEntryReconciled: true,
+  return { ...nativeHandoff, shortSessionExactReceipt: true, catalogCommittedCrud: true, catalogStaleResponsesRejected: true, focusBoardStaleResponsesRejected: true, catalogEntryReconciled: true,
     catalogSelectedRecovery: true, catalogNoPolling: true, catalogDisposedResponseIgnored: true,
     focusTargetRemountPreserved: true, focusInvalidTargetOwnerFallback: true, focusSuccessNextTaskScoped: true,
     queueLastRowReachable: true, queueMenuReachable: true, queueHeaderStable: true, queueNoHorizontalOverflow: true, queueGeometries: geometries,

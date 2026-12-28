@@ -1048,7 +1048,7 @@ mod tests {
                 + chrono::Duration::seconds(seconds as i64)).to_rfc3339();
             controller.skip_task(seconds * 1000, &end).unwrap();
             let notices = controller.short_session_notices();
-            assert_eq!(notices.len(), usize::from((1..60).contains(&seconds)));
+            assert_eq!(notices.len(), if (1..60).contains(&seconds) { 1 } else { 0 });
             if let Some(notice) = notices.first() {
                 assert_eq!(notice.duration_seconds, seconds);
             }
