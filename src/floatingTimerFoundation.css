@@ -203,7 +203,7 @@
 }
 
 .floating-timer-foundation__time-up {
-  color: var(--color-warning);
+  color: var(--color-overtime);
   font-size: var(--font-size-metadata);
   font-weight: var(--font-weight-emphasis);
   line-height: 1;
@@ -222,7 +222,7 @@
   font-variant-numeric: tabular-nums;
 }
 .floating-timer-foundation__timer[data-floating-timer-overtime="true"] {
-  color: var(--color-warning);
+  color: var(--color-overtime);
 }
 
 .floating-timer-foundation__actions-wrap {
@@ -330,7 +330,7 @@
 }
 
 .floating-timer-foundation__action[data-floating-action="done"] {
-  color: var(--color-success);
+  color: var(--color-completed);
 }
 
 .floating-timer-foundation__action:focus-visible,
@@ -391,7 +391,7 @@
   place-items: center;
   border-radius: 50%;
   background: conic-gradient(
-    var(--color-success) var(--floating-subtask-progress),
+    var(--color-progress) var(--floating-subtask-progress),
     var(--color-surface-interactive) 0
   );
   font-variant-numeric: tabular-nums;

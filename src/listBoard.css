@@ -133,10 +133,7 @@
 }
 
 .list-board-lane[data-board-lane="Today"] {
-  border-color: transparent;
-  background:
-    linear-gradient(var(--color-surface-deep), var(--color-surface-deep)) padding-box,
-    linear-gradient(135deg, var(--color-accent-start), #72d6c8) border-box;
+  border-color: var(--color-today-border);
 }
 
 .list-board-lane__header {
@@ -170,17 +167,17 @@
 .list-board-lane__progress-track {
   display: block;
   width: 100%;
-  height: 4px;
+  height: var(--progress-track-height);
   overflow: hidden;
   border-radius: 999px;
-  background: var(--color-surface-interactive);
+  background: var(--color-progress-track);
 }
 
 .list-board-lane__progress-fill {
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: linear-gradient(90deg, var(--color-accent-start), var(--color-accent-end));
+  background: var(--color-progress);
   transition: width var(--motion-duration-completion) var(--motion-ease-enter);
 }
 
@@ -338,7 +335,7 @@
 }
 
 .list-board-task[data-task-card-state="done"] {
-  border-left-color: var(--color-success);
+  border-left-color: var(--color-completed);
   color: var(--color-text-secondary);
 }
 
@@ -453,7 +450,7 @@
 }
 
 .list-board-task[data-task-card-state="done"] .list-board-task__completion-mark {
-  color: var(--color-success);
+  color: var(--color-completed);
 }
 
 .list-board-task__title {
@@ -1194,7 +1191,7 @@
   height: 1.25rem;
   overflow: hidden;
   border-radius: 999px;
-  background: conic-gradient(var(--color-success) var(--subtask-progress, 0%), var(--color-surface-interactive) 0);
+  background: conic-gradient(var(--color-progress) var(--subtask-progress, 0%), var(--color-progress-track) 0);
 }
 
 .list-board-task__subtask-progress span {
@@ -1544,3 +1541,14 @@
 
 .list-board-task__subtask-draft-notice { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); color: var(--color-text-secondary); overflow-wrap: anywhere; }
 .list-board-task__subtask-draft-notice > span { flex: 1; min-width: 0; }
+
+/* Preserve list accent and overdue/done semantics; only the active outline
+   and labeled status receive the additional task-state emphasis. */
+.list-board-task:is([data-task-live-state="running"], [data-task-live-state="paused"], [data-task-live-state="break"], [data-task-live-state="overtime_running"], [data-task-live-state="overtime_paused"], [data-task-live-state="time_up"]):not([data-task-card-state="done"]) {
+  border-top-color: var(--color-today-border);
+  border-right-color: var(--color-today-border);
+  border-bottom-color: var(--color-today-border);
+}
+.list-board-task:is([data-task-live-state="overtime_running"], [data-task-live-state="overtime_paused"], [data-task-live-state="time_up"]) .list-board-task__live-state {
+  color: var(--color-overtime);
+}

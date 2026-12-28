@@ -534,7 +534,7 @@
 }
 
 .reports-overview .is-early { color: var(--color-success); }
-.reports-overview .is-late { color: var(--color-destructive); }
+.reports-overview .is-late { color: var(--color-overtime); }
 
 .reports-overview__punctuality-bar {
   display: flex;
@@ -546,7 +546,7 @@
 }
 .reports-overview__punctuality-bar i { display: block; height: 100%; }
 .reports-overview__punctuality-bar .is-early { background: var(--color-success); }
-.reports-overview__punctuality-bar .is-late { background: var(--color-destructive); }
+.reports-overview__punctuality-bar .is-late { background: var(--color-overtime); }
 
 .reports-overview__list-time {
   display: grid;
@@ -685,9 +685,9 @@
 }
 
 .reports-overview__done-row .reports-overview__done-status.is-late {
-  color: var(--color-destructive);
-  border-color: color-mix(in srgb, var(--color-destructive) 38%, transparent);
-  background: color-mix(in srgb, var(--color-destructive) 11%, transparent);
+  color: var(--color-overtime);
+  border-color: color-mix(in srgb, var(--color-overtime) 38%, transparent);
+  background: color-mix(in srgb, var(--color-overtime) 11%, transparent);
 }
 
 .reports-overview__done-row .reports-overview__done-status.is-on_time {
@@ -939,10 +939,11 @@ html[data-report-pdf-export="true"] .reports-overview__chart {
   text-align: center;
 }
 
-.reports-overview--state code,
-.reports-overview__runtime-error,
-.reports-overview__export-status {
+.reports-overview--state code {
   color: var(--color-text-secondary);
+}
+.reports-overview__runtime-error {
+  color: var(--color-danger);
 }
 
 .reports-overview__runtime-error,

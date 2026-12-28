@@ -41,8 +41,8 @@
 .focus-panel__quick-controls button { box-sizing: border-box; display: inline-grid; place-items: center; width: 32px; min-width: 32px; height: 32px; min-height: 32px; padding: 0; font-size: var(--font-size-metadata); }
 .focus-panel__summary { display: flex; flex-direction: column; gap: var(--space-2); }
 .focus-panel__summary-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); color: var(--color-text-secondary); }
-.focus-panel__progress { height: 4px; overflow: hidden; border-radius: 999px; background: var(--color-surface-interactive); }
-.focus-panel__progress span { display: block; height: 100%; min-width: 0; border-radius: inherit; background: linear-gradient(90deg, var(--color-accent-start), var(--color-accent-end)); transition: width var(--motion-duration-completion) var(--motion-ease-enter); }
+.focus-panel__progress { height: var(--progress-track-height); overflow: hidden; border-radius: 999px; background: var(--color-progress-track); }
+.focus-panel__progress span { display: block; height: 100%; min-width: 0; border-radius: inherit; background: var(--color-progress); transition: width var(--motion-duration-completion) var(--motion-ease-enter); }
 .focus-panel__topbar, .focus-panel__summary { flex-shrink: 0; }
 .focus-panel__queue {
   display: flex;
@@ -59,7 +59,7 @@
 .focus-panel__queue > * { flex-shrink: 0; }
 .focus-panel__queue:focus-visible { outline: 2px solid var(--color-accent-solid); outline-offset: -2px; }
 .focus-panel__live-card, .focus-panel__task-row { box-sizing: border-box; border-radius: var(--radius-task-card); background: var(--color-surface-raised); }
-.focus-panel__live-card { min-height: 82px; padding: var(--compact-card-inset); display: flex; flex-direction: column; justify-content: center; gap: var(--compact-stack-gap); border: 1px solid var(--color-accent-solid); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-accent-solid) 18%, transparent); }
+.focus-panel__live-card { min-height: 82px; padding: var(--compact-card-inset); display: flex; flex-direction: column; justify-content: center; gap: var(--compact-stack-gap); border: 1px solid var(--color-active-task); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-accent-solid) 18%, transparent); }
 .focus-panel__live-card--success { padding: 0; min-height: 0; justify-content: flex-start; }
 /* A committed Done retains the full active-card footprint until the next
    timer AND the refreshed queue can render together. No new animation. */
@@ -73,7 +73,7 @@
 .focus-panel__live-heading { justify-content: space-between; min-width: 0; }
 .focus-panel__live-title { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--font-size-task-title); font-weight: var(--font-weight-semibold); }
 .focus-panel__live-timer { width: 10ch; flex: 0 0 10ch; overflow: hidden; text-align: right; white-space: nowrap; color: var(--color-text-primary); font-size: var(--font-size-panel-timer); font-weight: var(--font-weight-semibold); line-height: var(--line-height-clock); }
-.focus-panel__live-timer[data-focus-timer-overtime="true"] { color: var(--color-warning); }
+.focus-panel__live-timer[data-focus-timer-overtime="true"] { color: var(--color-overtime); }
 .focus-panel__pomodoro-badge { display: inline-flex; align-items: center; flex: none; padding: 1px var(--space-2); border: 1px solid var(--color-accent-solid); border-radius: var(--radius-control); color: var(--color-accent-solid); font-weight: var(--font-weight-semibold); letter-spacing: 0.02em; }
 .focus-panel__live-state { flex: none; margin-left: auto; text-transform: capitalize; color: var(--color-accent-solid); }
 .focus-panel__live-meta, .focus-panel__task-meta { gap: var(--space-2); min-width: 0; color: var(--color-text-secondary); }
@@ -170,7 +170,7 @@
   height: 2.25rem;
   border-radius: 50%;
   background: conic-gradient(
-    var(--color-success) var(--focus-subtask-progress),
+    var(--color-progress) var(--focus-subtask-progress),
     var(--color-surface-interactive) 0
   );
   font-variant-numeric: tabular-nums;
@@ -244,7 +244,7 @@
 .focus-panel__subtasks .list-board-task__subtask-panel { display: grid; gap: var(--space-2); min-width: 0; }
 .focus-panel__subtasks .list-board-task__subtask-summary { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); color: var(--color-text-secondary); }
 .focus-panel__subtasks .list-board-task__subtask-progress { width: 4rem; height: 0.3rem; overflow: hidden; border-radius: 999px; background: var(--color-surface-interactive); }
-.focus-panel__subtasks .list-board-task__subtask-progress span { display: block; width: var(--subtask-progress, 0%); height: 100%; background: var(--color-success); transition: width var(--motion-duration-state) var(--motion-ease-enter); }
+.focus-panel__subtasks .list-board-task__subtask-progress span { display: block; width: var(--subtask-progress, 0%); height: 100%; background: var(--color-progress); transition: width var(--motion-duration-state) var(--motion-ease-enter); }
 .focus-panel__subtasks .list-board-task__subtask-list { display: grid; gap: var(--space-1); min-width: 0; }
 .focus-panel__subtasks .list-board-task__subtask-row { display: grid; grid-template-columns: 1.75rem minmax(0, 1fr) 5.75rem; align-items: center; gap: var(--space-1); min-width: 0; min-height: 2rem; padding: var(--space-1); border-radius: var(--radius-control); background: color-mix(in srgb, var(--color-surface-interactive) 65%, transparent); }
 .focus-panel__subtasks .list-board-task__subtask-row[data-subtask-completed="true"] { color: var(--color-text-secondary); }
@@ -311,7 +311,7 @@
   min-width: 1.75rem;
   height: 1.75rem;
 }
-.focus-panel__done-mark { color: var(--color-success); }
+.focus-panel__done-mark { color: var(--color-completed); }
 /* A long All Lists badge cannot share the title's width with four action targets.
    Keep the rail on the metadata line at rest as well as on hover/focus. */
 .focus-panel__task-main { display: contents; }
