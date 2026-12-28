@@ -12,6 +12,7 @@ use crate::persistence::subtasks::SubtaskStoreError;
 use crate::persistence::tasks::{get_task, TaskStoreError};
 use rusqlite::Connection;
 use serde::Serialize;
+use crate::title_draft_registry::{SubtaskDraftRegistry, TitleDraft, TitleDraftSlot};
 use std::path::PathBuf;
 use tauri::Manager;
 
@@ -160,51 +161,129 @@ pub fn get_list_board_task_subtasks(
     snapshot(&connection, task_id, list_id).map_err(map_subtask_error)
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SubtaskDraftSnapshot {
+    task_id: String,
+    list_id: String,
+    subtask_id: Option<String>,
+    saved_title: String,
+    slot: TitleDraftSlot,
+}
+
+fn subtask_draft_saved(
+    connection: &Connection,
+    task_id: TaskId,
+    list_id: ListId,
+    subtask_id: Option<SubtaskId>,
+) -> CommandResult<String> {
+    let value = snapshot(connection, task_id, list_id).map_err(map_subtask_error)?;
+    if !value.mutable {
+        return Err(CommandError::new("SUBTASK_NOT_ALLOWED", "Task is no longer editable."));
+    }
+    match subtask_id {
+        None => Ok(String::new()),
+        Some(id) => value.subtasks.into_iter().find(|child| child.id == id.to_string())
+            .map(|child| child.title)
+            .ok_or_else(|| CommandError::new("SUBTASK_STALE", "Subtask no longer belongs to this task.")),
+    }
+}
+
+#[tauri::command(rename_all = "camelCase")]
+pub fn get_subtask_title_draft(
+    app_handle: tauri::AppHandle,
+    drafts: tauri::State<'_, SubtaskDraftRegistry>,
+    task_id: String,
+    list_id: String,
+    subtask_id: Option<String>,
+) -> CommandResult<SubtaskDraftSnapshot> {
+    let task_id = parse_task_id("taskId", &task_id)?;
+    let list_id = parse_list_id("listId", &list_id)?;
+    let subtask_id = subtask_id.as_deref().map(|id| parse_subtask_id("subtaskId", id)).transpose()?;
+    let connection = app_database(&app_handle)?;
+    drafts.read_with((task_id, subtask_id), |slot| {
+        let saved_title = subtask_draft_saved(&connection, task_id, list_id, subtask_id)?;
+        Ok(SubtaskDraftSnapshot {
+            task_id: task_id.to_string(),
+            list_id: list_id.to_string(),
+            subtask_id: subtask_id.map(|id| id.to_string()),
+            saved_title,
+            slot,
+        })
+    })
+}
+
+#[tauri::command(rename_all = "camelCase")]
+pub fn replace_subtask_title_draft(
+    app_handle: tauri::AppHandle,
+    drafts: tauri::State<'_, SubtaskDraftRegistry>,
+    task_id: String,
+    list_id: String,
+    subtask_id: Option<String>,
+    expected_revision: Option<String>,
+    draft: Option<TitleDraft>,
+) -> CommandResult<TitleDraftSlot> {
+    let task_id = parse_task_id("taskId", &task_id)?;
+    let list_id = parse_list_id("listId", &list_id)?;
+    let subtask_id = subtask_id.as_deref().map(|id| parse_subtask_id("subtaskId", id)).transpose()?;
+    let connection = app_database(&app_handle)?;
+    subtask_draft_saved(&connection, task_id, list_id, subtask_id)?;
+    drafts.replace((task_id, subtask_id), expected_revision.as_deref(), draft)
+}
+
 #[tauri::command(rename_all = "camelCase")]
 pub fn create_list_board_subtask(
     app_handle: tauri::AppHandle,
+    drafts: tauri::State<'_, SubtaskDraftRegistry>,
     task_id: String,
     list_id: String,
     title: String,
+    draft_revision: Option<String>,
 ) -> CommandResult<BoardSubtask> {
     let task_id = parse_task_id("taskId", &task_id)?;
     let list_id = parse_list_id("listId", &list_id)?;
     let mut connection = app_database(&app_handle)?;
-    create_board_subtask(
-        &mut connection,
-        task_id,
-        list_id,
-        title,
-        &chrono::Utc::now().to_rfc3339(),
-    )
-    .map(BoardSubtask::from)
-    .map_err(map_subtask_error)
+    drafts.commit((task_id, None), draft_revision.as_deref(), "", &title, || {
+        create_board_subtask(
+            &mut connection,
+            task_id,
+            list_id,
+            title.clone(),
+            &chrono::Utc::now().to_rfc3339(),
+        )
+        .map(BoardSubtask::from)
+        .map_err(map_subtask_error)
+    })
 }
 
 #[tauri::command(rename_all = "camelCase")]
 pub fn update_list_board_subtask_title(
     app_handle: tauri::AppHandle,
+    drafts: tauri::State<'_, SubtaskDraftRegistry>,
     subtask_id: String,
     task_id: String,
     list_id: String,
     expected_title: String,
     title: String,
+    draft_revision: Option<String>,
 ) -> CommandResult<BoardSubtask> {
     let subtask_id = parse_subtask_id("subtaskId", &subtask_id)?;
     let task_id = parse_task_id("taskId", &task_id)?;
     let list_id = parse_list_id("listId", &list_id)?;
     let mut connection = app_database(&app_handle)?;
-    update_board_subtask_title_if_expected(
-        &mut connection,
-        subtask_id,
-        task_id,
-        list_id,
-        &expected_title,
-        title,
-        &chrono::Utc::now().to_rfc3339(),
-    )
-    .map(BoardSubtask::from)
-    .map_err(map_subtask_error)
+    drafts.commit((task_id, Some(subtask_id)), draft_revision.as_deref(), &expected_title, &title, || {
+        update_board_subtask_title_if_expected(
+            &mut connection,
+            subtask_id,
+            task_id,
+            list_id,
+            &expected_title,
+            title.clone(),
+            &chrono::Utc::now().to_rfc3339(),
+        )
+        .map(BoardSubtask::from)
+        .map_err(map_subtask_error)
+    })
 }
 
 #[tauri::command(rename_all = "camelCase")]
@@ -261,6 +340,7 @@ pub fn reorder_list_board_subtasks(
 #[tauri::command(rename_all = "camelCase")]
 pub fn delete_list_board_subtask(
     app_handle: tauri::AppHandle,
+    drafts: tauri::State<'_, SubtaskDraftRegistry>,
     subtask_id: String,
     task_id: String,
     list_id: String,
@@ -270,15 +350,17 @@ pub fn delete_list_board_subtask(
     let task_id = parse_task_id("taskId", &task_id)?;
     let list_id = parse_list_id("listId", &list_id)?;
     let mut connection = app_database(&app_handle)?;
-    delete_board_subtask_if_expected(
-        &mut connection,
-        subtask_id,
-        task_id,
-        list_id,
-        &expected_updated_at,
-        &chrono::Utc::now().to_rfc3339(),
-    )
-    .map_err(map_subtask_error)
+    drafts.delete_saved((task_id, Some(subtask_id)), || {
+        delete_board_subtask_if_expected(
+            &mut connection,
+            subtask_id,
+            task_id,
+            list_id,
+            &expected_updated_at,
+            &chrono::Utc::now().to_rfc3339(),
+        )
+        .map_err(map_subtask_error)
+    })
 }
 
 #[cfg(test)]

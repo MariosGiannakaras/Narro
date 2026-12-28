@@ -3397,6 +3397,7 @@ pub fn run() {
         .manage(ShortcutManager::new())
         .manage(note_draft_registry::NoteDraftRegistry::default())
         .manage(title_draft_registry::TitleDraftRegistry::default())
+        .manage(title_draft_registry::SubtaskDraftRegistry::default())
         .invoke_handler({
             let handler: fn(tauri::ipc::Invoke<tauri::Wry>) -> bool = tauri::generate_handler![
                 get_state,
@@ -3421,6 +3422,8 @@ pub fn run() {
                 board_task_notes::save_list_board_task_note,
                 board_task_notes::delete_list_board_task_note,
                 board_task_subtasks::get_list_board_task_subtasks,
+                board_task_subtasks::get_subtask_title_draft,
+                board_task_subtasks::replace_subtask_title_draft,
                 board_task_subtasks::create_list_board_subtask,
                 board_task_subtasks::update_list_board_subtask_title,
                 board_task_subtasks::set_list_board_subtask_completion,

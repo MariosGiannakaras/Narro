@@ -200,12 +200,14 @@ export type DeleteListBoardTaskNoteRequest = {
 };
 
 export type CreateListBoardSubtaskRequest = {
+  draftRevision?: string | null;
   taskId: string;
   listId: string;
   title: string;
 };
 
 export type UpdateListBoardSubtaskTitleRequest = {
+  draftRevision?: string | null;
   subtaskId: string;
   taskId: string;
   listId: string;
@@ -269,6 +271,14 @@ export function createListBoardTask(request: CreateListBoardTaskRequest): Promis
 
 export function getSharedTitleDraft(taskId: string, listId: string): Promise<SharedTitleDraftSnapshot> {
   return invoke<SharedTitleDraftSnapshot>("get_title_draft", { taskId, listId });
+}
+
+export function getSharedSubtaskTitleDraft(taskId: string, listId: string, subtaskId: string | null): Promise<SharedTitleDraftSnapshot & { subtaskId: string | null }> {
+  return invoke("get_subtask_title_draft", { taskId, listId, subtaskId });
+}
+
+export function replaceSharedSubtaskTitleDraft(taskId: string, listId: string, subtaskId: string | null, expectedRevision: string | null, draft: SharedTitleDraft | null): Promise<SharedTitleDraftSlot> {
+  return invoke("replace_subtask_title_draft", { taskId, listId, subtaskId, expectedRevision, draft });
 }
 
 export function replaceSharedTitleDraft(taskId: string, expectedRevision: string | null, draft: SharedTitleDraft | null): Promise<SharedTitleDraftSlot> {

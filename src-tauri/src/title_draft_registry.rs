@@ -1,5 +1,6 @@
 //! Unsaved task titles shared across the main and Focus webviews.
-use crate::domain::ids::TaskId;
+use crate::domain::ids::{SubtaskId, TaskId};
+use std::hash::Hash;
 use crate::error::{CommandError, CommandResult};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -19,25 +20,33 @@ pub struct TitleDraftSlot {
     pub draft: Option<TitleDraft>,
 }
 
-#[derive(Default)]
-pub struct TitleDraftRegistry {
-    slots: Mutex<HashMap<TaskId, TitleDraftSlot>>,
+pub struct TextDraftRegistry<K> {
+    slots: Mutex<HashMap<K, TitleDraftSlot>>,
 }
+
+impl<K> Default for TextDraftRegistry<K> {
+    fn default() -> Self {
+        Self { slots: Mutex::new(HashMap::new()) }
+    }
+}
+
+pub type TitleDraftRegistry = TextDraftRegistry<TaskId>;
+pub type SubtaskDraftRegistry = TextDraftRegistry<(TaskId, Option<SubtaskId>)>;
 
 fn stale() -> CommandError {
     CommandError::new("TITLE_DRAFT_STALE", "The title draft changed in another editor.")
 }
 
-impl TitleDraftRegistry {
+impl<K: Eq + Hash + Copy> TextDraftRegistry<K> {
     #[cfg(test)]
-    pub fn read(&self, id: TaskId) -> CommandResult<TitleDraftSlot> {
+    pub fn read(&self, id: K) -> CommandResult<TitleDraftSlot> {
         let slots = self.slots.lock().map_err(|_| stale())?;
         Ok(slots.get(&id).cloned().unwrap_or_default())
     }
 
     pub fn read_with<T>(
         &self,
-        id: TaskId,
+        id: K,
         read_saved: impl FnOnce(TitleDraftSlot) -> CommandResult<T>,
     ) -> CommandResult<T> {
         let slots = self.slots.lock().map_err(|_| stale())?;
@@ -46,7 +55,7 @@ impl TitleDraftRegistry {
 
     pub fn replace(
         &self,
-        id: TaskId,
+        id: K,
         revision: Option<&str>,
         draft: Option<TitleDraft>,
     ) -> CommandResult<TitleDraftSlot> {
@@ -64,7 +73,7 @@ impl TitleDraftRegistry {
 
     pub fn commit<T>(
         &self,
-        id: TaskId,
+        id: K,
         revision: Option<&str>,
         base: &str,
         title: &str,
@@ -88,6 +97,16 @@ impl TitleDraftRegistry {
         });
         Ok(result)
     }
+
+    pub fn delete_saved<T>(&self, id: K, operation: impl FnOnce() -> CommandResult<T>) -> CommandResult<T> {
+        let mut slots = self.slots.lock().map_err(|_| stale())?;
+        if slots.get(&id).is_some_and(|slot| slot.draft.is_some()) {
+            return Err(stale());
+        }
+        let result = operation()?;
+        slots.insert(id, TitleDraftSlot { revision: Some(Uuid::new_v4().to_string()), draft: None });
+        Ok(result)
+    }
 }
 
 #[tauri::command(rename_all = "camelCase")]
@@ -108,6 +127,27 @@ mod tests {
 
     fn draft(text: &str) -> TitleDraft {
         TitleDraft { base: "Original".into(), text: text.into() }
+    }
+
+    #[test]
+    fn subtask_fields_are_independent_and_commit_or_delete_is_guarded() {
+        let registry = SubtaskDraftRegistry::default();
+        let task = TaskId::generate();
+        let other_task = TaskId::generate();
+        let child = SubtaskId::generate();
+        let create = (task, None);
+        let rename = (task, Some(child));
+        let first = registry.replace(create, None, Some(TitleDraft { base: String::new(), text: "New".into() })).unwrap();
+        let edited = registry.replace(rename, None, Some(draft("Rename"))).unwrap();
+        assert!(registry.read((other_task, Some(child))).unwrap().draft.is_none());
+        assert!(registry.delete_saved(rename, || -> CommandResult<()> { panic!("active draft must not be deleted") }).is_err());
+        assert!(registry.commit(create, None, "", "New", || -> CommandResult<()> { panic!("missing revision") }).is_err());
+        registry.commit(create, first.revision.as_deref(), "", "New", || Ok(())).unwrap();
+        assert!(registry.read(create).unwrap().draft.is_none());
+        assert_eq!(registry.read(rename).unwrap(), edited);
+        let cleared = registry.replace(rename, edited.revision.as_deref(), None).unwrap();
+        registry.delete_saved(rename, || Ok(())).unwrap();
+        assert!(registry.replace(rename, cleared.revision.as_deref(), Some(draft("Late"))).is_err());
     }
 
     #[test]

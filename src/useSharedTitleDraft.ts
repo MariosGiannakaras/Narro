@@ -1,9 +1,10 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { formatInvokeError } from "./diagnosticApi";
-import { getSharedTitleDraft, replaceSharedTitleDraft, type SharedTitleDraft, type UpdateListBoardTaskTitleRequest } from "./listBoardApi";
+import { getSharedTitleDraft, replaceSharedTitleDraft, getSharedSubtaskTitleDraft, replaceSharedSubtaskTitleDraft, type SharedTitleDraft, type UpdateListBoardTaskTitleRequest } from "./listBoardApi";
 import { createSharedDraftWriter } from "./noteDraft";
 
-type Binding = { taskId: string; listId: string; saved: string };
+type Binding = { taskId: string; listId: string; saved: string; subtaskId?: string | null };
+const recoveryKey = (binding: Binding) => JSON.stringify([binding.taskId, binding.subtaskId === undefined ? ["task"] : ["subtask", binding.subtaskId]]);
 type View = { key: string; text: string; saved: string; base: string; conflict: boolean; ready: boolean; error: string | null };
 type Session = {
   identity: Binding;
@@ -20,7 +21,7 @@ const recovery = new Map<string, SharedTitleDraft>();
 const same = (a: SharedTitleDraft, b: SharedTitleDraft) => a.base === b.base && a.text === b.text;
 
 export function useSharedTitleDraft(binding: Binding | null) {
-  const key = binding ? JSON.stringify([binding.taskId, binding.listId]) : "";
+  const key = binding ? JSON.stringify([recoveryKey(binding), binding.listId]) : "";
   const current = useRef<Session | null>(null);
   const [view, setView] = useState<View | null>(null);
   const [busy, setBusy] = useState(false);
@@ -30,10 +31,10 @@ export function useSharedTitleDraft(binding: Binding | null) {
   };
   const retain = (session: Session, copy: SharedTitleDraft) => {
     session.local = copy;
-    recovery.set(session.identity.taskId, copy);
+    recovery.set(recoveryKey(session.identity), copy);
   };
   const retire = (session: Session, copy = session.local) => {
-    if (copy && recovery.get(session.identity.taskId) === copy) recovery.delete(session.identity.taskId);
+    if (copy && recovery.get(recoveryKey(session.identity)) === copy) recovery.delete(recoveryKey(session.identity));
     if (session.local === copy) session.local = undefined;
   };
   const reconcile = async (session: Session) => {
@@ -41,15 +42,22 @@ export function useSharedTitleDraft(binding: Binding | null) {
     const generation = ++session.generation;
     try {
       await session.writer?.settled();
-      const result = await getSharedTitleDraft(session.identity.taskId, session.identity.listId);
+      const { taskId, listId, subtaskId } = session.identity;
+      const result = subtaskId === undefined
+        ? await getSharedTitleDraft(taskId, listId)
+        : await getSharedSubtaskTitleDraft(taskId, listId, subtaskId);
       if (current.current !== session || generation !== session.generation || session.busy) return;
-      if (result.taskId !== session.identity.taskId || result.listId !== session.identity.listId) throw new Error("Mismatched title draft identity");
-      const local = session.local ?? recovery.get(result.taskId);
+      if (result.taskId !== taskId || result.listId !== listId
+        || (subtaskId !== undefined && (!("subtaskId" in result) || result.subtaskId !== subtaskId))) {
+        throw new Error("Mismatched title draft identity");
+      }
+      const local = session.local ?? recovery.get(recoveryKey(session.identity));
       const remote = result.slot.draft;
       const selected = local ?? remote;
       session.divergent = Boolean(local && (!remote || !same(local, remote)));
-      session.writer = createSharedDraftWriter(result.slot, (revision, value) =>
-        replaceSharedTitleDraft(result.taskId, revision, value));
+      session.writer = createSharedDraftWriter(result.slot, (revision, value) => subtaskId === undefined
+        ? replaceSharedTitleDraft(taskId, revision, value)
+        : replaceSharedSubtaskTitleDraft(taskId, listId, subtaskId, revision, value));
       if (local && remote && same(local, remote)) retire(session, local);
       publish(session, {
         text: selected?.text ?? result.savedTitle,
@@ -71,7 +79,7 @@ export function useSharedTitleDraft(binding: Binding | null) {
       setBusy(false);
       return;
     }
-    const local = recovery.get(binding.taskId);
+    const local = recovery.get(recoveryKey(binding));
     const session: Session = {
       identity: binding,
       view: { key, text: local?.text ?? binding.saved, saved: binding.saved, base: local?.base ?? binding.saved, conflict: false, ready: false, error: null },
@@ -136,6 +144,9 @@ export function useSharedTitleDraft(binding: Binding | null) {
     try {
       if (!session.divergent) await session.writer.stage(null);
       retire(session);
+      if (current.current === session) {
+        publish(session, { text: session.view.saved, base: session.view.saved, conflict: false, error: null });
+      }
       return current.current === session;
     } catch (failure) {
       publish(session, { error: formatInvokeError(failure), conflict: true });
@@ -159,7 +170,16 @@ export function useSharedTitleDraft(binding: Binding | null) {
       if (current.current !== session) return null;
       return {
         request: { taskId: session.identity.taskId, listId: session.identity.listId, expectedTitle: copy.base, title: copy.text.trim(), draftRevision: revision },
-        committed: () => retire(session, copy),
+        committed: () => {
+          retire(session, copy);
+          if (current.current !== session) return;
+          // The commit rotates the native slot revision. Do not send further
+          // changes with the pre-commit writer while the new slot is read.
+          session.writer = null;
+          const saved = session.identity.subtaskId === null ? "" : copy.text.trim();
+          publish(session, { text: saved, saved, base: saved, ready: false, error: null, conflict: false });
+          void reconcile(session);
+        },
       };
     } catch (failure) {
       publish(session, { error: formatInvokeError(failure), conflict: true });
