@@ -3273,8 +3273,11 @@ fn initialize_persistence(
     let db_path = app_dir.join("narro.db");
     let mut connection = rusqlite::Connection::open(&db_path)
         .map_err(|error| startup_error("open Narro SQLite database", error))?;
-    persistence::run_migrations(&mut connection)
+    let backup = persistence::run_migrations_with_backup(&mut connection, &db_path)
         .map_err(|error| startup_error("run Narro database migrations", error))?;
+    if let Some(path) = backup {
+        println!("Verified pre-upgrade SQLite backup: {}", path.display());
+    }
 
     let id = uuid::Uuid::new_v4().to_string();
     let now = chrono::Utc::now().to_rfc3339();

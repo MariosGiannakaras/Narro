@@ -40,6 +40,7 @@ use std::fmt::{Display, Formatter};
 pub enum PersistenceError {
     Sqlite(rusqlite::Error),
     Migration(rusqlite_migration::Error),
+    Backup(String),
 }
 
 impl Display for PersistenceError {
@@ -47,6 +48,7 @@ impl Display for PersistenceError {
         match self {
             Self::Sqlite(error) => write!(formatter, "SQLite configuration failed: {error}"),
             Self::Migration(error) => write!(formatter, "database migration failed: {error}"),
+            Self::Backup(error) => write!(formatter, "database upgrade backup failed: {error}"),
         }
     }
 }
@@ -56,6 +58,7 @@ impl std::error::Error for PersistenceError {
         match self {
             Self::Sqlite(error) => Some(error),
             Self::Migration(error) => Some(error),
+            Self::Backup(_) => None,
         }
     }
 }
@@ -71,6 +74,9 @@ impl From<rusqlite_migration::Error> for PersistenceError {
         Self::Migration(value)
     }
 }
+
+// Update alongside the migration registry. The fresh-schema test checks it.
+const LATEST_SCHEMA_VERSION: i64 = 15;
 
 fn migrations() -> Migrations<'static> {
     Migrations::new(vec![
@@ -121,6 +127,54 @@ pub fn run_migrations(conn: &mut Connection) -> Result<(), PersistenceError> {
     Ok(())
 }
 
+/// Production startup must take a consistent SQLite snapshot before changing
+/// an existing database, including committed WAL content. Do not copy the
+/// live database file directly or overwrite a prior recovery copy.
+/// A failed backup or verification prevents migration. A migration failure
+/// retains both the original transactional database and verified backup.
+pub fn run_migrations_with_backup(
+    conn: &mut Connection,
+    db_path: &std::path::Path,
+) -> Result<Option<std::path::PathBuf>, PersistenceError> {
+    configure_connection(conn)?;
+    let version: i64 = conn.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    let has_schema: bool = conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE name NOT LIKE 'sqlite_%')",
+        [], |row| row.get(0),
+    )?;
+    let backup = if version < LATEST_SCHEMA_VERSION && (version > 0 || has_schema) {
+        let path = db_path.with_extension(format!(
+            "pre-v{version}-to-v{LATEST_SCHEMA_VERSION}-{}.sqlite", uuid::Uuid::new_v4()
+        ));
+        let temporary = path.with_extension("partial");
+        let target = temporary.to_str().ok_or_else(|| PersistenceError::Backup("backup path is not representable as UTF-8".into()))?;
+        let verify = || -> Result<(), PersistenceError> {
+            conn.execute("VACUUM INTO ?1", [target]).map_err(|error| PersistenceError::Backup(error.to_string()))?;
+            let copy = Connection::open_with_flags(&temporary, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
+                .map_err(|error| PersistenceError::Backup(error.to_string()))?;
+            let integrity: String = copy.query_row("PRAGMA quick_check", [], |row| row.get(0))?;
+            let copied_version: i64 = copy.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+            let has_invalid_fk: bool = copy.query_row("SELECT EXISTS(SELECT 1 FROM pragma_foreign_key_check)", [], |row| row.get(0))?;
+            if integrity != "ok" || copied_version != version || has_invalid_fk {
+                return Err(PersistenceError::Backup("backup integrity, schema version or foreign keys failed verification".into()));
+            }
+            drop(copy);
+            std::fs::OpenOptions::new().read(true).write(true).open(&temporary)
+                .and_then(|file| file.sync_all())
+                .map_err(|error| PersistenceError::Backup(error.to_string()))?;
+            std::fs::rename(&temporary, &path).map_err(|error| PersistenceError::Backup(error.to_string()))?;
+            Ok(())
+        };
+        // A partial copy is never advertised as a verified recovery image.
+        verify()?;
+        Some(path)
+    } else {
+        None
+    };
+    migrations().to_latest(conn)?;
+    Ok(backup)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -159,6 +213,7 @@ mod tests {
         let mut conn = Connection::open_in_memory().expect("open in-memory database");
 
         run_migrations(&mut conn).expect("fresh migration should succeed");
+        assert_eq!(conn.query_row("PRAGMA user_version", [], |row| row.get::<_, i64>(0)).unwrap(), LATEST_SCHEMA_VERSION);
 
         for table in [
             "_diagnostic_startup",
@@ -178,6 +233,10 @@ mod tests {
             "schedule_preference_reminder_effects",
             "timed_alert_runs",
             "timed_alert_effects",
+            "task_estimate_origin",
+            "task_time_adjustments",
+            "session_history_origin",
+            "session_time_intervals",
         ] {
             assert!(
                 table_exists(&conn, table),
@@ -227,8 +286,13 @@ mod tests {
         conn.execute("INSERT INTO sessions (id, task_id, kind, started_at, ended_at, duration_seconds, source, created_at, updated_at)
             VALUES (?1, ?2, 'work', ?3, NULL, 25, 'focus', ?3, ?3)",
             params![session.to_string(), task.to_string(), NOW]).unwrap();
+        let payload = serde_json::json!({
+            "version": 1, "closed_work_seconds": 0, "closed_break_seconds": 0, "committed_break_ms": 0,
+            "state": { "kind": "work", "task_id": task.to_string(), "mode": {"kind":"count_up"},
+                "phase": "running", "total_work_ms": 25000, "interval_work_ms": 25000 }
+        }).to_string();
         conn.execute("INSERT INTO timer_runtime_checkpoint (singleton, session_id, payload_json, updated_at)
-            VALUES (1, ?1, '{}', ?2)", params![session.to_string(), NOW]).unwrap();
+            VALUES (1, ?1, ?2, ?3)", params![session.to_string(), payload, NOW]).unwrap();
         run_migrations(&mut conn).unwrap();
         let original = get_session(&conn, session).unwrap();
         assert!(original.is_open());
@@ -237,8 +301,12 @@ mod tests {
         assert_eq!(history.unallocated_seconds, 25);
         assert!(history.intervals.is_empty());
         assert_eq!(conn.query_row("SELECT payload_json FROM timer_runtime_checkpoint WHERE singleton = 1", [],
-            |row| row.get::<_, String>(0)).unwrap(), "{}");
+            |row| row.get::<_, String>(0)).unwrap(), payload);
         run_migrations(&mut conn).unwrap();
+        assert_eq!(interval_history(&conn, &get_session(&conn, session).unwrap()).unwrap(), history);
+        let recovered = crate::timer::runtime::TimerRuntime::recover(&mut conn, 0, "2026-09-03T11:00:00Z").unwrap();
+        assert_eq!(recovered.open_session_id(), Some(session));
+        assert_eq!(recovered.snapshot(0).unwrap().timer.work_elapsed_ms, 25000);
         assert_eq!(interval_history(&conn, &get_session(&conn, session).unwrap()).unwrap(), history);
     }
 
@@ -314,6 +382,28 @@ mod tests {
         assert_eq!(origin(&conn, "new"), (Some(600), "known".into()));
         conn.execute("DELETE FROM tasks WHERE id = 'new'", []).unwrap();
         assert_eq!(conn.query_row("SELECT COUNT(*) FROM task_estimate_origin WHERE task_id = 'new'", [], |row| row.get::<_, i64>(0)).unwrap(), 0);
+    }
+
+    #[test]
+    fn production_upgrade_creates_verified_wal_consistent_recovery_copy_once() {
+        let dir = std::env::temp_dir().join(format!("narro-upgrade-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let db_path = dir.join("narro.db");
+        {
+            let mut conn = Connection::open(&db_path).unwrap();
+            configure_connection(&conn).unwrap();
+            migrations().to_version(&mut conn, 12).unwrap();
+            conn.pragma_update(None, "journal_mode", "WAL").unwrap();
+            insert_list(&conn, "inbox");
+            insert_task(&conn, "preserve", "inbox");
+            let backup = run_migrations_with_backup(&mut conn, &db_path).unwrap().unwrap();
+            let copy = Connection::open_with_flags(&backup, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
+            assert_eq!(copy.query_row("PRAGMA user_version", [], |row| row.get::<_, i64>(0)).unwrap(), 12);
+            assert_eq!(copy.query_row("SELECT COUNT(*) FROM tasks WHERE id = 'preserve'", [], |row| row.get::<_, i64>(0)).unwrap(), 1);
+            assert_eq!(conn.query_row("PRAGMA user_version", [], |row| row.get::<_, i64>(0)).unwrap(), LATEST_SCHEMA_VERSION);
+            assert!(run_migrations_with_backup(&mut conn, &db_path).unwrap().is_none());
+        }
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
