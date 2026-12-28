@@ -804,7 +804,9 @@ Do **not** analyze/fix findings opportunistically while the capture campaign is 
 - [ ] P1 · Board and Focus scheduling, manual lane recovery, Do Date, Deadline, reminders and Snooze.
   - [x] D09.5 source: [P1 checkpoint](work-log/2026-12-28-m11-p1-scheduling-admission.md) · 2b0091aa preserves saved manual lane/rank on removing Do Date, including quick clear. Native regression definitions NOT RUN.
   - [x] D08.5 source: 2b0091aa, aee5ed2e, 1eb75e91 · shared native eligibility and exact atomic scoped Blitz/Next/Skip/Make Live admission; [open-view clock refresh](work-log/2026-12-29-m11-p1-planning.md) · 8dd3e13b. Native and renderer regression definitions NOT RUN.
-  - [x] D19.2 source · a35fb92b shared local day/week, readiness and persisted per-task movement. NOT RUN. D19.1, D19.3–5 pending.
+  - [x] D19.2 source · a35fb92b shared local day/week, readiness and persisted per-task movement. NOT RUN.
+  - [x] D19.1 and D19.3 source · 24f7374f progressive scheduling in Board and Focus, Deadline storage, warning, clock and separation from lane and admission. NOT RUN.
+  - [ ] D19.4–5 · absolute and relative reminders, occurrence-scoped Snooze, recalculation, completion and deduplication per C15.
 - [ ] P2a · Tags, quick entry and selection. P5a can proceed independently.
 - [ ] P5a · List and folder form, hierarchy and Home.
 - [ ] P2b · Shared filters, progress, visible positions and full-order drag.
