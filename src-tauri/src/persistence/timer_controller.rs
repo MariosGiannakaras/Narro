@@ -1,4 +1,5 @@
 use crate::domain::ids::{ListId, SessionId, TaskId};
+use crate::focus_entry::FocusQueueAdmission;
 use crate::persistence::short_session_undo::{ShortSessionNotice, ShortSessionUndo, ShortUndoError};
 use std::time::Instant;
 use crate::domain::tasks::SetTaskTimeTakenInput;
@@ -198,10 +199,16 @@ impl TimerController {
         now_ms: u64,
         wall_time: &str,
     ) -> Result<TimerSessionPayload, TimerControllerError> {
+        self.start_task_with_admission(task_id,mode,now_ms,wall_time,None)
+    }
+
+    pub(crate) fn start_task_with_admission(
+        &mut self, task_id: TaskId, mode: TimerMode, now_ms: u64, wall_time: &str,
+        admission: Option<&FocusQueueAdmission>,
+    ) -> Result<TimerSessionPayload, TimerControllerError> {
         let next_revision = self.next_revision()?;
-        let runtime =
-            self.runtime
-                .start_task(&mut self.connection, task_id, mode, now_ms, wall_time)?;
+        let runtime = self.runtime.start_task_with_admission(
+            &mut self.connection, task_id, mode, now_ms, wall_time, admission)?;
         let session_id = runtime
             .open_session_id
             .expect("successful timer start must publish an open work session");
@@ -403,10 +410,16 @@ impl TimerController {
         now_ms: u64,
         wall_time: &str,
     ) -> Result<TimerSessionPayload, TimerControllerError> {
+        self.switch_task_with_admission(task_id,mode,now_ms,wall_time,None)
+    }
+
+    pub(crate) fn switch_task_with_admission(
+        &mut self, task_id: TaskId, mode: TimerMode, now_ms: u64, wall_time: &str,
+        admission: Option<&FocusQueueAdmission>,
+    ) -> Result<TimerSessionPayload, TimerControllerError> {
         let next_revision = self.next_revision()?;
-        let switched =
-            self.runtime
-                .switch_task(&mut self.connection, task_id, mode, now_ms, wall_time)?;
+        let switched = self.runtime.switch_task_with_admission(
+            &mut self.connection, task_id, mode, now_ms, wall_time, admission)?;
         let runtime = TimerRuntimeSnapshot {
             timer: switched.timer.current.clone(),
             open_session_id: Some(switched.current_session.id),

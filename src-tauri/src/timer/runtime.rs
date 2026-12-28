@@ -5,6 +5,7 @@ use super::{
 use crate::domain::ids::{ListId, SessionId, TaskId};
 use crate::domain::sessions::{SessionKind, SessionRecord, SessionSource};
 use crate::domain::tasks::TaskRecord;
+use crate::focus_entry::FocusQueueAdmission;
 use crate::persistence::sessions::{get_open_session, SessionStoreError};
 use crate::persistence::task_estimate_edit::{
     update_task_estimate_in_transaction, TaskEstimateEditError,
@@ -12,8 +13,9 @@ use crate::persistence::task_estimate_edit::{
 use crate::persistence::tasks::TaskStoreError;
 use crate::persistence::timer_runtime::{
     checkpoint_open_session_with_runtime, close_session_and_clear_runtime, load_runtime_checkpoint,
-    open_focus_work_session_with_checkpoint, open_rest_with_checkpoint,
-    replace_open_focus_session_with_checkpoint, TimerRuntimeStoreError, REST_CHECKPOINT_VERSION,
+    open_focus_work_session_with_admission, open_rest_with_checkpoint,
+    replace_open_focus_session_with_checkpoint, replace_open_focus_session_with_admission,
+    TimerRuntimeStoreError, REST_CHECKPOINT_VERSION,
     WORK_CHECKPOINT_VERSION,
 };
 use chrono::DateTime;
@@ -396,6 +398,13 @@ impl TimerRuntime {
         now_ms: u64,
         wall_time: &str,
     ) -> Result<TimerRuntimeSnapshot, TimerRuntimeError> {
+        self.start_task_with_admission(conn,task_id,mode,now_ms,wall_time,None)
+    }
+
+    pub(crate) fn start_task_with_admission(
+        &mut self, conn: &mut Connection, task_id: TaskId, mode: TimerMode,
+        now_ms: u64, wall_time: &str, admission: Option<&FocusQueueAdmission>,
+    ) -> Result<TimerRuntimeSnapshot, TimerRuntimeError> {
         if self.binding.is_some() {
             return Err(TimerRuntimeError::BindingMismatch);
         }
@@ -403,7 +412,7 @@ impl TimerRuntime {
         let mut engine = self.engine.clone();
         let snapshot = engine.start_task(task_id, mode, now_ms)?;
         let payload = checkpoint_payload_for(&engine, 0, 0, now_ms)?;
-        let session = open_focus_work_session_with_checkpoint(conn, task_id, wall_time, &payload)?;
+        let session = open_focus_work_session_with_admission(conn, task_id, wall_time, &payload, admission)?;
 
         self.engine = engine;
         self.binding = Some(SessionBinding::from_record(&session));
@@ -703,6 +712,13 @@ impl TimerRuntime {
         now_ms: u64,
         wall_time: &str,
     ) -> Result<PersistedTimerSwitch, TimerRuntimeError> {
+        self.switch_task_with_admission(conn,task_id,mode,now_ms,wall_time,None)
+    }
+
+    pub(crate) fn switch_task_with_admission(
+        &mut self, conn: &mut Connection, task_id: TaskId, mode: TimerMode,
+        now_ms: u64, wall_time: &str, admission: Option<&FocusQueueAdmission>,
+    ) -> Result<PersistedTimerSwitch, TimerRuntimeError> {
         let current = self
             .binding
             .clone()
@@ -721,7 +737,7 @@ impl TimerRuntime {
             .checked_sub(self.closed_work_seconds)
             .ok_or(TimerRuntimeError::DurationAccountingUnderflow)?;
         let payload = checkpoint_payload_for(&engine, 0, 0, now_ms)?;
-        let (closed, opened) = replace_open_focus_session_with_checkpoint(
+        let (closed, opened) = replace_open_focus_session_with_admission(
             conn,
             current.id,
             current_duration,
@@ -730,6 +746,7 @@ impl TimerRuntime {
             Some(task_id),
             wall_time,
             &payload,
+            admission,
         )?;
 
         self.engine = engine;

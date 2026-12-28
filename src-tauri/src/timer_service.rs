@@ -1,4 +1,7 @@
 use crate::domain::ids::{ListId, SessionId, TaskId};
+use crate::focus_entry::{FocusEntryError, FocusQueueAdmission};
+use crate::persistence::timer_runtime::TimerRuntimeStoreError;
+use crate::timer::runtime::TimerRuntimeError;
 use crate::domain::preferences::SleepAccountingPolicy;
 use crate::domain::tasks::SetTaskTimeTakenInput;
 use crate::domain::timed_alert_events::{TimedAlertEffectPayload, TIMED_ALERT_EFFECT_EVENT_NAME};
@@ -472,8 +475,15 @@ impl TimerService {
         task_id: TaskId,
         mode: TimerMode,
     ) -> CommandResult<TimerSessionPayload> {
+        self.start_task_with_admission(app_handle,task_id,mode,None)
+    }
+
+    pub(crate) fn start_task_with_admission(
+        &self, app_handle: &tauri::AppHandle, task_id: TaskId, mode: TimerMode,
+        admission: Option<&FocusQueueAdmission>,
+    ) -> CommandResult<TimerSessionPayload> {
         self.transition(app_handle, |controller, now_ms, wall_time| {
-            controller.start_task(task_id, mode, now_ms, wall_time)
+            controller.start_task_with_admission(task_id, mode, now_ms, wall_time, admission)
         })
     }
 
@@ -778,7 +788,12 @@ impl TimerService {
         let result = if predicate(&before_transition) {
             trace.stage("apply-authoritative-transition");
             transition(controller, now_ms, &wall_time)
-                .map_err(CommandError::timer_operation)
+                .map_err(|error| {
+                    if matches!(&error, TimerControllerError::Runtime(TimerRuntimeError::Store(
+                        TimerRuntimeStoreError::QueueAdmission(FocusEntryError::QueueChanged)))) {
+                        CommandError::new("FOCUS_QUEUE_CHANGED", "The Focus queue changed. Confirm an eligible task again.")
+                    } else { CommandError::timer_operation(error) }
+                })
                 .map(|payload| {
                     trace.stage("reconcile-after-commit");
                     *observed_ms = now_ms;
@@ -1344,9 +1359,10 @@ pub fn timer_start_task(
     app_handle: tauri::AppHandle,
     task_id: String,
     mode: TimerMode,
+    queue_admission: Option<FocusQueueAdmission>,
 ) -> CommandResult<TimerSessionPayload> {
     let task_id = parse_task_id(&task_id)?;
-    timer_service.start_task(&app_handle, task_id, mode)
+    timer_service.start_task_with_admission(&app_handle, task_id, mode, queue_admission.as_ref())
 }
 
 #[tauri::command(rename_all = "camelCase")]
@@ -1521,10 +1537,11 @@ pub fn timer_switch_task(
     app_handle: tauri::AppHandle,
     task_id: String,
     mode: TimerMode,
+    queue_admission: Option<FocusQueueAdmission>,
 ) -> CommandResult<TimerSessionPayload> {
     let task_id = parse_task_id(&task_id)?;
     timer_service.transition_work(&app_handle, expected, |controller, now_ms, wall_time| {
-        controller.switch_task(task_id, mode, now_ms, wall_time)
+        controller.switch_task_with_admission(task_id, mode, now_ms, wall_time, queue_admission.as_ref())
     })
 }
 

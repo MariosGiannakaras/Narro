@@ -1,5 +1,6 @@
 use crate::domain::ids::{SessionId, TaskId};
 use crate::domain::sessions::{SessionKind, SessionRecord};
+use crate::focus_entry::{FocusEntryError, FocusQueueAdmission};
 use crate::persistence::sessions::{get_open_session, get_session, SessionStoreError};
 use crate::persistence::session_intervals::{checkpoint_elapsed_total, record_runtime_interval};
 use crate::persistence::sleep_accounting::{
@@ -25,6 +26,7 @@ pub struct RuntimeCheckpointRecord {
 pub enum TimerRuntimeStoreError {
     Session(SessionStoreError),
     SleepAccounting(SleepAccountingStoreError),
+    QueueAdmission(FocusEntryError),
     MissingCheckpoint,
     UnexpectedCheckpoint(SessionId),
     CheckpointBindingMismatch {
@@ -38,6 +40,7 @@ impl Display for TimerRuntimeStoreError {
         match self {
             Self::Session(error) => Display::fmt(error, formatter),
             Self::SleepAccounting(error) => Display::fmt(error, formatter),
+            Self::QueueAdmission(error) => Display::fmt(error, formatter),
             Self::MissingCheckpoint => {
                 formatter.write_str("open timer session has no durable runtime checkpoint")
             }
@@ -58,6 +61,7 @@ impl std::error::Error for TimerRuntimeStoreError {
         match self {
             Self::Session(error) => Some(error),
             Self::SleepAccounting(error) => Some(error),
+            Self::QueueAdmission(error) => Some(error),
             _ => None,
         }
     }
@@ -229,6 +233,32 @@ pub fn open_focus_work_session_with_checkpoint(
     started_at: &str,
     payload_json: &str,
 ) -> Result<SessionRecord, TimerRuntimeStoreError> {
+    open_focus_work_session_with_admission(conn,task_id,started_at,payload_json,None)
+}
+
+// This check runs after acquisition of the SQLite write reservation. The
+// semantic timer sample predates that lock; also require eligibility at the
+// session's actual persisted start so a lock wait cannot backdate new work.
+fn validate_queue_admission(
+    conn: &Connection, task_id: TaskId, excluded: Option<TaskId>,
+    started_at: &str, admission: Option<&FocusQueueAdmission>,
+) -> Result<(), TimerRuntimeStoreError> {
+    if let Some(admission) = admission {
+        let start = started_at.parse::<jiff::Timestamp>()
+            .map_err(|_| SessionStoreError::InvalidMutationTimestamp)?;
+        admission.validate_at(conn,task_id,excluded,jiff::Timestamp::now(),start)
+            .map_err(TimerRuntimeStoreError::QueueAdmission)?;
+    }
+    Ok(())
+}
+
+pub(crate) fn open_focus_work_session_with_admission(
+    conn: &mut Connection,
+    task_id: TaskId,
+    started_at: &str,
+    payload_json: &str,
+    admission: Option<&FocusQueueAdmission>,
+) -> Result<SessionRecord, TimerRuntimeStoreError> {
     validate_mutation_timestamp(started_at)?;
     let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
 
@@ -238,6 +268,7 @@ pub fn open_focus_work_session_with_checkpoint(
     if let Some(existing) = get_open_session(&tx)? {
         return Err(SessionStoreError::OpenSessionExists(existing.id).into());
     }
+    validate_queue_admission(&tx, task_id, None, started_at, admission)?;
     validate_focus_task(&tx, task_id)?;
     let sleep_policy = resolve_task_sleep_accounting_policy(&tx, task_id)?;
 
@@ -344,6 +375,22 @@ pub fn replace_open_focus_session_with_checkpoint(
     transitioned_at: &str,
     payload_json: &str,
 ) -> Result<(SessionRecord, SessionRecord), TimerRuntimeStoreError> {
+    replace_open_focus_session_with_admission(conn,current_id,current_duration_seconds,current_total_ms,
+        next_kind,next_task_id,transitioned_at,payload_json,None)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn replace_open_focus_session_with_admission(
+    conn: &mut Connection,
+    current_id: SessionId,
+    current_duration_seconds: u64,
+    current_total_ms: u64,
+    next_kind: SessionKind,
+    next_task_id: Option<TaskId>,
+    transitioned_at: &str,
+    payload_json: &str,
+    admission: Option<&FocusQueueAdmission>,
+) -> Result<(SessionRecord, SessionRecord), TimerRuntimeStoreError> {
     validate_mutation_timestamp(transitioned_at)?;
     if next_kind == SessionKind::Work && next_task_id.is_none() {
         return Err(SessionStoreError::InvalidSessionShape.into());
@@ -365,7 +412,11 @@ pub fn replace_open_focus_session_with_checkpoint(
         }
         .into());
     }
+    if admission.is_some() && (next_kind != SessionKind::Work || next_task_id.is_none()) {
+        return Err(SessionStoreError::InvalidSessionShape.into());
+    }
     if let Some(task_id) = next_task_id {
+        validate_queue_admission(&tx, task_id, current.task_id, transitioned_at, admission)?;
         validate_focus_task(&tx, task_id)?;
     }
 

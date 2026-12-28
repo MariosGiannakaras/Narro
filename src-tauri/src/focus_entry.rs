@@ -1,4 +1,4 @@
-use crate::domain::ids::TaskId;
+use crate::domain::ids::{ListId, TaskId};
 use crate::domain::model::PlanningLane;
 use crate::domain::preferences::PreferencesPayload;
 use crate::domain::tasks::TaskRecord;
@@ -7,13 +7,13 @@ use crate::error::{CommandError, CommandResult};
 use crate::persistence;
 use crate::persistence::lists::{active_lists, ListStoreError};
 use crate::persistence::preferences::{get_preferences, PreferenceStoreError};
-use crate::persistence::tasks::{active_tasks_in_bucket, TaskStoreError};
+use crate::persistence::tasks::{active_tasks_in_bucket, get_task, TaskStoreError};
 use crate::scheduling::{self, FocusEligibility, SchedulingError};
 use crate::timer::{TimerMode, TimerStateKind};
 use crate::timer_service::TimerService;
 use jiff::Timestamp;
 use rusqlite::Connection;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::fmt::{Display, Formatter};
 use std::path::PathBuf;
@@ -29,6 +29,51 @@ const ACTIVE_MANUAL_LANES: [PlanningLane; 3] = [
 pub struct FocusStartPlan {
     pub task_id: TaskId,
     pub mode: TimerMode,
+    pub list_id: ListId,
+    pub updated_at: String,
+}
+
+/// Captured Focus scope and task identity. Automatic queue actions also
+/// require that the exact task is still the first eligible candidate.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FocusQueueAdmission {
+    pub scope_list_id: Option<ListId>,
+    pub display_timezone: String,
+    pub expected_list_id: ListId,
+    pub expected_updated_at: String,
+    pub first_in_queue: bool,
+}
+
+impl FocusQueueAdmission {
+    pub(crate) fn validate_at(
+        &self, conn: &Connection, task_id: TaskId, excluded: Option<TaskId>,
+        now: Timestamp, started_at: Timestamp,
+    ) -> Result<(), FocusEntryError> {
+        let task = match get_task(conn, task_id) {
+            Ok(task) => task,
+            Err(TaskStoreError::NotFound(_)) => return Err(FocusEntryError::QueueChanged),
+            Err(error) => return Err(error.into()),
+        };
+        let timezone = selected_timezone(conn, &self.display_timezone)?;
+        if Some(task_id) == excluded
+            || task.list_id != self.expected_list_id
+            || task.updated_at != self.expected_updated_at
+            || self.scope_list_id.is_some_and(|id| id != task.list_id)
+            || !active_lists(conn)?.iter().any(|list| list.id == task.list_id)
+            || scheduling::focus_eligibility_at(&task, now, &timezone)? != FocusEligibility::Eligible
+            || scheduling::focus_eligibility_at(&task, started_at, &timezone)? != FocusEligibility::Eligible
+        {
+            return Err(FocusEntryError::QueueChanged);
+        }
+        if self.first_in_queue
+            && select_start_plan_scoped_at(conn, now, &timezone, self.scope_list_id, excluded)?
+                .is_none_or(|plan| plan.task_id != task_id)
+        {
+            return Err(FocusEntryError::QueueChanged);
+        }
+        Ok(())
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -57,6 +102,7 @@ pub enum FocusEntryError {
     DuplicateTaskProjection(TaskId),
     DurationOverflow,
     RuntimeProjectionInconsistent,
+    QueueChanged,
 }
 
 impl Display for FocusEntryError {
@@ -76,6 +122,7 @@ impl Display for FocusEntryError {
             }
             Self::RuntimeProjectionInconsistent => formatter
                 .write_str("authoritative timer projection has inconsistent active-session state"),
+            Self::QueueChanged => formatter.write_str("The Focus queue changed. Confirm an eligible task again."),
         }
     }
 }
@@ -156,6 +203,16 @@ pub fn select_start_plan_at(
     now: Timestamp,
     fallback_display_timezone: &str,
 ) -> Result<Option<FocusStartPlan>, FocusEntryError> {
+    select_start_plan_scoped_at(conn, now, fallback_display_timezone, None, None)
+}
+
+fn select_start_plan_scoped_at(
+    conn: &Connection,
+    now: Timestamp,
+    fallback_display_timezone: &str,
+    scope_list_id: Option<ListId>,
+    excluded: Option<TaskId>,
+) -> Result<Option<FocusStartPlan>, FocusEntryError> {
     let display_timezone = selected_timezone(conn, fallback_display_timezone)?;
     let preferences = get_preferences(conn)?
         .map(|record| record.payload)
@@ -164,15 +221,15 @@ pub fn select_start_plan_at(
     let mut candidates = Vec::new();
 
     for list in active_lists(conn)? {
+        if scope_list_id.is_some_and(|id| id != list.id) { continue; }
         for manual_lane in ACTIVE_MANUAL_LANES {
             for task in active_tasks_in_bucket(conn, list.id, manual_lane)? {
                 if !seen.insert(task.id) {
                     return Err(FocusEntryError::DuplicateTaskProjection(task.id));
                 }
-                candidates.push(RankedTask {
-                    list_rank: list.sort_rank,
-                    task,
-                });
+                if Some(task.id) != excluded {
+                    candidates.push(RankedTask { list_rank: list.sort_rank, task });
+                }
             }
         }
     }
@@ -193,6 +250,8 @@ pub fn select_start_plan_at(
         return Ok(Some(FocusStartPlan {
             task_id: candidate.task.id,
             mode: timer_mode_for_task(&candidate.task, &preferences)?,
+            list_id: candidate.task.list_id,
+            updated_at: candidate.task.updated_at,
         }));
     }
 
@@ -264,7 +323,12 @@ pub fn start_blitz(
     };
     drop(connection);
 
-    match timer_service.start_task(&app_handle, plan.task_id, plan.mode) {
+    let admission = FocusQueueAdmission {
+        scope_list_id: None, display_timezone: display_timezone.clone(),
+        expected_list_id: plan.list_id, expected_updated_at: plan.updated_at,
+        first_in_queue: true,
+    };
+    match timer_service.start_task_with_admission(&app_handle, plan.task_id, plan.mode, Some(&admission)) {
         Ok(timer) => Ok(StartBlitzOutcome::Started {
             task_id: plan.task_id,
             timer,
@@ -278,6 +342,11 @@ pub fn start_blitz(
                     task_id,
                     timer: after,
                 })
+            } else if start_error.code == "FOCUS_QUEUE_CHANGED"
+                && select_start_plan_at(&app_database(&app_handle)?, Timestamp::now(), &display_timezone)
+                    .map_err(focus_entry_error)?.is_none()
+            {
+                Ok(StartBlitzOutcome::NoEligibleTodayTasks)
             } else {
                 Err(start_error)
             }
@@ -342,6 +411,32 @@ mod tests {
         "2026-09-08T10:00:00Z"
             .parse()
             .expect("parse deterministic timestamp")
+    }
+
+    #[test]
+    fn queue_admission_rechecks_exact_rank_scope_and_due_time() {
+        let mut conn = setup();
+        let other_list = add_list(&mut conn, "Other");
+        let list = add_list(&mut conn, "Selected");
+        let elsewhere = add_task(&mut conn, other_list, "Other ready", PlanningLane::Today, None);
+        let first = add_task(&mut conn, list, "First future", PlanningLane::Today, None);
+        let next = add_task(&mut conn, list, "Next", PlanningLane::Today, None);
+        conn.execute("UPDATE tasks SET sort_rank=0, schedule_kind='local_datetime',
+            scheduled_local_date='2026-09-08',scheduled_local_time='15:00',schedule_timezone='Europe/Athens'
+            WHERE id=?1", [first.to_string()]).unwrap();
+        conn.execute("UPDATE tasks SET sort_rank=1 WHERE id=?1", [next.to_string()]).unwrap();
+        let row = get_task(&conn, next).unwrap();
+        let admission = FocusQueueAdmission {
+            scope_list_id: Some(list), display_timezone: "Europe/Athens".into(),
+            expected_list_id: list, expected_updated_at: row.updated_at.clone(), first_in_queue: true,
+        };
+        admission.validate_at(&conn,next,None,now(),now()).unwrap();
+        assert!(matches!(admission.validate_at(&conn,elsewhere,None,now(),now()),Err(FocusEntryError::QueueChanged)));
+        let due: Timestamp = "2026-09-08T12:00:00Z".parse().unwrap();
+        assert!(matches!(admission.validate_at(&conn,next,None,due,due),Err(FocusEntryError::QueueChanged)));
+        admission.validate_at(&conn,next,Some(first),due,due).unwrap();
+        conn.execute("UPDATE tasks SET updated_at='2026-09-08T12:01:00Z' WHERE id=?1",[next.to_string()]).unwrap();
+        assert!(matches!(admission.validate_at(&conn,next,Some(first),due,due),Err(FocusEntryError::QueueChanged)));
     }
 
     #[test]
