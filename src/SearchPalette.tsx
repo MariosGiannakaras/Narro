@@ -4,6 +4,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   useEffect,
   useMemo,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -32,6 +33,8 @@ type SearchPaletteProps = {
   initialQuery?: string;
   initialMode?: SearchPaletteMode;
   taskCreateOnly?: boolean;
+  presentation?: "modal" | "nonmodal";
+  focusRequest?: number;
 };
 
 const FOCUSABLE_SELECTOR = [
@@ -84,6 +87,8 @@ export function SearchPalette({
   initialQuery = "",
   initialMode = "search",
   taskCreateOnly = false,
+  presentation = "modal",
+  focusRequest = 0,
 }: SearchPaletteProps) {
   const dialogRef = useRef<HTMLElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -91,6 +96,9 @@ export function SearchPalette({
   const quickTaskInFlightRef = useRef(false);
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const suppressFocusRestoreRef = useRef(false);
+  const generationRef = useRef(0);
+  const explicitDismissRef = useRef(false);
+  const nonmodal = presentation === "nonmodal";
 
   const [mode, setMode] = useState<SearchPaletteMode>(initialMode);
   const [query, setQuery] = useState(initialQuery);
@@ -105,10 +113,12 @@ export function SearchPalette({
   const [quickTaskError, setQuickTaskError] = useState<string | null>(null);
   const preferences = usePreferenceSettingsProjection(Boolean(fixtureData));
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    generationRef.current += 1;
     if (!open) return;
 
     suppressFocusRestoreRef.current = false;
+    explicitDismissRef.current = false;
     previousFocusRef.current = document.activeElement instanceof HTMLElement
       ? document.activeElement
       : null;
@@ -118,22 +128,31 @@ export function SearchPalette({
     setQuickTaskTitle("");
     setQuickTaskListId("");
     setQuickTaskLane("");
-    setQuickTaskPending(false);
+    setQuickTaskPending(quickTaskInFlightRef.current);
     setQuickTaskError(null);
 
     // Own keyboard focus immediately, including the loading shell.
     dialogRef.current?.focus();
     const animationFrame = window.requestAnimationFrame(() => {
+      if (nonmodal && !dialogRef.current?.contains(document.activeElement)) return;
       if (openingMode === "task-create") (quickTaskTitleRef.current ?? dialogRef.current)?.focus();
       else (searchInputRef.current ?? dialogRef.current)?.focus();
     });
 
     return () => {
       window.cancelAnimationFrame(animationFrame);
-      if (!suppressFocusRestoreRef.current) previousFocusRef.current?.focus();
+      generationRef.current += 1;
+      if (!suppressFocusRestoreRef.current && (!nonmodal || explicitDismissRef.current)) previousFocusRef.current?.focus();
       previousFocusRef.current = null;
     };
-  }, [open, initialMode, initialQuery, taskCreateOnly]);
+  }, [open, initialMode, initialQuery, taskCreateOnly, nonmodal]);
+
+  useEffect(() => {
+    if (!open || !nonmodal || focusRequest === 0) return;
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    (searchInputRef.current ?? quickTaskTitleRef.current ?? dialog).focus();
+  }, [open, focusRequest, nonmodal]);
 
   useEffect(() => {
     if (!open) return;
@@ -175,11 +194,12 @@ export function SearchPalette({
     const dialog = dialogRef.current;
     if (!dialog) return;
     const active = document.activeElement;
+    if (nonmodal && !dialog.contains(active)) return;
     if (active !== dialog && dialog.contains(active)) return;
     if (loading) dialog.focus();
     else if (mode === "task-create") (quickTaskTitleRef.current ?? dialog)?.focus();
     else (searchInputRef.current ?? dialog)?.focus();
-  }, [open, loading, mode]);
+  }, [open, loading, mode, nonmodal]);
 
   const queryToken = normalized(query);
   const matchingLists = useMemo(
@@ -198,11 +218,14 @@ export function SearchPalette({
   if (!open) return null;
 
   const dismiss = () => {
+    if (quickTaskInFlightRef.current) return;
+    explicitDismissRef.current = true;
     suppressFocusRestoreRef.current = false;
     onRequestClose();
   };
 
   const transition = (action: () => void) => {
+    if (quickTaskInFlightRef.current) return;
     suppressFocusRestoreRef.current = true;
     onRequestClose();
     action();
@@ -247,11 +270,20 @@ export function SearchPalette({
   const onDialogKeyDown = (event: ReactKeyboardEvent<HTMLElement>) => {
     if (event.key === "Escape") {
       event.preventDefault();
-      dismiss();
+      event.stopPropagation();
+      if (quickTaskInFlightRef.current) return;
+      if (nonmodal && mode === "task-create" && initialMode === "search" && !taskCreateOnly) {
+        setMode("search");
+        setQuickTaskError(null);
+        dialogRef.current?.focus();
+        window.requestAnimationFrame(() => {
+          if (dialogRef.current?.contains(document.activeElement)) searchInputRef.current?.focus();
+        });
+      } else dismiss();
       return;
     }
     if (event.key === "Tab") {
-      trapTab(event);
+      if (!nonmodal) trapTab(event);
       return;
     }
     if (mode !== "search" || (event.key !== "ArrowDown" && event.key !== "ArrowUp")) return;
@@ -288,6 +320,7 @@ export function SearchPalette({
       : null;
     const persistedTitle = automaticEstimate?.titleWithoutSuffix ?? title;
 
+    const generation = generationRef.current;
     quickTaskInFlightRef.current = true;
     setQuickTaskPending(true);
     setQuickTaskError(null);
@@ -303,7 +336,7 @@ export function SearchPalette({
     } catch (failure: unknown) {
       quickTaskInFlightRef.current = false;
       setQuickTaskPending(false);
-      setQuickTaskError(formatInvokeError(failure));
+      if (generation === generationRef.current) setQuickTaskError(formatInvokeError(failure));
       return;
     }
 
@@ -312,6 +345,9 @@ export function SearchPalette({
     // Keep the synchronous owner through close/navigation callbacks, then
     // release it so a freshly opened palette can create another task.
     try {
+      // A non-modal user may have navigated elsewhere while the write settled.
+      // The durable task still exists; an obsolete palette cannot redirect them.
+      if (generation !== generationRef.current) return;
       suppressFocusRestoreRef.current = true;
       onRequestClose();
       onTaskCreated(quickTaskListId, taskId);
@@ -348,6 +384,7 @@ export function SearchPalette({
             spellCheck={false}
           />
           <kbd className="search-palette__shortcut" aria-label="Control F">Ctrl+F</kbd>
+          {nonmodal ? <button type="button" className="search-palette__close motion-interactive" aria-label="Close search" onClick={dismiss} disabled={quickTaskPending}>×</button> : null}
         </div>
 
         <div className="search-palette__body">
@@ -588,10 +625,10 @@ export function SearchPalette({
 
   return (
     <div
-      className="search-palette-backdrop motion-overlay"
+      className={`search-palette-backdrop motion-overlay${nonmodal ? " search-palette-backdrop--nonmodal" : ""}`}
       data-search-palette-backdrop="true"
       onPointerDown={(event) => {
-        if (event.target === event.currentTarget) dismiss();
+        if (!nonmodal && event.target === event.currentTarget) dismiss();
       }}
     >
       <section
@@ -599,10 +636,11 @@ export function SearchPalette({
         className="search-palette motion-overlay"
         role="dialog"
         tabIndex={-1}
-        aria-modal="true"
+        aria-modal={nonmodal ? undefined : true}
         aria-labelledby="search-palette-title"
         data-search-palette="main"
         data-search-palette-mode={mode}
+        data-search-palette-presentation={presentation}
         onKeyDown={onDialogKeyDown}
       >
         {mode === "search" && !taskCreateOnly ? renderSearchSurface() : renderQuickTask()}

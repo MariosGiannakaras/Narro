@@ -136,6 +136,7 @@ export function AppShell({ children, fixtureMode = false, homeContent }: AppShel
   const homeListMutationInFlightRef = useRef(false);
   const [homeMutationError, setHomeMutationError] = useState<string | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [searchFocusRequest, setSearchFocusRequest] = useState(0);
   const [preferencesOpen, setPreferencesOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [searchMode, setSearchMode] = useState<SearchPaletteMode>("search");
@@ -204,6 +205,7 @@ export function AppShell({ children, fixtureMode = false, homeContent }: AppShel
         setSearchMode(shortcut === "create-task" ? "task-create" : "search");
         setBoardTaskFocus(null);
         setSearchOpen(true);
+        setSearchFocusRequest((value) => value + 1);
         return;
       }
 
@@ -314,6 +316,7 @@ export function AppShell({ children, fixtureMode = false, homeContent }: AppShel
       setSearchMode("search");
       setBoardTaskFocus(null);
       setSearchOpen(true);
+      setSearchFocusRequest((value) => value + 1);
       return;
     }
     if (destination === "create-list") {
@@ -500,6 +503,8 @@ export function AppShell({ children, fixtureMode = false, homeContent }: AppShel
       <SearchPalette
         open={searchOpen}
         initialMode={searchMode}
+        presentation="nonmodal"
+        focusRequest={searchFocusRequest}
         onRequestClose={() => setSearchOpen(false)}
         onOpenList={(listId) => openBoardTarget({ kind: "list", id: listId })}
         onOpenTask={(task) => openBoardTarget({ kind: "list", id: task.listId }, task.id)}
@@ -510,9 +515,9 @@ export function AppShell({ children, fixtureMode = false, homeContent }: AppShel
           setBoardTaskFocus(null);
           setActiveDestination("reports");
         }}
-        onTaskCreated={(listId, _taskId) => {
+        onTaskCreated={(listId, taskId) => {
           setHomeRefreshKey((value) => value + 1);
-          openBoardTarget({ kind: "list", id: listId });
+          openBoardTarget({ kind: "list", id: listId }, taskId);
         }}
       />
     </>

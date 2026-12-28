@@ -1,5 +1,6 @@
 import { runNativeHandoffRegression } from "./nativeHandoffRegression";
 import { createRoot } from "react-dom/client";
+import { SearchPalette } from "./SearchPalette";
 import { flushSync } from "react-dom";
 import { useState } from "react";
 import { FloatingTimerFoundation } from "./FloatingTimerFoundation";
@@ -842,6 +843,31 @@ export async function runM7IntegrationRegression(container: HTMLElement) {
   assert(container.textContent?.includes(tasks[2].title),
     "Q18 stale initial board read replaced the newer event snapshot");
   flushSync(() => root.render(<div data-q18-inversion-done="true" />)); await wait();
+
+  // M11 D10.3: production modeless palette must not own the workspace Tab order.
+  const modelessRoot = document.createElement("div");
+  document.body.appendChild(modelessRoot);
+  const modelessRender = createRoot(modelessRoot);
+  const openModeless = (open: boolean) => flushSync(() => modelessRender.render(<>
+    <button data-modeless-underlying="true">Workspace control</button>
+    <SearchPalette open={open} presentation="nonmodal" fixtureData={{lists: [], tasks: []}} onRequestClose={() => openModeless(false)} onOpenList={() => {}} onOpenTask={() => {}} onAddList={() => {}} onGoReports={() => {}} onTaskCreated={() => {}} />
+  </>));
+  try {
+    openModeless(false);
+    const underlying = modelessRoot.querySelector<HTMLButtonElement>("[data-modeless-underlying]")!;
+    underlying.focus(); openModeless(true); await wait();
+    const panel = modelessRoot.querySelector<HTMLElement>('[data-search-palette="main"]')!;
+    assert(panel && panel.getAttribute("aria-modal") !== "true", "D10.3 search is still modal");
+    const backdrop = panel.parentElement!;
+    assert(getComputedStyle(backdrop).pointerEvents === "none" && getComputedStyle(panel).pointerEvents === "auto", "D10.3 search blocks workspace pointer events");
+    const tab = new KeyboardEvent("keydown", {key:"Tab", bubbles:true, cancelable:true});
+    panel.dispatchEvent(tab); assert(!tab.defaultPrevented, "D10.3 search traps Tab");
+    underlying.focus(); await wait(); assert(document.activeElement === underlying, "D10.3 search steals workspace focus");
+    panel.querySelector<HTMLInputElement>('input[type="search"]')!.focus();
+    panel.dispatchEvent(new KeyboardEvent("keydown", {key:"Escape", bubbles:true, cancelable:true})); await wait();
+    assert(!modelessRoot.querySelector('[data-search-palette="main"]') && document.activeElement === underlying, "D10.3 close did not restore opening control");
+  } finally { flushSync(() => modelessRender.unmount()); modelessRoot.remove(); }
+
   // M11 D10.3 / V08: a pending search selects the newest exact task, even
   // in a folded lane; stale/moved IDs must never select a neighbouring card.
   const searchWidth = container.style.width;

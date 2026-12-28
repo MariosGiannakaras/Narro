@@ -392,3 +392,15 @@
   color: var(--color-accent-solid);
   background: transparent;
 }
+
+/* Main search is a modeless utility panel: only its own surface owns hit testing. */
+.search-palette-backdrop--nonmodal {
+  background: transparent;
+  pointer-events: none;
+  place-items: start end;
+  --search-palette-top: var(--space-6);
+}
+.search-palette-backdrop--nonmodal > .search-palette { pointer-events: auto; }
+.search-palette-backdrop--nonmodal .search-palette__query-row { grid-template-columns: auto minmax(0, 1fr) auto auto; }
+.search-palette__close { background: transparent; border: 0; color: var(--color-text-secondary); font: inherit; cursor: pointer; }
+.search-palette__close:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
