@@ -32,9 +32,9 @@ The user confirmed there is **no real Narro personal data to protect**. PA-01–
 
 ## Repository state overrides conversational memory
 
-The latest authoritative repository state on `main` always outranks chat history, cached summaries, or a previous agent's remembered checkpoint. Keep **validated application source baseline** distinct from newer documentation/process truth: documentation-only commits may advance `main` without changing the validated source SHA.
+The latest authoritative repository state on `develop` always outranks chat history, cached summaries, or a previous agent's remembered checkpoint. Keep **validated application source baseline** distinct from newer documentation/process truth: documentation-only commits may advance `main` without changing the validated source SHA.
 
-On a **genuinely new coding chat without enough current context**, read the bootstrap and relevant current `HANDOFF.md`, active `TODO.md`, relevant `STATUS.md`, newest needed immutable `work-log/*.md` evidence and open PR/CI state **once**. On an **existing chat, interruption or continuation**, do **not** rebootstrap or reread whole trackers: inspect the last actual operation/result, then the narrowest live PR/head/CI/changed-file evidence needed to resume safely. If an interrupted write may have landed, verify its side effects before retrying. Apply `AI_START_HERE.md` → *Resume-in-place fast path*; the latest user instruction, verified GitHub state and relevant current main tracking prevail over remembered/historical checkpoints. Expand reads only for a real conflict or missing dependency.
+On a **genuinely new coding chat without enough current context**, read the bootstrap and relevant current `HANDOFF.md`, active `TODO.md`, relevant `STATUS.md`, newest needed immutable `work-log/*.md` evidence and open PR/CI state **once**. On an **existing chat, interruption or continuation**, do **not** rebootstrap or reread whole trackers: inspect the last actual operation/result, then the narrowest live PR/head/CI/changed-file evidence needed to resume safely. If an interrupted write may have landed, verify its side effects before retrying. Apply `AI_START_HERE.md` → *Resume-in-place fast path*; the latest user instruction, verified GitHub state and relevant current develop tracking prevail over remembered/historical checkpoints. Expand reads only for a real conflict or missing dependency.
 
 Never decrement a previously validated user-facing progress counter merely because an older conversational checkpoint was loaded. **Exception:** when current evidence or a replacement implementation invalidates the acceptance basis of previously validated milestone items, reopen exactly that affected scope and reduce the current progress counters to repository truth, preserving the old PASS as historical evidence. The small progress counter may reset only when a genuinely new implementation slice has explicitly begun. When resetting it, state the new slice and denominator in the same update and ensure `HANDOFF.md` records either the latest completed slice progress or the currently active slice progress so another zero-context agent cannot infer an older value.
 
@@ -84,7 +84,7 @@ Interpret remote observations conservatively: `CI_RUNNING` means GitHub confirms
 | Resulting-main CI 3/3 PASS | Verify actual required package/artifact identities, update tracking/current candidate where required, then move to first unblocked TODO dependency | Ending on CI green alone or silently treating native physical checks as passed |
 | All permitted work truly blocked | Say exactly what is blocked by which authorization/evidence and preserve one next action; do not start optional M11/M12 | Endless polling, invented PASS, unnecessary escalation |
 
-On **every resumed turn**, consult last concrete results before broad repository reads; scope GitHub calls to the last known SHA/PR/run and relevant current `main`. If another chat/agent has advanced the same task, use the newer verified state, not earlier chat history. Never overwrite current `HANDOFF.md` tracking with an older feature-branch copy.
+On **every resumed turn**, consult last concrete results before broad repository reads; scope GitHub calls to the last known SHA/PR/run and current `develop` and `main`. If another chat/agent has advanced the same task, use the newer verified state, not earlier chat history. Never overwrite current `HANDOFF.md` tracking with an older feature-branch copy.
 
 **Evidence discipline:** source implementation, exact PR CI, guarded merge, resulting-main CI/artifacts, native Windows PA and confirmed current Blitzit parity are separate claims. Do not change the denominator of a user-facing bounded coding counter without defining a genuinely new scope. Closed milestones require their actual physical gates; M11 remains strictly dormant unless specifically activated.
 
@@ -92,7 +92,7 @@ On **every resumed turn**, consult last concrete results before broad repository
 
 ## Start of every zero-context session
 
-1. Synchronize with latest `main` and inspect recent commits/current Git state.
+1. Synchronize with latest `develop` and check `main` for divergence and inspect recent commits/current Git state.
 2. Read `AI_START_HERE.md`.
 3. Read `AGENTS.md`.
 4. Read `ENGINEERING_QUALITY.md`.
@@ -249,19 +249,9 @@ Key synchronization rules:
 
 Do not change milestone denominators merely to represent an evidence gate. Add a non-counting acceptance/gate note unless a genuinely new executable top-level milestone item is intentionally added and the denominator is explicitly reconciled.
 
-## Parallel implementation overlap preflight
+## Shared implementation ownership
 
-Before starting or continuing more than one implementation branch concurrently:
-
-- compare the expected changed-file sets and shared authorities for the active branches;
-- classify overlap as **none**, **soft/mechanical** (for example shared module/command registration with independently reasoned semantics), or **hard/semantic** (shared state authority, algorithm, schema, high-risk helper, or behavior whose correctness depends on merge order);
-- **none** may proceed normally in parallel;
-- **soft/mechanical overlap** may proceed in parallel only when the merge order is recorded, the later branch is explicitly expected to reconcile onto the resulting `main`, and exact-head validation is run only after that reconciliation;
-- **hard/semantic overlap** remains sequential unless the repository records a stronger evidence-backed reason that makes the interaction safe;
-- do not describe branches with any shared source file as fully independent without recording why the overlap is mechanically safe;
-- a required rebase/reconciliation caused solely by an earlier planned merge is a coordination event, not an implementation failure. Record it separately from compile/test/CI failures.
-
-This preflight supplements dependency analysis; it does not prohibit useful parallelism merely because two branches touch a common registration or glue file.
+Coordinate all work on `develop`. Compare shared files and state owners before assigning work. Serialize changes to shared contracts, schemas and behavior. Recheck the branch tip before publishing each checkpoint and reconcile intervening work without overwriting it.
 
 ## Corrective implementation cycle and mandatory deep pre-physical gate (2026-10-27)
 
@@ -287,29 +277,21 @@ Before every source/config push that will trigger Windows CI:
 
 Windows CI is the reproducible second gate. Inspect the real failing step/log before changing code or rerunning. Do not retry a deterministic failure without a corrective change.
 
-### Short-lived integration and manual gates
+### Integration and manual gates
 
 Follow `docs/CI_VALIDATION_STRATEGY.md`.
 
 When a coherent implementation PR is exact-head automated-green and remaining physical/manual work is purely observational, **normally** merge with an expected-head guard and leave physical/milestone acceptance OPEN. A current `PHYSICAL_BEFORE_MERGE` exception needs the affected head and demonstrated risk, owner, required evidence and exit condition in HANDOFF. Reassess it when the source changes. The former PR389 and PR419 comparator holds were retired for the M7 release path.
 
-If physical validation later fails, branch narrowly from current `main`, fix the evidenced defect, validate/merge that corrective slice, and rerun the affected manual gate. Do not rebuild the entire milestone branch or replay unrelated validated work.
+If physical validation later fails, reconcile `develop` with `main`, fix the evidenced defect, validate/merge that corrective slice, and rerun the affected manual gate. Do not rebuild the entire milestone branch or replay unrelated validated work.
 
-A branch that has already accumulated a validated source generation must not become the container for successive future generations merely because the milestone is still open.
+Keep each integration review scoped to the current delivery. Follow the M11 phase order and defer its PR until consolidated validation is due.
 
 After an expected-head guarded merge, compare the validated PR-head Git tree with resulting main. Identical trees need no duplicate full run. If only human Markdown differs, prove identical source/build/test/workflow and all other consumed inputs, including the four bundled-doc exceptions, under `docs/CI_VALIDATION_STRATEGY.md`; a commit date or file-extension guess is insufficient. An automatically triggered duplicate may be cancelled only after that proof and verification that the exact PR artifact is suitable for pending Windows tests. Record cancellation as cancellation, the source-coverage proof separately, and the artifact's actual source identity. Material input divergence requires resulting-main validation. Physical acceptance still requires observation.
 
-### Documentation/process changes go directly to main
+### Documentation and progress
 
-Authoritative implementation instructions and tracking must not remain stranded on a feature branch.
-
-When a change is **documentation/process/evidence-only** and does not alter runtime, build, test, packaging, dependency or CI semantics:
-- write it directly to `main` with a normal forward commit; do not create a documentation-only feature branch or PR;
-- Most Markdown is excluded by ordered positive/negative `paths` patterns; the four bundled validation docs listed in CI_VALIDATION_STRATEGY remain build inputs. For non-Markdown evidence-only artifacts (for example sanitized `work-log/evidence/**` captures), use a direct-main commit message containing `[skip ci]` so the push does not start Windows CI;
-- update `HANDOFF.md`, `TODO.md`, `STATUS.md`, `AGENTS.md`, `AGENT_WORKFLOW.md`, `AI_START_HERE.md`, relevant `docs/*.md`, and new immutable `work-log/*.md` entries on `main` as soon as that truth is established;
-- do **not** run Windows CI for the documentation-only commit;
-- do not change the validated application source baseline because of that commit;
-- if an implementation branch is active, treat `main`'s process/spec/tracking files as authoritative and sync/reconcile the branch before source work continues rather than letting the branch become a second source of process truth.
+Publish current instructions, decisions, handoff, status, TODO and evidence references on `develop` at each relevant checkpoint. Carry these files to `main` with the validated delivery. Do not start Windows CI for human-only documentation. Follow the bundled Markdown exceptions in [CI validation](docs/CI_VALIDATION_STRATEGY.md).
 
 A change is **not documentation/evidence-only** merely because it is not application code. These remain source/validation-affecting and use the normal branch/PR/preflight/CI discipline:
 - `.github/workflows/**`;
@@ -319,8 +301,6 @@ A change is **not documentation/evidence-only** merely because it is not applica
 - migrations, schemas, generated manifests;
 - fixtures/assets consumed by build, tests, packaging or runtime;
 - any file whose content is parsed or enforced by build/test/CI/runtime tooling.
-
-If repository permissions ever block direct commits to `main`, use the narrowest documentation-only PR as a fallback and merge it promptly without Windows CI; record that branch-protection exception.
 
 Documentation-only commits should not consume Windows CI unless they affect build/test semantics.
 
@@ -393,7 +373,7 @@ The user's Windows PC is primarily a **test bench**, not where ordinary code mus
 
 ## Git discipline
 
-- synchronize with latest `main`;
+- synchronize with latest `develop` and check `main` for divergence;
 - make coherent forward commits;
 - preserve unrelated/concurrent user work;
 - do not amend/rebase/force-push published `main` during normal handoff work;
@@ -410,9 +390,9 @@ Before stopping:
 6. rewrite `HANDOFF.md`;
 7. ensure no required continuation context exists only in chat/local files.
 
-### Authoritative-main merge preservation
+### Preserve both histories during integration
 
-Implementation branches may be older than current documentation/process truth on `main`. Before merging any implementation PR:
+The active tracker lives on `develop`. Preserve independent updates on `main` when integrating the delivery. Before merging the PR:
 
 1. fetch current `main` and list the PR's changed filenames;
 2. if the PR does **not** change authoritative current-truth/evidence Markdown, a normal merge does not replace those newer `main` files; do not rebase merely to copy documentation into a code-only branch;
@@ -429,12 +409,10 @@ An expected-head merge guard protects the validated PR head from an unvalidated 
 
 ### Branch and tracking hygiene
 
-- Do not create tracking-only PRs under normal conditions. Authoritative documentation/tracking changes go directly to `main` under the rule above.
-- If branch protection forces a documentation-only PR fallback, keep it narrow and merge it promptly; do not let multiple tracking-only PRs accumulate.
-- After a PR is merged or an abandoned line is conclusively superseded, delete its remote feature branch when it has no open PR and no unique unmerged work that must remain reachable.
-- Temporary `noop`, `tmp-*`, CI-probe and superseded experiment branches must not accumulate indefinitely.
-- Never delete `main`, an open-PR branch, a branch containing intentionally preserved unique work, or a branch whose status has not been verified.
-- If the available GitHub tooling cannot delete refs, record that limitation plus the verified cleanup procedure for the user instead of pretending branch cleanup occurred.
+- Keep exactly two permanent branches. `develop` owns implementation, regression definitions, fixes, documentation and live tracking. `main` holds the last integrated delivery. Do not create feature, tracking, relay or temporary branches.
+- Push coherent commits to `develop`. When the agreed validation stage is due, use one `develop` → `main` PR for that delivery. Reuse it for corrections and check the exact head before merging. For M11 follow [the five phases](docs/m11-windows/IMPLEMENTATION.md#m11-order).
+- Use a merge commit to preserve ancestry. Keep both branches after merge. Fast-forward `develop` to the resulting `main` when possible. If it advanced independently, reconcile the histories without force-pushing or losing work.
+- Never delete either permanent branch. Retire legacy refs only after checking ownership, open PRs and recoverability of unique history.
 
 A handoff is complete only when a different AI with repository access alone can continue correctly.
 

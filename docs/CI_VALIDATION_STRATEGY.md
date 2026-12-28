@@ -4,7 +4,7 @@ Status: authoritative process policy.
 
 ## 1. Integration policy
 
-Implementation branches are short-lived integration units, not long-lived milestone containers.
+Use the two permanent branches described in [the workflow](../AGENT_WORKFLOW.md#branch-and-tracking-hygiene). One delivery uses one `develop` → `main` PR. For M11 the [consolidated phase order](m11-windows/IMPLEMENTATION.md#m11-order) governs when checks start.
 
 When a coherent implementation slice:
 - has passed its exact-head automated validation;
@@ -18,7 +18,7 @@ A physical/manual gate does not become PASS because code was merged. The milesto
 
 If the later physical run fails:
 1. record the exact physical failure;
-2. create one narrow corrective branch/PR from current `main`;
+2. reconcile `develop` with current `main` and scope the correction to the failure;
 3. add the regression/implementation correction;
 4. validate exact head;
 5. merge the correction;
@@ -28,17 +28,7 @@ Do not keep ordinary automated-green PRs open just because an unrelated mileston
 
 ## 2. Branch lifecycle
 
-Prefer one coherent source slice per branch.
-
-A branch should not accumulate multiple already-validated generations of the same implementation. After an automated-green slice is suitable for integration, merge it and continue from `main`.
-
-Avoid:
-- branches hundreds of commits ahead of `main`;
-- branches tens of commits behind `main`;
-- mixing product source, unrelated milestone work, CI redesign and tracking history into one unmerged PR;
-- using the feature branch as the authoritative home of process/tracking Markdown.
-
-If a branch becomes materially diverged, stop adding new scope. Either merge the validated slice or reconcile it before further implementation.
+Keep `main` stable and publish source and tracking checkpoints on `develop`. Review the cumulative diff against `main` before integration. Keep unrelated work out of the delivery. If `main` advances independently, reconcile it on `develop` and revalidate affected inputs. Retain both branches after the guarded merge.
 
 ## 3. CI tiers
 
@@ -125,7 +115,7 @@ After expected-head guarded merge:
 When a merge is performed through an integration token that does not emit a new push-triggered Actions run, do not wait indefinitely for a run that cannot appear and do not create a meaningless source change just to trigger CI. Instead:
 1. prove the resulting `main` executable/source tree against the exact validated PR tree;
 2. if they are identical and no workflow/build semantics changed, record that proof as the main validation evidence;
-3. if workflow/build semantics did change, validate those semantics in one short-lived PR based exactly on the merged `main` tree (or use `workflow_dispatch` when available), then merge that validated process slice;
+3. if workflow/build semantics did change, validate those semantics on `develop` synchronized with the merged `main` tree through the next integration PR (or use `workflow_dispatch` when available), then merge that validated process slice;
 4. record the tool/platform limitation in the handoff.
 
 The goal is evidence completeness, not mechanically repeating identical expensive work.

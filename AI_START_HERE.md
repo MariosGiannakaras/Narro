@@ -1,10 +1,10 @@
 # Narro · Start here
 
-A new ChatGPT conversation can continue using this repository alone. Work from the latest GitHub `main`. Check the actual branch, changed files, active PRs and their checks before relying on a previous checkpoint. A desktop session, local paths and the prior chat transcript are unnecessary for source work.
+A new ChatGPT conversation can continue using this repository alone. Start from the latest GitHub [`develop`](https://github.com/MariosGiannakaras/Narro/tree/develop) and read its [live handoff](https://github.com/MariosGiannakaras/Narro/blob/develop/HANDOFF.md). `main` is the stable integration target. Check the actual branch, changed files, active PRs and their checks before relying on a previous checkpoint. A desktop session, local paths and the prior chat transcript are unnecessary for source work.
 
 ## Resume an existing operation
 
-When continuing the same chat, check for changes to main, the current handoff and any owned branch, PR, checks or local session. Resume the last safe step if those identities still agree. Read the full onboarding sequence only for a new context or changed scope. Report verified results, real blockers and the next step for the active package.
+When continuing the same chat, check for changes to `develop` and `main`, the current handoff and any owned branch, PR, checks or local session. Resume the last safe step if those identities still agree. Read the full onboarding sequence only for a new context or changed scope. Report verified results, real blockers and the next step for the active package.
 
 ## First read
 
@@ -19,7 +19,7 @@ When continuing the same chat, check for changes to main, the current handoff an
 | Access | Useful work | What to leave for another environment |
 |---|---|---|
 | GitHub read access | Check source, dependencies and tests. Prepare a precise patch and acceptance cases. | State which writes and runs remain outstanding. |
-| GitHub write access | Implement the requested slice on a source branch, update tests, open the PR when authorized, inspect exact-head checks and fix demonstrated failures. Use the connected repository tools available. | Report missing tools accurately. A connector that cannot run commands must not claim local validation. |
+| GitHub write access | Implement the requested slice on `develop`, update tests, use a single PR to `main` when validation is due, inspect exact-head checks and fix demonstrated failures. Use the connected repository tools available. | Report missing tools accurately. A connector that cannot run commands must not claim local validation. |
 | Checkout and toolchain | Run the affected preflight, inspect failures, check the diff and reconcile the branch against current main. | Identify the exact artifact and remaining Windows observations. |
 | Interactive Windows host | Perform only the still-needed scoped physical checks with matched source, executable, settings and evidence. | Return factual outcomes to the same ledger. |
 

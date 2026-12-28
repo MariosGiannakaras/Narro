@@ -1,5 +1,7 @@
 # AGENTS.md
 
+**Branch policy** · Work on `develop`, including source, tests, documentation and live tracking. Read the latest `develop` handoff even if this file was opened on `main`. Keep `main` stable. Use one validated `develop` → `main` PR per integration and retain both branches. See [the workflow](AGENT_WORKFLOW.md#branch-and-tracking-hygiene).
+
 **Current scope** · Read [HANDOFF](HANDOFF.md) and [STATUS](STATUS.md) before selecting work. The [M11 register](docs/m11-windows/README.md) governs approved product changes. Original comparisons and older PA or PR holds retain historical value. Keep the integrated animated Motion v4, accepted native-shadow exception and practical normal-use threshold. The retired PR389/419/437 comparator gates do not apply to this path.
 
 **Implementation and progress** · Use the [shared decision tracker and handoff rules](docs/m11-windows/IMPLEMENTATION.md#delivery) for dependency batches, regression safeguards, independent review and the cosmetic retry limit. Follow the [M11 execution order](docs/m11-windows/IMPLEMENTATION.md#m11-order) across agents and sessions. M11 combines W1–W3 and P0–P8. Use the [dependency table](docs/m11-windows/IMPLEMENTATION.md#dependencies) for substep ownership. P0a starts from W1 and P0b also needs W3b. W4 is the single final Windows campaign for V01–V22. Finish all 23 implementations and test definitions first, then run consolidated automated and logical tests, complete the deep pre-physical review, build the Windows candidate, and finally batch all remaining physical checks. Write tests alongside code and defer execution until the implementation phase ends. Reserve CI for required consolidated validation. Every progress update and handoff must show phase x/5, implemented decisions x/y, implemented substeps x/y and active decision x/y from the shared tracker. Report changes, blockers and next work. Keep verification counts separate. Publish source progress and track the exact commit, phase, results and remaining work. Reuse valid evidence and revisit only affected paths after fixes.
@@ -437,7 +439,7 @@ Keep a compact immutable verdict/provenance record of the old implementation; re
 - Work in coherent milestones.
 - For long milestones, checkpoint after a working validated slice.
 - Use clear commits describing completed slices.
-- **Authoritative documentation/process/tracking/evidence-only changes go directly to `main` without Windows CI** when they do not alter executable/build/test/CI semantics. Markdown is path-ignored by CI; non-Markdown evidence-only commits use `[skip ci]`. Do not strand newer `HANDOFF`/`TODO`/`STATUS`/spec/evidence truth on a feature branch.
+- Publish documentation and tracking on `develop` alongside the relevant checkpoint. Follow the [CI policy](docs/CI_VALIDATION_STRATEGY.md) for bundled documents and other build inputs.
 - Workflow YAML, scripts/tests, runtime/build configuration, dependency manifests and any file consumed by tooling are not "docs-only" and still require normal source validation.
 - Keep status/TODO documentation current rather than deferring it to the end.
 
