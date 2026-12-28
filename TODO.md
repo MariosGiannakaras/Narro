@@ -774,9 +774,10 @@ Do **not** analyze/fix findings opportunistically while the capture campaign is 
 **M11 implementation queue**
 
 - [ ] W1 · EST, recovery, post-completion Break, time presentation. V01–V04.
-  - [ ] W1a · [EST and recovery PR #536](https://github.com/MariosGiannakaras/Narro/pull/536). [Source and validation receipt](work-log/2026-12-28-m11-w1a.md).
-  - [ ] W1b · Confirm C05 for success off. Separate post-completion Break, explicit Next, safe retry.
-  - [ ] W1c · Consistent duration and overtime presentation across Focus, tasks and reports.
+  - [x] W1a source · [W1a PR #536](https://github.com/MariosGiannakaras/Narro/pull/536). EST overtime, recovery and signed excess. Included in [W1a–c source](https://github.com/MariosGiannakaras/Narro/commit/1b705f3296a44159ecb41b95a29aa428c6ea5eb8).
+  - [x] W1b source · C05 approved. Explicit Next, Break or Close with visuals on and off. Standalone Break, recovery and rollback.
+  - [x] W1c source · Consistent compact and exact duration, separate work and break totals. See the [batch receipt](work-log/2026-12-28-m11-w1-batch.md).
+  - [ ] Integrate the combined source after required validation. Carry visible V01–V04 checks to W4.
 - [ ] W2 · Compact Timer, Panel and Motion v4. V05–V06.
 - [ ] W3 · Home, Board, inline editing, Settings, Search and Reports. V07–V09.
 - [ ] W4 · Integrated Windows paths A/B, local once-only recurrence V10, evidence, candidate and final report.
