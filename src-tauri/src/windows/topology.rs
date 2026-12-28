@@ -7,7 +7,7 @@ use std::ffi::c_void;
 use std::io;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
 use std::sync::OnceLock;
-use tauri::Manager;
+use tauri::{Emitter, Manager};
 
 #[path = "move_trace.rs"]
 mod move_trace;
@@ -18,6 +18,7 @@ const RECOVERABLE_WINDOW_LABELS: [&str; 1] = ["main"];
 const DISPLAY_CHANGE_SUBCLASS_ID: usize = 0x4e_41_52_52_4f;
 const WM_SETTING_CHANGE: u32 = 0x001a;
 const WM_DISPLAY_CHANGE: u32 = 0x007e;
+const WM_TIMECHANGE: u32 = 0x001e;
 const WM_POWER_BROADCAST: u32 = 0x0218;
 const WM_MOVING: u32 = 0x0216;
 const WM_ENTERSIZEMOVE: u32 = 0x0231;
@@ -477,9 +478,12 @@ unsafe extern "system" fn display_change_subclass_proc(
         schedule_display_recovery();
     } else if is_display_geometry_change(message, wparam) {
         schedule_display_recovery();
+    } else if message == WM_TIMECHANGE {
+        invalidate_planning_clock();
     } else if message == WM_POWER_BROADCAST {
         handle_power_broadcast(wparam);
         if is_power_resume_event(wparam) {
+            invalidate_planning_clock();
             schedule_display_recovery();
         }
     } else if message == WM_NC_DESTROY {
@@ -505,6 +509,15 @@ unsafe extern "system" fn display_change_subclass_proc(
 
 pub(crate) fn focus_interactive_move_active() -> bool {
     INTERACTIVE_MOVE_ACTIVE.load(Ordering::Acquire)
+}
+
+fn invalidate_planning_clock() {
+    // The persistent Focus host observes Windows broadcasts for both webviews.
+    if let Some(app) = DISPLAY_APP_HANDLE.get() {
+        if let Err(error) = app.emit("board-data-invalidated", ()) {
+            eprintln!("Planning clock refresh failed: {error}");
+        }
+    }
 }
 
 fn handle_power_broadcast(event: usize) {

@@ -87,3 +87,53 @@ function harness() {
   assert.deepEqual(h.settling, ["task-C"]);
 }
 console.log("Board committed-read freshness/target fence actual-handler regressions passed.");
+
+// D08.5 · native absolute boundary, missed wake, retry and disposal without polling.
+{
+  const { watchPlanningClock } = await import("../src/planningClock.ts");
+  const host = new EventTarget();
+  const page = Object.assign(new EventTarget(), { hidden: false });
+  const queued = new Map();
+  let id = 0;
+  let now = 100;
+  let reads = 0;
+  host.setTimeout = (run, delay) => { queued.set(++id, { run, delay }); return id; };
+  host.clearTimeout = key => queued.delete(key);
+  async function fire(delay) {
+    assert.equal(queued.size, 1);
+    const [key, timer] = queued.entries().next().value;
+    assert.equal(timer.delay, delay);
+    queued.delete(key);
+    now += delay;
+    await timer.run();
+  }
+  const stop = watchPlanningClock(160, async () => ++reads === 2, host, page, () => now);
+  page.hidden = true;
+  await fire(60);
+  assert.equal(reads, 0);
+  page.hidden = false;
+  page.dispatchEvent(new Event("visibilitychange"));
+  host.dispatchEvent(new Event("focus"));
+  await fire(0);
+  await fire(1000);
+  assert.equal(reads, 2);
+  assert.equal(queued.size, 0);
+  stop();
+  host.dispatchEvent(new Event("focus"));
+  assert.equal(queued.size, 0);
+  const retry = watchPlanningClock(now - 1, async () => false, host, page, () => now);
+  await fire(0);
+  await fire(1000);
+  await fire(2000);
+  assert.equal(queued.size, 0, "bounded retry stops");
+  host.dispatchEvent(new Event("pageshow"));
+  retry();
+  assert.equal(queued.size, 0, "unmount cancels work");
+  const read = deferred();
+  const dispose = watchPlanningClock(now, () => read.promise, host, page, () => now);
+  const pending = fire(0);
+  dispose();
+  read.resolve(false);
+  await pending;
+  assert.equal(queued.size, 0);
+}

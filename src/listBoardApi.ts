@@ -47,6 +47,8 @@ export type ListBoardLane = {
 export type ListBoardSnapshot = {
   target: ListBoardTarget;
   displayTimezone: string;
+  /** Absolute native instant, omitted by historical fixtures. */
+  nextPlanningTransitionMs?: number;
   backlog: ListBoardLane;
   thisWeek: ListBoardLane;
   today: ListBoardLane;

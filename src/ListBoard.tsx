@@ -14,6 +14,7 @@ import {
   useState,
 } from "react";
 import { formatInvokeError } from "./diagnosticApi";
+import { usePlanningClock } from "./usePlanningClock";
 import { listenForBoardInvalidation } from "./boardInvalidation";
 import { useSubtaskProjection } from "./useSubtaskProjection";
 import { useSharedTitleDraft } from "./useSharedTitleDraft";
@@ -1002,6 +1003,11 @@ export function ListBoard({
       ++externalRefreshRevisionRef.current;
     }
   }, [target.kind, target.kind === "list" ? target.id : null]);
+  const planningError = usePlanningClock(
+    fixtureSnapshot ? null : snapshot, target, externalRefreshRevisionRef,
+    mutationPendingTaskId !== null || editorMutationPending || changeListPending || deletePending,
+    setSnapshot,
+  );
   const pointerDragCleanup = useRef<(() => void) | null>(null);
   // React pending state may not render between rapid keyboard/pointer requests.
   // A saved move/reorder must own admission through authoritative readback.
@@ -2395,6 +2401,7 @@ export function ListBoard({
           {mutationError}
         </div>
       ) : null}
+      {planningError && <div className="list-board__mutation-error type-metadata" role="alert">{planningError}</div>}
       {timerProjectionError ? (
         <div className="list-board__mutation-error type-metadata" role="alert">
           Task editing is unavailable because live timer state could not be loaded. {timerProjectionError}

@@ -8,6 +8,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { type PointerEvent as ReactPointerEvent, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { formatVisibleDate, formatVisibleTime } from "./dateTimeFormat";
 import { focusOverdueAge } from "./focusOverdueAge";
+import { usePlanningClock } from "./usePlanningClock";
 import { listenForBoardInvalidation } from "./boardInvalidation";
 import { formatInvokeError } from "./diagnosticApi";
 import { focusTimerPresentation, focusTimerStateLabel } from "./focusTimerPresentation";
@@ -824,6 +825,16 @@ export function FocusPanel({
     return options;
   }, [board, lists, catalogLoaded]);
 
+  const planningError = usePlanningClock(
+    fixtureMode ? null : board, target, boardReadRevisionRef,
+    mutationPendingTaskId !== null || addTaskPending || changeListPending || deletePending,
+    (fresh) => {
+      setBoard(fresh);
+      setBoardReadyTargetKey(currentTargetKey);
+      setBoardReadyRefreshKey(currentRefreshKeyRef.current);
+    },
+  );
+
   const refreshBoard = async (): Promise<ListBoardSnapshot> => {
     const readRevision = ++boardReadRevisionRef.current;
     const expectedTargetKey = currentTargetKey;
@@ -1113,7 +1124,7 @@ export function FocusPanel({
     setError("The scheduled task is no longer in Focus. Reopen its list before editing.");
   }, [board, scheduleTaskId, boardReadyTargetKey, currentTargetKey, timer?.runtime.timer.task_id]);
 
-  const statusError = error ?? (completionBoardPending
+  const statusError = error ?? planningError ?? (completionBoardPending
     ? "Task completion was saved, but the Focus list needs refresh. Reopen Focus to reconcile the list."
     : preferences.error ?? modeTransitionError);
 

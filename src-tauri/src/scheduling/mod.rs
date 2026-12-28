@@ -214,6 +214,17 @@ pub(crate) fn local_date_at(timestamp: Timestamp, timezone: &str) -> Result<Naiv
     parse_local_date(&date).map_err(|_| SchedulingError::TimezoneConversionFailed)
 }
 
+/// The next civil day can be shorter, longer or skipped entirely. A gap at
+/// midnight advances to the first compatible instant, a fold uses the first.
+pub(crate) fn next_day_boundary(now: Timestamp, timezone: &str) -> Result<Timestamp, SchedulingError> {
+    let tomorrow = checked_add_days(local_date_at(now, timezone)?, 1)?;
+    let midnight = jiff_local_datetime(tomorrow, NaiveTime::MIN)?;
+    resolve_timezone(timezone)?
+        .to_ambiguous_timestamp(midnight)
+        .compatible()
+        .map_err(|_| SchedulingError::TimezoneConversionFailed)
+}
+
 pub fn monday_of_week(local_date: NaiveDate) -> Result<NaiveDate, SchedulingError> {
     let days_from_monday = i64::from(local_date.weekday().num_days_from_monday());
     local_date
@@ -259,6 +270,7 @@ pub struct TaskPlanningProjection {
     pub lane: PlanningLane,
     pub focus_eligibility: FocusEligibility,
     pub do_date_late: bool,
+    pub next_do_transition_ms: Option<i64>,
 }
 
 pub fn task_planning_at(
@@ -267,6 +279,7 @@ pub fn task_planning_at(
     display_timezone: &str,
 ) -> Result<TaskPlanningProjection, SchedulingError> {
     let today = local_date_at(now, display_timezone)?;
+    let mut next_do_transition_ms = None;
     let (lane, future, late) = match parsed_task_schedule(task)? {
         ParsedTaskSchedule::None => (task.manual_lane, false, false),
         ParsedTaskSchedule::DateOnly { local_date } => (
@@ -277,6 +290,12 @@ pub fn task_planning_at(
         ParsedTaskSchedule::LocalDateTime { local_date, local_time, timezone } => {
             let scheduled = resolve_local_datetime_strict(local_date, local_time, &timezone)?;
             let scheduled_day = local_date_at(scheduled, display_timezone)?;
+            if scheduled >= now && task.completed_at.is_none() && task.archived_at.is_none()
+                && task.recurrence_rule_id.is_none()
+            {
+                // Equality admits Focus. Strict lateness starts just after the due instant.
+                next_do_transition_ms = Some(scheduled.as_millisecond() + i64::from(scheduled == now));
+            }
             (classify_scheduled_date(scheduled_day, today)?, scheduled > now, scheduled < now)
         }
     };
@@ -294,7 +313,7 @@ pub fn task_planning_at(
         FocusEligibility::Eligible
     };
     Ok(TaskPlanningProjection {
-        lane, focus_eligibility,
+        lane, focus_eligibility, next_do_transition_ms,
         do_date_late: late && task.completed_at.is_none() && task.archived_at.is_none()
             && task.recurrence_rule_id.is_none(),
     })
@@ -426,6 +445,17 @@ mod tests {
 
     fn local_datetime(task: TaskRecord, local_date: &str, local_time: &str) -> TaskRecord {
         local_datetime_in(task, local_date, local_time, "Europe/Athens")
+    }
+
+    #[test]
+    fn next_day_observes_short_long_and_skipped_local_days() {
+        for (start, zone, end) in [
+            ("2026-03-28T22:00:00Z", "Europe/Athens", "2026-03-29T21:00:00Z"),
+            ("2026-10-24T21:00:00Z", "Europe/Athens", "2026-10-25T22:00:00Z"),
+            ("2011-12-30T09:00:00Z", "Pacific/Apia", "2011-12-30T10:00:00Z"),
+        ] {
+            assert_eq!(next_day_boundary(timestamp(start), zone).unwrap(), timestamp(end));
+        }
     }
 
     #[test]

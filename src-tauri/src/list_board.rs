@@ -113,6 +113,7 @@ pub struct ListBoardLane {
 pub struct ListBoardSnapshot {
     pub target: ListBoardTarget,
     pub display_timezone: String,
+    pub next_planning_transition_ms: i64,
     pub backlog: ListBoardLane,
     pub this_week: ListBoardLane,
     pub today: ListBoardLane,
@@ -535,6 +536,8 @@ pub fn load_at(
     let mut today_completion_count = 0_u64;
     let mut this_week_completion_count = 0_u64;
     let mut done_month_completion_count = 0_u64;
+    let mut next_planning_transition_ms =
+        scheduling::next_day_boundary(now, &display_timezone)?.as_millisecond();
 
     for list in selected_lists {
         for manual_lane in ACTIVE_MANUAL_LANES {
@@ -551,6 +554,9 @@ pub fn load_at(
                     now,
                     &display_timezone,
                 )?;
+                if let Some(at) = projected.planning.next_do_transition_ms {
+                    next_planning_transition_ms = next_planning_transition_ms.min(at);
+                }
                 match projected.planning.lane {
                     PlanningLane::Backlog => backlog.push(projected),
                     PlanningLane::ThisWeek => this_week.push(projected),
@@ -593,6 +599,7 @@ pub fn load_at(
     Ok(ListBoardSnapshot {
         target,
         display_timezone,
+        next_planning_transition_ms,
         backlog: backlog.finish()?,
         this_week: this_week.finish()?,
         today: today.finish()?,
@@ -1258,6 +1265,14 @@ mod tests {
         assert!(!projected.is_overdue);
         assert!(!projected.do_date_late);
         assert_eq!(projected.focus_eligibility, FocusEligibility::FutureScheduledTime);
+        let due: Timestamp = "2026-09-08T12:00:00Z".parse().unwrap();
+        assert_eq!(board.next_planning_transition_ms, due.as_millisecond());
+        let later: Timestamp = "2026-09-08T12:00:01Z".parse().unwrap();
+        let after = load_at(&conn, None, later, "Europe/Athens").unwrap();
+        assert_eq!(after.today.tasks[0].focus_eligibility, FocusEligibility::Eligible);
+        assert!(after.today.tasks[0].do_date_late);
+        let midnight: Timestamp = "2026-09-08T21:00:00Z".parse().unwrap();
+        assert_eq!(after.next_planning_transition_ms, midnight.as_millisecond());
     }
 
     #[test]
@@ -1272,6 +1287,7 @@ mod tests {
         let task = &board.today.tasks[0];
         assert_eq!(task.id, task_id);
         assert_eq!(task.focus_eligibility, FocusEligibility::Eligible);
+        assert_eq!(board.next_planning_transition_ms, at.as_millisecond() + 1);
         assert!(!task.do_date_late);
         assert!(!task.is_overdue);
     }
