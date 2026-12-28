@@ -18,6 +18,10 @@ const [typographyCss, appCss, timerProjection] = await Promise.all([
 
 const requiredTokens = [
   "--font-family-ui",
+  "--font-size-body",
+  "--font-size-panel-timer",
+  "--font-size-floating-timer",
+  "--font-size-summary-value",
   "--font-size-page-title",
   "--font-size-section-title",
   "--font-size-task-title",
@@ -96,4 +100,15 @@ invariant(
   "timer projection must expose the reusable timer numeral data hook",
 );
 
+const [geometry, board, focus, floating] = await Promise.all(
+  ["geometry.css", "listBoard.css", "focusPanel.css", "floatingTimerFoundation.css"]
+    .map(name => readFile(new URL("../src/" + name, import.meta.url), "utf8")),
+);
+for (const token of ["--compact-stack-gap", "--compact-card-inset", "--compact-section-inset", "--compact-inline-inset"]) {
+  invariant(geometry.includes(token + ":"), token + " must be declared in shared geometry");
+}
+invariant(board.includes("var(--compact-card-inset)") && focus.includes("var(--compact-card-inset)")
+  && floating.includes("var(--compact-card-inset)"), "compact card roles must be consumed by production surfaces");
+invariant(focus.includes("var(--font-size-panel-timer)") && floating.includes("var(--font-size-floating-timer)"),
+  "clock roles must consume shared type definitions");
 console.log("UI typography contract: PASS");

@@ -1,11 +1,22 @@
 :root {
+  --space-0-5: 0.125rem;
   --space-1: 0.25rem;
+  --space-1-5: 0.375rem;
   --space-2: 0.5rem;
+  --space-2-5: 0.625rem;
   --space-3: 0.75rem;
+  --space-3-5: 0.875rem;
   --space-4: 1rem;
   --space-5: 1.25rem;
   --space-6: 1.5rem;
   --space-8: 2rem;
+
+  /* Compact roles keep existing card geometry at the 16px app root. */
+  --compact-stack-gap: var(--space-2);
+  --compact-card-inset: var(--space-3);
+  --compact-section-inset: var(--space-3);
+  --compact-inline-inset: var(--space-2);
+  --progress-track-height: var(--space-1);
 
   --radius-control: 0.5rem;
   --radius-task-card: 0.625rem;

@@ -6,7 +6,7 @@
   box-sizing: border-box;
   overflow: hidden;
   clip-path: inset(0 0 0 0 round 16px);
-  padding: 10px 12px;
+  padding: var(--space-2-5) var(--compact-card-inset);
   border: 1px solid var(--color-border-subtle);
   border-radius: 16px;
   box-shadow: var(--elevation-overlay);
@@ -152,7 +152,7 @@
   transition-timing-function: var(--motion-ease-enter);
   grid-template-rows: minmax(0, 1fr) auto;
   align-content: center;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .floating-timer-foundation[data-floating-expanded="true"] .floating-timer-foundation__content {
@@ -165,7 +165,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) 10ch;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-2-5);
 }
 
 .floating-timer-foundation[data-floating-expanded="true"][data-floating-region-expanded="false"] .floating-timer-foundation__heading {
@@ -189,8 +189,8 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: var(--font-size-body);
-  font-weight: 650;
-  line-height: 1.2;
+  font-weight: var(--font-weight-emphasis);
+  line-height: var(--line-height-page-title);
 }
 
 .floating-timer-foundation__timer-stack {
@@ -205,7 +205,7 @@
 .floating-timer-foundation__time-up {
   color: var(--color-warning);
   font-size: var(--font-size-metadata);
-  font-weight: 650;
+  font-weight: var(--font-weight-emphasis);
   line-height: 1;
   white-space: nowrap;
 }
@@ -217,8 +217,8 @@
   text-align: right;
   white-space: nowrap;
   color: var(--color-text-primary);
-  font-size: var(--font-size-body);
-  font-weight: 700;
+  font-size: var(--font-size-floating-timer);
+  font-weight: var(--font-weight-bold);
   font-variant-numeric: tabular-nums;
 }
 .floating-timer-foundation__timer[data-floating-timer-overtime="true"] {
@@ -228,7 +228,7 @@
 .floating-timer-foundation__actions-wrap {
   min-width: 0;
   display: grid;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .floating-timer-foundation__actions-controller {
@@ -242,7 +242,7 @@
 }
 .floating-timer-foundation[data-floating-expanded="false"] .floating-timer-foundation__content:has([data-floating-actions-controller]) {
   grid-template-rows: 26px 32px 32px;
-  row-gap: 4px;
+  row-gap: var(--space-1);
 }
 /* Center the resting heading in the unused space. Keep the title draggable. */
 .floating-timer-foundation[data-floating-expanded="false"][data-floating-resting="false"][data-floating-compact-actions="false"][data-floating-resize-pending="false"] .floating-timer-foundation__content:has([data-floating-actions-controller]) .floating-timer-foundation__heading {
@@ -289,7 +289,7 @@
   grid-template-columns: repeat(6, 32px);
   align-items: center;
   justify-content: space-between;
-  gap: 4px;
+  gap: var(--space-1);
   padding-bottom: 8px;
   border-bottom: 1px solid var(--color-border-subtle);
 }
@@ -372,7 +372,7 @@
   min-height: 0;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .floating-timer-foundation__subtask-toolbar {
@@ -380,7 +380,7 @@
   display: grid;
   grid-template-columns: 28px minmax(0, 1fr) 32px 32px;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1-5);
 }
 
 .floating-timer-foundation__subtask-ring {
@@ -405,7 +405,7 @@
   border-radius: 50%;
   color: var(--color-text-secondary);
   background: var(--color-surface-raised);
-  font-size: 9px;
+  font-size: var(--font-size-mini-label);
   line-height: 1;
 }
 
@@ -429,7 +429,7 @@
 .floating-timer-foundation__subtask-list {
   min-width: 0;
   display: grid;
-  gap: 4px;
+  gap: var(--space-1);
 }
 
 .floating-timer-foundation__subtask-row {
@@ -438,7 +438,7 @@
   display: grid;
   grid-template-columns: 32px minmax(0, 1fr) 104px;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1-5);
   padding: 2px 0;
   border-radius: var(--radius-control);
 }
@@ -496,7 +496,7 @@
   display: grid;
   grid-template-columns: repeat(3, 32px);
   justify-content: end;
-  gap: 4px;
+  gap: var(--space-1);
 }
 
 .floating-timer-foundation__subtask-actions[data-floating-subtask-editing="true"] {
@@ -513,7 +513,7 @@
   min-width: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  gap: 8px;
+  gap: var(--space-2);
   margin-top: 8px;
 }
 
