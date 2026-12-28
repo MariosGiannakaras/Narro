@@ -2,7 +2,8 @@ import { formatExactDuration } from "./taskDuration";
 import { ActionIcon } from "./ActionIcon";
 import { useEffect, useRef, useState } from "react";
 import { formatInvokeError } from "./diagnosticApi";
-import { parseMetricDuration } from "./metricDurationInput";
+import { parseMetricDuration, metricBaseSeconds } from "./metricDurationInput";
+import { useSharedTitleDraft } from "./useSharedTitleDraft";
 import {
   getListBoardSnapshot,
   type ListBoardRequestTarget,
@@ -118,6 +119,15 @@ export function FocusLiveMetrics({
   const [error, setError] = useState<string | null>(null);
 
   const pausedEditable = timerAllowsMetricEditing(timer.runtime.timer, task.id);
+  const sharedMetric = useSharedTitleDraft(!fixtureMode && pausedEditable && editor ? {
+    taskId: task.id, listId: task.listId, metric: editor.metric,
+    saved: editor.metric === "estimate" ? estimateDraft(task.estSeconds) : timeTakenDraft(task.timeTakenSeconds),
+  } : null);
+  const ownerKey = JSON.stringify([task.id, task.listId]);
+  const ownerRef = useRef(ownerKey);
+  ownerRef.current = ownerKey;
+  const mountedRef = useRef(false);
+  useEffect(() => { mountedRef.current = true; return () => { mountedRef.current = false; }; }, []);
   const canEdit = pausedEditable && !pending && !refreshBlocked && !interactionBlocked;
 
   useEffect(() => {
@@ -127,7 +137,7 @@ export function FocusLiveMetrics({
     setRefreshBlocked(false);
     setStatus(null);
     setError(null);
-  }, [task.id, fixtureEditor, fixtureMode]);
+  }, [task.id, task.listId, fixtureEditor, fixtureMode]);
 
   useEffect(() => {
     if (!editor && !pending && !refreshBlocked) setProjection(task);
@@ -169,10 +179,18 @@ export function FocusLiveMetrics({
     setProjection(refreshed);
   };
 
+  const cancelEdit = () => {
+    if (pending || metricMutationInFlightRef.current) return;
+    if (fixtureMode) { setEditor(null); return; }
+    void sharedMetric.discard().then(discarded => {
+      if (discarded && mountedRef.current && ownerRef.current === ownerKey) setEditor(null);
+    });
+  };
+
   const save = async () => {
     if (fixtureMode || !editor || pending || metricMutationInFlightRef.current
-      || refreshBlocked || interactionBlocked || !pausedEditable) return;
-    const parsed = parseMetricDuration(editor.value, editor.metric);
+      || refreshBlocked || interactionBlocked || !pausedEditable || !sharedMetric.ready || sharedMetric.conflict || sharedMetric.error) return;
+    const parsed = parseMetricDuration(sharedMetric.text, editor.metric);
     if (!parsed.ok) {
       setStatus(null);
       setError(parsed.message);
@@ -190,22 +208,29 @@ export function FocusLiveMetrics({
     setStatus(null);
     setError(null);
     try {
+      const staged = await sharedMetric.prepareSave();
+      if (!staged || !mountedRef.current || ownerRef.current !== ownerKey) return;
+      const base = metricBaseSeconds(staged.request.expectedTitle);
       const payload = metric === "estimate"
         ? await setPausedTimerEstimate({
             taskId: task.id,
             listId: task.listId,
-            expectedEstSeconds: editor.expectedEstSeconds,
+            expectedEstSeconds: base === null ? null : Number(base),
             estSeconds: parsed.seconds,
+            draftRevision: staged.request.draftRevision,
           })
         : await setPausedTimerTimeTaken({
             taskId: task.id,
-            expectedTotalSeconds: editor.expectedTimeTakenSeconds,
+            expectedTotalSeconds: base?.toString() ?? "",
             totalSeconds: parsed.seconds ?? 0,
+            draftRevision: staged.request.draftRevision,
           });
 
       // The timer/session mutation has committed. Publish its monotonic authoritative payload
       // before attempting the secondary board refresh so countdown/runtime rebases are immediate.
+      staged.committed();
       onTimerPayload(payload);
+      if (!mountedRef.current || ownerRef.current !== ownerKey) return;
       setEditor(null);
 
       try {
@@ -219,11 +244,14 @@ export function FocusLiveMetrics({
         );
       }
     } catch (failure: unknown) {
-      setStatus(null);
-      setError(formatInvokeError(failure));
+      if (mountedRef.current && ownerRef.current === ownerKey) {
+        setStatus(null);
+        setError(formatInvokeError(failure));
+        sharedMetric.refresh();
+      }
     } finally {
       metricMutationInFlightRef.current = false;
-      setPending(false);
+      if (mountedRef.current && ownerRef.current === ownerKey) setPending(false);
     }
   };
 
@@ -247,15 +275,17 @@ export function FocusLiveMetrics({
                   className="focus-panel__metric-input timer-numerals"
                   data-focus-metric-control="input"
                   aria-label={`${metricLabel(metric)} duration in H:MM or H:MM:SS`}
-                  value={editor.value}
-                  disabled={pending || interactionBlocked}
+                  value={fixtureMode ? editor.value : sharedMetric.text}
+                  disabled={pending || interactionBlocked || (!fixtureMode && (!sharedMetric.ready || sharedMetric.busy))}
                   autoFocus={!fixtureMode}
                   placeholder={metric === "estimate" ? "H:MM or H:MM:SS, or blank" : "H:MM or H:MM:SS"}
-                  onChange={(event) => setEditor((current) => current ? { ...current, value: event.target.value } : current)}
+                  onChange={(event) => fixtureMode
+                    ? setEditor(current => current ? { ...current, value: event.target.value } : current)
+                    : sharedMetric.change(event.target.value)}
                   onKeyDown={(event) => {
                     if (event.key === "Escape") {
                       event.preventDefault();
-                      if (!pending) setEditor(null);
+                      cancelEdit();
                     } else if (event.key === "Enter") {
                       event.preventDefault();
                       if (!pending) void save();
@@ -269,7 +299,7 @@ export function FocusLiveMetrics({
                       data-focus-metric-control="cancel"
                       aria-label={`Cancel ${metricLabel(metric)} edit`}
                       disabled={pending || interactionBlocked}
-                      onClick={() => setEditor(null)}
+                      onClick={cancelEdit}
                     ><ActionIcon name="close" /></button>
                   </Tooltip>
                   <Tooltip content={`Save ${metricLabel(metric)}`}>
@@ -277,7 +307,7 @@ export function FocusLiveMetrics({
                       type="button"
                       data-focus-metric-control="save"
                       aria-label={`Save ${metricLabel(metric)}`}
-                      disabled={pending || interactionBlocked}
+                      disabled={pending || interactionBlocked || (!fixtureMode && (!sharedMetric.ready || sharedMetric.conflict || Boolean(sharedMetric.error)))}
                       onClick={() => void save()}
                     ><ActionIcon name="check" /></button>
                   </Tooltip>
@@ -307,6 +337,14 @@ export function FocusLiveMetrics({
         );
       })}
 
+      {editor && !fixtureMode && (sharedMetric.error || sharedMetric.conflict) ? (
+        <div className="focus-panel__metric-draft-notice type-metadata" role="alert">
+          {sharedMetric.error ?? "The saved duration or shared draft changed. Review before saving."}
+          <button type="button" disabled={pending || sharedMetric.busy} onClick={sharedMetric.error ? sharedMetric.refresh : sharedMetric.keep}>
+            {sharedMetric.error ? "Reload draft" : "Keep draft"}
+          </button>
+        </div>
+      ) : null}
       {status ? <span className="focus-panel__metric-status type-metadata" role="status">{status}</span> : null}
       {error ? <span className="focus-panel__metric-error type-metadata" role="alert">{error}</span> : null}
     </section>

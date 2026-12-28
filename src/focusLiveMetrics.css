@@ -123,3 +123,5 @@ button.focus-panel__metric-value:hover {
 .focus-panel__metric-error {
   color: var(--color-destructive);
 }
+
+.focus-panel__metric-draft-notice { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); overflow-wrap: anywhere; }

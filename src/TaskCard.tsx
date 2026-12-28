@@ -62,6 +62,11 @@ export type TaskCardMetricEditor = {
   metric: TaskCardMetricKind;
   value: string;
   pending: boolean;
+  ready?: boolean;
+  conflict?: boolean;
+  error?: string | null;
+  onKeep?: () => void;
+  onRefresh?: () => void;
   onChange: (value: string) => void;
   onSubmit: () => void;
   onCancel: () => void;
@@ -530,7 +535,7 @@ function MetricEditActions({ editor }: { editor: TaskCardMetricEditor }) {
           aria-label="Save metric"
           data-task-metric-control="save"
           draggable={false}
-          disabled={editor.pending}
+          disabled={editor.pending || editor.ready === false || editor.conflict || Boolean(editor.error)}
           onPointerDown={(event) => event.stopPropagation()}
           onClick={editor.onSubmit}
         >
@@ -563,7 +568,7 @@ function MetricValue({
         if (!editor.pending) editor.onCancel();
       } else if (event.key === "Enter") {
         event.preventDefault();
-        if (!editor.pending) editor.onSubmit();
+        if (!editor.pending && editor.ready !== false && !editor.conflict && !editor.error) editor.onSubmit();
       }
     };
     return (
@@ -578,7 +583,7 @@ function MetricValue({
           onChange={(event) => editor.onChange(event.target.value)}
           onKeyDown={handleKeyDown}
           onPointerDown={(event) => event.stopPropagation()}
-          disabled={editor.pending}
+          disabled={editor.pending || editor.ready === false}
           placeholder={metric === "estimate" ? "H:MM or H:MM:SS, or blank" : "H:MM or H:MM:SS"}
           autoFocus
         />
@@ -914,6 +919,14 @@ export function TaskCard({
             </span>
           </div>
 
+          {metricEditor && (metricEditor.conflict || metricEditor.error) ? (
+            <div className="task-notes__draft-conflict type-metadata" role="alert">
+              {metricEditor.error ?? "The saved duration or shared draft changed. Review before saving."}
+              <button type="button" disabled={metricEditor.pending} onClick={metricEditor.error ? metricEditor.onRefresh : metricEditor.onKeep}>
+                {metricEditor.error ? "Reload draft" : "Keep draft"}
+              </button>
+            </div>
+          ) : null}
           {scheduleEditorHost ? <InlineTaskEditorMount host={scheduleEditorHost} /> : null}
 
           {notes ? (

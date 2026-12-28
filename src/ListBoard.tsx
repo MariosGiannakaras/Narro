@@ -46,7 +46,7 @@ import {
 import { TaskCard, type TaskCardMetricKind } from "./TaskCard";
 import { boardTaskSubgroup, groupedBoardTasks, scheduledGroupHeading } from "./boardTaskGroups";
 import { groupCompletedBoardTasks } from "./boardDoneGroups";
-import { parseMetricDuration } from "./metricDurationInput";
+import { parseMetricDuration, metricBaseSeconds } from "./metricDurationInput";
 import { BoardListPicker } from "./BoardListPicker";
 import { BlitzEntryButton } from "./BlitzEntryButton";
 import { hasActionableTodayPreview } from "./blitzEntryPresentation";
@@ -415,6 +415,7 @@ function BoardLane({
   onConfirmDelete,
   onStartTitleEdit,
   sharedTitle,
+  sharedMetric,
   onEditTitleChange,
   onSubmitTitleEdit,
   onStartMetricEdit,
@@ -472,6 +473,7 @@ function BoardLane({
   onConfirmDelete: () => void;
   onStartTitleEdit: (task: ListBoardTask) => void;
   sharedTitle: ReturnType<typeof useSharedTitleDraft>;
+  sharedMetric: ReturnType<typeof useSharedTitleDraft>;
   onEditTitleChange: (value: string) => void;
   onSubmitTitleEdit: () => void;
   onStartMetricEdit: (task: ListBoardTask, metric: TaskCardMetricKind, live: boolean) => void;
@@ -679,8 +681,13 @@ function BoardLane({
             const metricEditor = editorState?.kind === "metric" && editorState.taskId === task.id
               ? {
                   metric: editorState.metric,
-                  value: editorState.value,
-                  pending: editorMutationPending,
+                  value: sharedMetric.text,
+                  pending: editorMutationPending || sharedMetric.busy,
+                  ready: sharedMetric.ready,
+                  conflict: sharedMetric.conflict,
+                  error: sharedMetric.error,
+                  onKeep: sharedMetric.keep,
+                  onRefresh: sharedMetric.refresh,
                   onChange: onMetricValueChange,
                   onSubmit: onSubmitMetricEdit,
                   onCancel: onCancelEditor,
@@ -926,6 +933,12 @@ export function ListBoard({
     taskId: editorState.taskId, listId: editorState.listId, saved: editorState.expectedTitle,
   } : null);
   const titleSaveInFlight = useRef(false);
+  const metricSaveInFlight = useRef(false);
+  const metricTask = editorState?.kind === "metric" ? [snapshot?.today, snapshot?.thisWeek, snapshot?.backlog, snapshot?.done].flatMap(lane => lane?.tasks ?? []).find(task => task.id === editorState.taskId && task.listId === editorState.listId) : undefined;
+  const sharedMetric = useSharedTitleDraft(editorState?.kind === "metric" ? {
+    taskId: editorState.taskId, listId: editorState.listId, metric: editorState.metric,
+    saved: metricTask ? (editorState.metric === "estimate" ? estimateDraft(metricTask.estSeconds) : timeTakenDraft(metricTask.timeTakenSeconds)) : editorState.initialValue,
+  } : null);
   const [editorMutationPending, setEditorMutationPending] = useState(false);
   const [scheduleEditorTaskId, setScheduleEditorTaskId] = useState<string | null>(null);
   const scheduleEditorHost = useInlineTaskEditorHost(scheduleEditorTaskId);
@@ -1841,87 +1854,66 @@ export function ListBoard({
   };
 
   const submitMetricEdit = async () => {
-    if (
-      !interactionBoardEnabled
-      || editorState?.kind !== "metric"
-      || editorMutationPending
-      || mutationPendingTaskId
-    ) return;
-    if (editorState.value.trim() === editorState.initialValue) {
-      setEditorState(null);
-      setMutationError(null);
-      return;
-    }
-
-    const parsed = parseMetricDuration(editorState.value, editorState.metric);
+    if (!interactionBoardEnabled || editorState?.kind !== "metric" || editorMutationPending
+      || mutationPendingTaskId || metricSaveInFlight.current || !sharedMetric.ready || sharedMetric.conflict || sharedMetric.error) return;
+    const owner = editorState;
+    const epoch = targetEpochRef.current;
+    const parsed = parseMetricDuration(sharedMetric.text, owner.metric);
     if (!parsed.ok) {
       setMutationError(parsed.message);
       setMutationStatus("Could not save task metric.");
       return;
     }
-
-    const taskId = editorState.taskId;
-    const metricLabel = editorState.metric === "estimate" ? "EST" : "Time Taken";
+    const taskId = owner.taskId;
+    const metricLabel = owner.metric === "estimate" ? "EST" : "Time Taken";
+    metricSaveInFlight.current = true;
     setEditorMutationPending(true);
     setMutationError(null);
     try {
-      if (editorState.metric === "estimate") {
-        if (editorState.live) {
-          const payload = await setPausedTimerEstimate({
-            taskId,
-            listId: editorState.listId,
-            expectedEstSeconds: editorState.expectedEstSeconds,
-            estSeconds: parsed.seconds,
-          });
-          setTimerPayload((current) => applyTimerSessionProjection(current, payload));
-        } else {
-          await updateListBoardTaskEstimate({
-            taskId,
-            listId: editorState.listId,
-            expectedEstSeconds: editorState.expectedEstSeconds,
-            estSeconds: parsed.seconds,
-          });
-        }
+      if (sharedMetric.text.trim() === sharedMetric.saved) {
+        if (await sharedMetric.discard() && epoch === targetEpochRef.current) setEditorState(null);
+        return;
+      }
+      const staged = await sharedMetric.prepareSave();
+      if (!staged || epoch !== targetEpochRef.current) return;
+      const base = metricBaseSeconds(staged.request.expectedTitle);
+      const draftRevision = staged.request.draftRevision;
+      const liveState = liveStateForTask(timerPayload, taskId);
+      const isLive = liveState !== null && liveState !== "idle";
+      if (isLive && liveState !== "paused" && liveState !== "overtime_paused") throw new Error("Pause the active task before editing its duration.");
+      if (owner.metric === "estimate") {
+        const request = { taskId, listId: owner.listId, expectedEstSeconds: base === null ? null : Number(base), estSeconds: parsed.seconds, draftRevision };
+        if (isLive) {
+          const payload = await setPausedTimerEstimate(request);
+          setTimerPayload(current => applyTimerSessionProjection(current, payload));
+        } else await updateListBoardTaskEstimate(request);
       } else {
-        const totalSeconds = parsed.seconds;
-        if (totalSeconds === null) {
-          setMutationError("Time Taken must not be blank.");
-          setMutationStatus("Could not save task metric.");
-          setEditorMutationPending(false);
-          return;
-        }
-        if (editorState.live) {
-          const payload = await setPausedTimerTimeTaken({
-            taskId,
-            expectedTotalSeconds: editorState.expectedTimeTakenSeconds,
-            totalSeconds,
-          });
-          setTimerPayload((current) => applyTimerSessionProjection(current, payload));
-        } else {
-          await updateListBoardTaskTimeTaken({
-            taskId,
-            listId: editorState.listId,
-            expectedTotalSeconds: editorState.expectedTimeTakenSeconds,
-            totalSeconds,
-          });
-        }
+        if (base === null || parsed.seconds === null) throw new Error("Time Taken must not be blank.");
+        const request = { taskId, expectedTotalSeconds: base.toString(), totalSeconds: parsed.seconds, draftRevision };
+        if (isLive) {
+          const payload = await setPausedTimerTimeTaken(request);
+          setTimerPayload(current => applyTimerSessionProjection(current, payload));
+        } else await updateListBoardTaskTimeTaken({ ...request, listId: owner.listId });
+      }
+      staged.committed();
+      if (epoch !== targetEpochRef.current) return;
+      setEditorState(null);
+      setMutationStatus(`${metricLabel} saved.`);
+      try {
+        await refreshAfterMutation(taskId);
+        setMutationRefreshBlocked(false);
+      } catch (failure: unknown) {
+        handleCommittedRefreshFailure(failure);
       }
     } catch (failure: unknown) {
-      setMutationError(formatInvokeError(failure));
-      setMutationStatus(`Could not save ${metricLabel}.`);
-      setEditorMutationPending(false);
-      return;
-    }
-
-    setEditorState(null);
-    setMutationStatus(`${metricLabel} saved.`);
-    try {
-      await refreshAfterMutation(taskId);
-      setMutationRefreshBlocked(false);
-    } catch (failure: unknown) {
-      handleCommittedRefreshFailure(failure);
+      if (epoch === targetEpochRef.current) {
+        setMutationError(formatInvokeError(failure));
+        setMutationStatus(`Could not save ${metricLabel}.`);
+        sharedMetric.refresh();
+      }
     } finally {
-      setEditorMutationPending(false);
+      metricSaveInFlight.current = false;
+      if (epoch === targetEpochRef.current) setEditorMutationPending(false);
     }
   };
 
@@ -2512,6 +2504,7 @@ export function ListBoard({
               });
             }}
             sharedTitle={sharedTitle}
+            sharedMetric={sharedMetric}
             onEditTitleChange={sharedTitle.change}
             onSubmitTitleEdit={() => void submitTitleEdit()}
             onStartMetricEdit={(task, metric, live) => {
@@ -2533,11 +2526,7 @@ export function ListBoard({
                 live,
               });
             }}
-            onMetricValueChange={(value) => {
-              setEditorState((current) => current?.kind === "metric"
-                ? { ...current, value }
-                : current);
-            }}
+            onMetricValueChange={sharedMetric.change}
             onSubmitMetricEdit={() => void submitMetricEdit()}
             onQuickRemoveSchedule={(task) => void handleQuickRemoveSchedule(task)}
             onRemoveRecurring={(task) => void handleRemoveRecurring(task)}
@@ -2550,7 +2539,13 @@ export function ListBoard({
               setScheduleEditorTaskId(task.id);
             }}
             onCancelEditor={() => {
-              if (editorMutationPending || titleSaveInFlight.current) return;
+              if (editorMutationPending || titleSaveInFlight.current || metricSaveInFlight.current) return;
+              if (editorState?.kind === "metric") {
+                void sharedMetric.discard().then(discarded => {
+                  if (discarded) setEditorState(current => current === editorState ? null : current);
+                });
+                return;
+              }
               if (editorState?.kind === "edit") {
                 void sharedTitle.discard().then(discarded => {
                   if (discarded) setEditorState(current => current === editorState ? null : current);

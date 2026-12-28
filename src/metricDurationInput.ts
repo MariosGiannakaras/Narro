@@ -32,3 +32,12 @@ export function parseMetricDuration(
   }
   return { ok: true, seconds: Number(total) };
 }
+
+// Saved bases are canonical H:MM:SS, not editable-range inputs. Time Taken
+// may have accumulated beyond u32; preserve its exact expected decimal string.
+export function metricBaseSeconds(base: string): bigint | null {
+  if (base === "") return null;
+  const match = /^(\d+):([0-5]\d):([0-5]\d)$/.exec(base);
+  if (!match) throw new Error("Invalid saved duration base.");
+  return BigInt(match[1]) * 3600n + BigInt(match[2]) * 60n + BigInt(match[3]);
+}

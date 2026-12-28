@@ -83,12 +83,15 @@ for (const [haystack, needle, label] of [
   [board, "updateListBoardTaskTimeTaken({", "production non-live Time Taken mutation"],
   [board, "setPausedTimerEstimate({", "production live EST mutation"],
   [board, "setPausedTimerTimeTaken({", "production live Time Taken mutation"],
-  [board, "expectedEstSeconds: editorState.expectedEstSeconds", "renderer expected EST guard"],
-  [board, "expectedTotalSeconds: editorState.expectedTimeTakenSeconds", "renderer expected Time Taken guard"],
+  [board, "expectedEstSeconds: base === null ? null : Number(base)", "renderer expected EST from authoritative draft base"],
+  [board, "expectedTotalSeconds: base.toString()", "renderer expected Time Taken from authoritative draft base"],
+  [boardMetrics, "commit_metric_draft", "non-live revision guard"],
+  [timerService, "commit_metric_draft", "paused revision guard"],
+  [board, "sharedMetric.prepareSave()", "Board stages exact metric draft"],
   [board, "Task change was saved, but the board could not refresh.", "committed-refresh failure distinction"],
   [durationParser, "MAX_EDITABLE_SECONDS = 4_294_967_295n", "u32 duration boundary"],
   [durationParser, "match[3] ??", "two-field HH:MM preserves minutes rather than mistaking them for seconds"],
-  [board, 'import { parseMetricDuration } from "./metricDurationInput";', "shared canonical board parser"],
+  [board, 'import { parseMetricDuration, metricBaseSeconds } from "./metricDurationInput";', "shared canonical board parser"],
   [taskCard, "H:MM or H:MM:SS", "Board metric input describes accepted hour:minute grammar"],
   [pointer, "[data-task-metric-control]", "metric drag isolation"],
   [board, "Live task titles cannot be edited from the List Board.", "live title restriction"],
@@ -138,7 +141,7 @@ const metricCommit = board.slice(metricStart, metricEnd);
 if (metricCommit.includes('target.kind !== "list"')) {
   throw new Error("Identity-based metric mutation must remain available in All Lists.");
 }
-if (!metricCommit.includes("listId: editorState.listId")) {
+if (!metricCommit.includes("listId: owner.listId")) {
   throw new Error("All Lists metric mutation must bind the task's real owning list identity.");
 }
 
