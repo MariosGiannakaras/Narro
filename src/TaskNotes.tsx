@@ -450,7 +450,7 @@ function RichNoteEditor({
   taskId: string;
   version: string | null;
   sharedSlot?: SharedNoteDraftSlot;
-  onReload: () => void;
+  onReload: () => Promise<void>;
   pending: boolean;
   taskTitle: string;
   onSave: (document: NoteDocument, committed: () => void, draftRevision?: string | null) => Promise<void>;
@@ -501,10 +501,11 @@ function RichNoteEditor({
     return Boolean(root && selection?.anchorNode && root.contains(selection.anchorNode));
   };
 
-  const checkpoint = (root: HTMLElement, share = true) => {
+  const checkpoint = (root: HTMLElement) => {
+    if (!writer) { draft.markChanged(); return; }
     const document = editorDocument(root);
     draft.markChanged(document);
-    if (writer && share && !conflict) {
+    if (!conflict) {
       void writer.stage({ base: draft.baseVersion(), document }).catch((failure: unknown) => {
         setSharedError(formatInvokeError(failure));
       });
@@ -513,7 +514,7 @@ function RichNoteEditor({
 
   const command = (name: string, value?: string) => {
     const root = editorRef.current;
-    if (!root || pending) return;
+    if (!root || pending || stagingRef.current) return;
     if (!selectionInsideEditor()) root.focus();
     document.execCommand(name, false, value);
     checkpoint(root);
@@ -536,6 +537,24 @@ function RichNoteEditor({
         draft.finish();
         setDirty(false);
       }, revision);
+    } catch (failure: unknown) {
+      setSharedError(formatInvokeError(failure));
+    } finally {
+      stagingRef.current = false;
+      setStaging(false);
+    }
+  };
+
+  const discard = async () => {
+    if (pending || stagingRef.current || sharedError) return;
+    stagingRef.current = true;
+    setStaging(true);
+    try {
+      // A divergent local copy can be discarded without changing a different
+      // window's shared draft. An accepted draft is cleared by exact revision.
+      if (writer && !draft.sharedConflict) await writer.stage(null);
+      draft.finish();
+      await onReload();
     } catch (failure: unknown) {
       setSharedError(formatInvokeError(failure));
     } finally {
@@ -681,27 +700,18 @@ function RichNoteEditor({
                   .catch((failure: unknown) => setSharedError(formatInvokeError(failure)));
               }
             }}>Keep draft</button>
-            <button type="button" disabled={pending || Boolean(sharedError)} onClick={() => {
-              if (stagingRef.current) return;
-              // Discarding a divergent local copy must not erase the other
-              // window's shared draft. For an accepted shared copy, clear by CAS.
-              if (!writer || draft.sharedConflict) {
-                draft.finish();
-                onReload();
-                return;
-              }
-              stagingRef.current = true;
-              setStaging(true);
-              void writer.stage(null).then(() => {
-                draft.finish();
-                onReload();
-              }).catch((failure: unknown) => setSharedError(formatInvokeError(failure)))
-                .finally(() => { stagingRef.current = false; setStaging(false); });
-            }}>Discard draft</button>
+            <button type="button" disabled={pending || Boolean(sharedError)} onClick={() => void discard()}>Discard draft</button>
           </div>
         )}
         <div className="task-notes__editor-footer">
           <span className="type-metadata">{dirty ? "Unsaved changes" : "Saved content loaded"}</span>
+          {writer && dirty && !conflict ? (
+            <button type="button" className="task-notes__delete motion-interactive"
+              data-task-note-control="discard-draft"
+              disabled={pending || Boolean(sharedError)} onClick={() => void discard()}>
+              Discard draft
+            </button>
+          ) : null}
           <button
             type="button"
             className="task-notes__save motion-interactive"
@@ -748,6 +758,11 @@ export function TaskNotes({
   const [pending, setPending] = useState(false);
   const [locallyBlocked, setLocallyBlocked] = useState(false);
   const [editorRevision, setEditorRevision] = useState(0);
+  const panelGeneration = useRef(0);
+  useLayoutEffect(() => {
+    panelGeneration.current += 1;
+    return () => { panelGeneration.current += 1; };
+  }, [expanded, taskId, listId]);
   const [titleDraft, setTitleDraft] = useState(() => readTitleDraft(taskId, taskTitle).text);
   const titleConflict = allowTitleEdit && readTitleDraft(taskId, taskTitle).conflict;
   const [titleError, setTitleError] = useState<string | null>(null);
@@ -787,8 +802,9 @@ export function TaskNotes({
     };
   }, [expanded, taskId, listId]);
 
-  const refreshAfterCommit = async () => {
+  const refreshAfterCommit = async (generation = panelGeneration.current) => {
     const payload = await getListBoardTaskNote(taskId, listId);
+    if (generation !== panelGeneration.current) return;
     if (!validSnapshot(payload, taskId, listId)) {
       throw new Error("authoritative note refresh returned a mismatched task/list identity");
     }
@@ -851,6 +867,7 @@ export function TaskNotes({
   };
 
   const saveNote = async (document: NoteDocument, committed: () => void, draftRevision?: string | null) => {
+    const generation = panelGeneration.current;
     if (!snapshot || !snapshot.mutable || readOnly || pending || locallyBlocked) return;
     if (!validSnapshot(snapshot, taskId, listId)) return;
     if (!beginNoteWrite(taskId)) {
@@ -879,9 +896,9 @@ export function TaskNotes({
       committed();
       onMutationStatus("Task note saved.", null);
       try {
-        await refreshAfterCommit();
+        await refreshAfterCommit(generation);
       } catch (failure: unknown) {
-        handleCommittedRefreshFailure(failure);
+        if (generation === panelGeneration.current) handleCommittedRefreshFailure(failure);
       }
     } finally {
       endNoteWrite(taskId);
@@ -890,6 +907,7 @@ export function TaskNotes({
   };
 
   const deleteNote = async () => {
+    const generation = panelGeneration.current;
     const current = snapshot?.note;
     if (!snapshot?.mutable || readOnly || !current || pending || locallyBlocked) return;
     if (!validSnapshot(snapshot, taskId, listId)) return;
@@ -916,9 +934,9 @@ export function TaskNotes({
 
       onMutationStatus("Task note deleted.", null);
       try {
-        await refreshAfterCommit();
+        await refreshAfterCommit(generation);
       } catch (failure: unknown) {
-        handleCommittedRefreshFailure(failure);
+        if (generation === panelGeneration.current) handleCommittedRefreshFailure(failure);
       }
     } finally {
       endNoteWrite(taskId);
@@ -1010,13 +1028,12 @@ export function TaskNotes({
                   taskId={taskId}
                   version={note?.updatedAt ?? null}
                   sharedSlot={snapshot.draftSlot}
-                  onReload={() => {
-                    // Re-read the shared slot after an explicit discard.
-                    void getListBoardTaskNote(taskId, listId).then(payload => {
-                      if (!validSnapshot(payload, taskId, listId)) throw new Error("Mismatched note identity");
-                      setSnapshot(payload);
-                      setEditorRevision(value => value + 1);
-                    }).catch((failure: unknown) => setPanelError(formatInvokeError(failure)));
+                  onReload={async () => {
+                    // A late discard readback must not repaint another task
+                    // or a reopened panel of the same task.
+                    const generation = panelGeneration.current;
+                    await refreshAfterCommit(generation);
+                    if (generation === panelGeneration.current) setEditorRevision(value => value + 1);
                   }}
                   initialDocument={initialDocument}
                   pending={pending}

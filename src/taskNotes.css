@@ -325,3 +325,8 @@
   border-radius: var(--radius-control);
   color: var(--color-text-primary);
 }
+
+/* Keep explicit draft discard and save reachable in the compact editor. */
+.task-notes__editor-footer {
+  flex-wrap: wrap;
+}

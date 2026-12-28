@@ -209,3 +209,13 @@ const staleWriter = createSharedNoteDraftWriter(shared, async () => {
 await assert.rejects(staleWriter.stage({ base: "v1", document: rich }), /NOTE_DRAFT_STALE/);
 await assert.rejects(staleWriter.stage(null), /NOTE_DRAFT_STALE/);
 assert.equal(staleCalls, 1, "failed revision cannot be blindly retried");
+
+const localOwner = openNoteDraft("divergent", "v1", saved);
+localOwner.markChanged(saved);
+const divergent = openNoteDraft("divergent", "v1", saved, shared);
+assert.equal(divergent.sharedConflict, true);
+divergent.acceptVersion();
+assert.equal(divergent.sharedConflict, false, "explicit keep takes the reviewed shared revision");
+const equivalent = openNoteDraft("equivalent", "v1", saved);
+equivalent.markChanged({ blocks: [{ runs: [{ bold: true, link: null, text: "Δοκιμή", italic: false }], kind: "paragraph" }] });
+assert.equal(openNoteDraft("equivalent", "v1", saved, shared).sharedConflict, false);

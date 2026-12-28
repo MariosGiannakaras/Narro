@@ -173,14 +173,22 @@ mod tests {
             .replace(a, first.revision.as_deref(), Some(draft("Focus", None)))
             .unwrap();
         assert_eq!(
-            registry.replace(a, first.revision.as_deref(), None).unwrap_err().code,
+            registry
+                .replace(a, first.revision.as_deref(), None)
+                .unwrap_err()
+                .code,
             "NOTE_DRAFT_STALE"
         );
         assert_eq!(registry.read(a).unwrap(), next);
         let cleared = registry.replace(a, next.revision.as_deref(), None).unwrap();
         assert!(cleared.draft.is_none());
-        assert_eq!(registry.replace(a, None, Some(draft("Late", None))).unwrap_err().code,
-            "NOTE_DRAFT_STALE");
+        assert_eq!(
+            registry
+                .replace(a, None, Some(draft("Late", None)))
+                .unwrap_err()
+                .code,
+            "NOTE_DRAFT_STALE"
+        );
     }
 
     #[test]
@@ -195,13 +203,48 @@ mod tests {
         );
         assert_eq!(result.unwrap_err().code, "NOTE_STALE");
         assert_eq!(registry.read(task).unwrap(), slot);
-        let newer = registry.replace(task, slot.revision.as_deref(), Some(draft("newer", Some("v1")))).unwrap();
-        assert_eq!(registry.commit(task, slot.revision.as_deref(), Some("v1"), &value.document,
-            || -> CommandResult<()> { panic!("stale draft must not reach persistence") }).unwrap_err().code, "NOTE_DRAFT_STALE");
+        let newer = registry
+            .replace(
+                task,
+                slot.revision.as_deref(),
+                Some(draft("newer", Some("v1"))),
+            )
+            .unwrap();
+        assert_eq!(
+            registry
+                .commit(
+                    task,
+                    slot.revision.as_deref(),
+                    Some("v1"),
+                    &value.document,
+                    || -> CommandResult<()> { panic!("stale draft must not reach persistence") },
+                )
+                .unwrap_err()
+                .code,
+            "NOTE_DRAFT_STALE"
+        );
         let newer_value = newer.draft.as_ref().unwrap();
-        assert_eq!(registry.delete_saved(task, || -> CommandResult<()> { panic!("draft must be retained") }).unwrap_err().code,
-            "NOTE_DRAFT_STALE");
-        assert_eq!(registry.commit(task, newer.revision.as_deref(), Some("v1"), &newer_value.document, || Ok(42)).unwrap(), 42);
+        assert_eq!(
+            registry
+                .delete_saved(task, || -> CommandResult<()> {
+                    panic!("draft must be retained")
+                })
+                .unwrap_err()
+                .code,
+            "NOTE_DRAFT_STALE"
+        );
+        assert_eq!(
+            registry
+                .commit(
+                    task,
+                    newer.revision.as_deref(),
+                    Some("v1"),
+                    &newer_value.document,
+                    || Ok(42),
+                )
+                .unwrap(),
+            42
+        );
         assert!(registry.read(task).unwrap().draft.is_none());
         assert_ne!(registry.read(task).unwrap().revision, newer.revision);
     }

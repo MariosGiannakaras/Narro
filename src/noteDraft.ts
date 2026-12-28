@@ -23,9 +23,14 @@ export function endNoteWrite(taskId: string) {
 function sameDraft(a: SharedNoteDraft, b: SharedNoteDraft): boolean {
   // Native serde omits null links and false flags; compare the rich document
   // semantically rather than treating those equivalent representations as edits.
-  const normalize = (value: SharedNoteDraft) => JSON.stringify(value.document, (key, field) =>
-    (key === "link" && field === null)
-      || (["bold", "italic", "strikethrough"].includes(key) && field === false) ? undefined : field);
+  const normalize = (value: SharedNoteDraft) => JSON.stringify(value.document, (key, field) => {
+    if ((key === "link" && field === null)
+      || (["bold", "italic", "strikethrough"].includes(key) && field === false)) return undefined;
+    if (field && typeof field === "object" && !Array.isArray(field)) {
+      return Object.fromEntries(Object.keys(field).sort().map(name => [name, field[name]]));
+    }
+    return field;
+  });
   return a.base === b.base && normalize(a) === normalize(b);
 }
 
@@ -37,7 +42,7 @@ export function openNoteDraft(taskId: string, version: Version, saved: NoteDocum
   let base = initial ? initial.base : version;
   let changed = false;
   let committed = false;
-  const sharedConflict = Boolean(shared && prior && (!remote || !sameDraft(prior, remote)));
+  let sharedConflict = Boolean(shared && prior && (!remote || !sameDraft(prior, remote)));
   const owns = () => (latestOwners.get(taskId) ?? 0) <= owner;
   const clearOwnDraft = () => {
     if (!owns()) return;
@@ -54,14 +59,14 @@ export function openNoteDraft(taskId: string, version: Version, saved: NoteDocum
     document: initial?.document ?? saved,
     restored: Boolean(initial),
     conflict: base !== version || sharedConflict,
-    sharedConflict,
+    get sharedConflict() { return sharedConflict; },
     baseVersion: () => base,
     markChanged(document?: NoteDocument) {
       changed = true;
       committed = false;
       if (document) checkpoint(document);
     },
-    acceptVersion() { base = version; changed = true; },
+    acceptVersion() { base = version; changed = true; sharedConflict = false; },
     detach(read: () => NoteDocument) {
       if (changed && !committed && owns()) checkpoint(read());
     },
