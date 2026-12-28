@@ -9,6 +9,7 @@ import { FloatingTimerFoundation } from "./FloatingTimerFoundation";
 import { FocusPanel } from "./FocusPanel";
 import { FocusLiveSubtasks } from "./FocusLiveSubtasks";
 import { FocusLiveMetrics } from "./FocusLiveMetrics";
+import { TaskScheduleDialog } from "./TaskScheduleDialog";
 import { ListBoard } from "./ListBoard";
 import { ArchivedListsPanel } from "./ArchivedListsPanel";
 import type { ArchivedListSummary } from "./listSettingsApi";
@@ -308,9 +309,16 @@ export async function runM7IntegrationRegression(container: HTMLElement) {
         const task = boardTasks.find(task => task.id === args.taskId && task.listId === args.listId);
         assert(task && (args.expectedSchedule as { local_date?: string }).local_date === task.scheduledLocalDate,
           "inline schedule save lost expected date and task identity");
-        const schedule = args.schedule as { kind: string; local_date?: string };
+        const schedule = args.schedule as { kind: string; local_date?: string; local_time?: string };
+        const key = JSON.stringify([args.taskId, "schedule", "schedule"]);
+        const slot = titleDraftSlots.get(key);
+        assert(slot?.revision === args.draftRevision && slot?.draft
+          && JSON.stringify(JSON.parse(slot.draft.text).intent) === JSON.stringify({ kind: "schedule", schedule }),
+          "schedule save did not consume exact staged intent and revision");
+        titleDraftSlots.set(key, { revision: String(++titleDraftRevision), draft: null });
         boardTasks = boardTasks.map(item => item.id === args.taskId
-          ? { ...item, scheduledLocalDate: schedule.kind === "none" ? null : schedule.local_date ?? null } : item);
+          ? { ...item, scheduledLocalDate: schedule.kind === "none" ? null : schedule.local_date ?? null,
+              scheduledLocalTime: schedule.local_time ?? null } : item);
         return;
       }
       if (command === "get_list_board_task_schedule_editor") {
@@ -1118,14 +1126,48 @@ export async function runM7IntegrationRegression(container: HTMLElement) {
   inlineSchedule.querySelector<HTMLElement>('[data-calendar-day]')!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
   await wait();
   assert(inlineSchedule.querySelector('[data-task-schedule-control="save-schedule"]'), "D09.2 Escape closed the whole editor instead of the nested calendar");
-  inlineSchedule.querySelector<HTMLButtonElement>('[data-task-schedule-control="clear"]')!.click();
+  // D09.4: keep both independent forms while leaving the Board. The
+  // production Focus Panel mounts this same inline TaskScheduleDialog.
+  const dateKey = JSON.stringify([scheduledTask.id, "schedule", "schedule"]);
+  const repeatKey = JSON.stringify([scheduledTask.id, "schedule", "recurrence"]);
+  inlineSchedule.querySelector<HTMLButtonElement>('[data-task-schedule-control="time-toggle"]')!.click();
+  const selectPreset = (root: HTMLElement, value: string) => {
+    const input = root.querySelector<HTMLSelectElement>('[data-task-recurrence-control="preset"]')!;
+    input.value = value; input.dispatchEvent(new Event("change", { bubbles: true }));
+  };
+  selectPreset(inlineSchedule, "monthly"); await wait(); await wait();
+  assert(JSON.parse(titleDraftSlots.get(dateKey)!.draft!.text).form.useTime
+    && JSON.parse(titleDraftSlots.get(repeatKey)!.draft!.text).form.preset === "monthly"
+    && scheduleSaveCalls.length === 0, "D09.4 independent schedule/repeat edits were not staged");
+  inlineSchedule.querySelector<HTMLButtonElement>('[data-task-schedule-control="close"]')!.click();
+  await wait(); await wait();
+  flushSync(() => root.render(<TaskScheduleDialog taskId={scheduledTask.id} listId={id}
+    taskTitle={scheduledTask.title} displayTimezone="Europe/Athens" presentation="inline"
+    onClose={() => {}} onCommitted={async () => { throw new Error("handoff must not save"); }} />));
+  await wait(); await wait(); await wait();
+  assert(container.querySelector('[data-task-schedule-control="time"]')
+    && container.querySelector<HTMLSelectElement>('[data-task-recurrence-control="preset"]')?.value === "monthly"
+    && scheduleSaveCalls.length === 0, "D09.4 Focus scheduling owner lost Board draft");
+  selectPreset(container, "daily"); await wait(); await wait();
+  renderBoard("inline-schedule-return"); await wait(); await wait(); await wait();
+  shell(scheduledTask.id).querySelector<HTMLButtonElement>('[data-task-schedule-control="open"]')!.click();
+  await wait(); await wait(); await wait();
+  const resumedSchedule = shell(scheduledTask.id).querySelector<HTMLElement>('[data-task-schedule-presentation="inline"]')!;
+  assert(resumedSchedule.querySelector('[data-task-schedule-control="time"]')
+    && resumedSchedule.querySelector<HTMLSelectElement>('[data-task-recurrence-control="preset"]')?.value === "daily",
+    "D09.4 resumed Board scheduling lost either field");
+  resumedSchedule.querySelector<HTMLButtonElement>('[data-task-schedule-control="clear"]')!.click();
   await wait();
-  const scheduleSave = inlineSchedule.querySelector<HTMLButtonElement>('[data-task-schedule-control="save-schedule"]')!;
+  const scheduleSave = resumedSchedule.querySelector<HTMLButtonElement>('[data-task-schedule-control="save-schedule"]')!;
   scheduleSave.click(); scheduleSave.click();
   await wait(); await wait(); await wait();
   assert(scheduleSaveCalls.length === 1 && boardTasks[0].scheduledLocalDate === null && boardTasks[1].id === tasks[1].id,
     "D09.2 schedule mutation was repeated or applied to another task");
   assert(!container.querySelector('[data-task-schedule-presentation="inline"]'), "D09.2 committed editor remained open");
+  assert(titleDraftSlots.get(dateKey)?.draft === null
+    && JSON.parse(titleDraftSlots.get(repeatKey)!.draft!.text).form.preset === "daily",
+    "D09.4 schedule commit erased independent repeat draft");
+  titleDraftSlots.delete(dateKey); titleDraftSlots.delete(repeatKey);
   flushSync(() => root.render(<div data-inline-schedule-done="true" />)); await wait();
   taskLanes.delete(scheduledTask.id);
   boardTasks = [...tasks];

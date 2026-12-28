@@ -61,7 +61,7 @@ export function useScheduleFormDraft<T extends Record<string, string | boolean |
     form, set, prepare, ready, error, busy: shared.busy,
     conflict: !localMode && shared.conflict,
     keep: shared.keep, refresh: shared.refresh,
-    discard: async () => localMode ? true : shared.discard(),
+    discard: async () => localMode ? true : shared.ready ? shared.discard() : false,
     resetLocal: () => setLocal(null),
   };
 }

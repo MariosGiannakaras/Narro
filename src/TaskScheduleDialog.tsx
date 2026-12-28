@@ -13,6 +13,7 @@ import { validCalendarDate } from "./scheduleCalendar";
 import { clockTime12, clockTime24 } from "./scheduleTime12";
 import { formatInvokeError } from "./diagnosticApi";
 import { useScheduleFormDraft } from "./useScheduleFormDraft";
+import { listenForBoardInvalidation } from "./boardInvalidation";
 import {
   getTaskScheduleEditor,
   removeTaskRecurrence,
@@ -287,16 +288,37 @@ export function TaskScheduleDialog({
   useEffect(() => {
     if (!inline || !snapshot) return;
     let disposed = false;
-    const onFocus = () => {
+    let generation = 0;
+    let unlisten: (() => void) | undefined;
+    const refresh = () => {
       if (operationRef.current || committedRef.current) return;
+      const request = ++generation;
       setReplaceExisting(false);
       setDeleteExisting(false);
       void getTaskScheduleEditor(taskId, listId).then(next => {
-        if (!disposed && !operationRef.current && next.taskId === taskId && next.listId === listId) setSnapshot(next);
-      }).catch(failure => { if (!disposed) setMutationError(formatInvokeError(failure)); });
+        if (disposed || request !== generation || operationRef.current || committedRef.current) return;
+        if (next.taskId !== taskId || next.listId !== listId) {
+          setMutationError("Schedule details no longer match this task.");
+          return;
+        }
+        setReplaceExisting(false);
+        setDeleteExisting(false);
+        setSnapshot(next);
+        scheduleForm.refresh();
+        repeatForm.refresh();
+      }).catch(failure => {
+        if (!disposed && request === generation && !operationRef.current) setMutationError(formatInvokeError(failure));
+      });
     };
-    window.addEventListener("focus", onFocus);
-    return () => { disposed = true; window.removeEventListener("focus", onFocus); };
+    window.addEventListener("focus", refresh);
+    void listenForBoardInvalidation(refresh).then(stop => {
+      if (disposed) stop(); else unlisten = stop;
+    }).catch(() => { /* Window focus and explicit reload remain available. */ });
+    return () => {
+      disposed = true;
+      window.removeEventListener("focus", refresh);
+      unlisten?.();
+    };
   }, [inline, taskId, listId, Boolean(snapshot)]);
 
   const recurrenceEnabled = !generatedOccurrence;
@@ -393,6 +415,7 @@ export function TaskScheduleDialog({
       await finishCommitted(schedule.kind === "none" ? "Task schedule cleared." : "Task schedule saved.");
     } catch (failure: unknown) {
       setMutationError(formatInvokeError(failure));
+      scheduleForm.refresh();
     } finally {
       operationRef.current = false;
       setPending(false);
@@ -497,6 +520,8 @@ export function TaskScheduleDialog({
         );
       } catch (failure: unknown) {
         setMutationError(formatInvokeError(failure));
+        setDeleteExisting(false);
+        repeatForm.refresh();
       }
       return;
     }
@@ -530,6 +555,8 @@ export function TaskScheduleDialog({
       );
     } catch (failure: unknown) {
       setMutationError(formatInvokeError(failure));
+      setReplaceExisting(false);
+      repeatForm.refresh();
     }
     } finally {
       operationRef.current = false;
@@ -559,16 +586,20 @@ export function TaskScheduleDialog({
     setLoadAttempt(attempt => attempt + 1);
   };
 
+  const closePreservingDrafts = () => {
+    if (!pending && !operationRef.current && !draftsBusy) onClose();
+  };
+
   const handleDialogKeyDown = (event: ReactKeyboardEvent<HTMLElement>) => {
     if (event.key === "Escape") {
       event.preventDefault();
       event.stopPropagation();
-      if (!pending) {
+      if (!pending && !operationRef.current && !draftsBusy) {
         if (inline && calendarStep === "date" && returnToDetails) {
           setReturnToDetails(false);
           setCalendarStep("details");
         }
-        else onClose();
+        else closePreservingDrafts();
       }
       return;
     }
@@ -595,7 +626,7 @@ export function TaskScheduleDialog({
       data-task-schedule-presentation={presentation}
       onPointerDown={(event) => {
         event.stopPropagation();
-        if (!inline && event.target === event.currentTarget && !pending) onClose();
+        if (!inline && event.target === event.currentTarget) closePreservingDrafts();
       }}
     >
       <section
@@ -618,8 +649,8 @@ export function TaskScheduleDialog({
             className="task-schedule-dialog__close motion-interactive"
             aria-label="Close scheduling editor"
             data-task-schedule-control="close"
-            disabled={pending}
-            onClick={onClose}
+            disabled={pending || draftsBusy}
+            onClick={closePreservingDrafts}
           >
             <ActionIcon name="close" />
           </button>
