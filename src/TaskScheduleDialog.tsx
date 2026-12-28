@@ -12,6 +12,7 @@ import { ScheduleCalendarStep } from "./ScheduleCalendarStep";
 import { validCalendarDate } from "./scheduleCalendar";
 import { clockTime12, clockTime24 } from "./scheduleTime12";
 import { formatInvokeError } from "./diagnosticApi";
+import { useScheduleFormDraft } from "./useScheduleFormDraft";
 import {
   getTaskScheduleEditor,
   removeTaskRecurrence,
@@ -102,6 +103,52 @@ function inferPreset(rule: BoardRecurrenceRule): RecurrencePreset {
   return "custom";
 }
 
+type ScheduleForm = {
+  localDate: string; useTime: boolean; localTime: string; timezone: string;
+};
+type RepeatForm = {
+  preset: RecurrencePreset; startsLocalDate: string; useTime: boolean; localTime: string; timezone: string;
+  interval: number; unit: RecurrenceUnit; weekdayMask: number; monthPattern: MonthPattern;
+  monthDay: number; monthWeekdayOrdinal: number; ordinalWeekdayBit: number;
+};
+
+function isScheduleForm(value: unknown): value is ScheduleForm {
+  if (!value || typeof value !== "object") return false;
+  const form = value as Partial<ScheduleForm>;
+  return typeof form.localDate === "string" && typeof form.useTime === "boolean"
+    && typeof form.localTime === "string" && typeof form.timezone === "string";
+}
+function isRepeatForm(value: unknown): value is RepeatForm {
+  if (!value || typeof value !== "object") return false;
+  const form = value as Partial<RepeatForm>;
+  return ["none", "daily", "weekdays", "weekly", "monthly", "custom"].includes(form.preset ?? "")
+    && typeof form.startsLocalDate === "string" && typeof form.useTime === "boolean"
+    && typeof form.localTime === "string" && typeof form.timezone === "string"
+    && ["day", "week", "month", "year"].includes(form.unit ?? "")
+    && ["date", "weekdays", "ordinal"].includes(form.monthPattern ?? "")
+    && [form.interval, form.weekdayMask, form.monthDay, form.monthWeekdayOrdinal, form.ordinalWeekdayBit]
+      .every(n => typeof n === "number" && Number.isFinite(n));
+}
+
+function repeatDefaults(rule: BoardRecurrenceRule | null, date: string, timezone: string): RepeatForm {
+  return {
+    preset: rule ? inferPreset(rule) : "weekly",
+    startsLocalDate: rule?.startsLocalDate ?? date,
+    useTime: rule?.localTime != null,
+    localTime: rule?.localTime ?? "",
+    timezone: rule?.timezone ?? timezone,
+    interval: rule?.intervalCount ?? 1,
+    unit: rule?.unit ?? "week",
+    weekdayMask: rule?.weekdayMask || 1,
+    monthPattern: rule && rule.monthWeekdayOrdinal != null ? "ordinal"
+      : rule && rule.monthDay === null ? "weekdays" : "date",
+    monthDay: rule?.monthDay ?? dateMonthDay(rule?.startsLocalDate ?? date) ?? 1,
+    monthWeekdayOrdinal: rule?.monthWeekdayOrdinal ?? 2,
+    ordinalWeekdayBit: rule && rule.monthWeekdayOrdinal != null ? rule.weekdayMask
+      : dateWeekdayBit(rule?.startsLocalDate ?? date) || 64,
+  };
+}
+
 function scheduleFromDraft(
   localDate: string,
   useTime: boolean,
@@ -149,27 +196,53 @@ export function TaskScheduleDialog({
   const operationRef = useRef(false);
   const committedRef = useRef(false);
   const [committed, setCommitted] = useState(false);
-  const [scheduleLocalDate, setScheduleLocalDate] = useState("");
   const [calendarStep, setCalendarStep] = useState<"date" | "details">("date");
   const [returnToDetails, setReturnToDetails] = useState(false);
   const [todayLocalDate, setTodayLocalDate] = useState<string | null>(null);
-  const [scheduleUseTime, setScheduleUseTime] = useState(false);
-  const [scheduleLocalTime, setScheduleLocalTime] = useState("");
-  const [scheduleTimezone, setScheduleTimezone] = useState(displayTimezone);
-  const [preset, setPreset] = useState<RecurrencePreset>("weekly");
-  const [startsLocalDate, setStartsLocalDate] = useState("");
-  const [recurrenceUseTime, setRecurrenceUseTime] = useState(false);
-  const [recurrenceLocalTime, setRecurrenceLocalTime] = useState("");
-  const [recurrenceTimezone, setRecurrenceTimezone] = useState(displayTimezone);
+  // Destructive intent is deliberately local and must be reconfirmed after
+  // navigation or reload. It is not part of either shared draft form.
   const [replaceExisting, setReplaceExisting] = useState(false);
   const [deleteExisting, setDeleteExisting] = useState(false);
-  const [customInterval, setCustomInterval] = useState(1);
-  const [customUnit, setCustomUnit] = useState<RecurrenceUnit>("week");
-  const [customWeekdayMask, setCustomWeekdayMask] = useState(1);
-  const [customMonthPattern, setCustomMonthPattern] = useState<MonthPattern>("date");
-  const [customMonthDay, setCustomMonthDay] = useState(1);
-  const [customMonthWeekdayOrdinal, setCustomMonthWeekdayOrdinal] = useState(2);
-  const [customOrdinalWeekdayBit, setCustomOrdinalWeekdayBit] = useState(64);
+  const generatedOccurrence = snapshot?.recurrenceParentTaskId != null;
+  const existingRule = snapshot?.recurrence ?? null;
+  const scheduleInitial = scheduleDraft(snapshot?.schedule ?? { kind: "none" });
+  const scheduleForm = useScheduleFormDraft<ScheduleForm>(
+    snapshot ? { taskId, listId, field: "schedule", base: JSON.stringify({
+      schedule: snapshot.schedule, parentTaskId: snapshot.recurrenceParentTaskId,
+    }) } : null,
+    { ...scheduleInitial, timezone: scheduleInitial.timezone || displayTimezone }, isScheduleForm, !inline,
+  );
+  const { localDate: scheduleLocalDate, useTime: scheduleUseTime, localTime: scheduleLocalTime, timezone: scheduleTimezone } = scheduleForm.form;
+  const repeatForm = useScheduleFormDraft<RepeatForm>(
+    snapshot && !generatedOccurrence ? { taskId, listId, field: "recurrence", base: JSON.stringify({
+      ruleId: existingRule?.id ?? null, updatedAt: existingRule?.updatedAt ?? null,
+    }) } : null,
+    repeatDefaults(existingRule, scheduleLocalDate, displayTimezone), isRepeatForm, !inline,
+  );
+  const { preset, startsLocalDate, useTime: recurrenceUseTime, localTime: recurrenceLocalTime,
+    timezone: recurrenceTimezone, interval: customInterval, unit: customUnit, weekdayMask: customWeekdayMask,
+    monthPattern: customMonthPattern, monthDay: customMonthDay, monthWeekdayOrdinal: customMonthWeekdayOrdinal,
+    ordinalWeekdayBit: customOrdinalWeekdayBit } = repeatForm.form;
+  const setScheduleLocalDate = (value: string) => scheduleForm.set("localDate", value);
+  const setScheduleUseTime = (value: boolean) => scheduleForm.set("useTime", value);
+  const setScheduleLocalTime = (value: string | ((current: string) => string)) => scheduleForm.set("localTime", value);
+  const setScheduleTimezone = (value: string) => scheduleForm.set("timezone", value);
+  const setPreset = (value: RecurrencePreset) => repeatForm.set("preset", value);
+  const setStartsLocalDate = (value: string) => repeatForm.set("startsLocalDate", value);
+  const setRecurrenceUseTime = (value: boolean) => repeatForm.set("useTime", value);
+  const setRecurrenceLocalTime = (value: string) => repeatForm.set("localTime", value);
+  const setCustomInterval = (value: number) => repeatForm.set("interval", value);
+  const setCustomUnit = (value: RecurrenceUnit) => repeatForm.set("unit", value);
+  const setCustomWeekdayMask = (value: number | ((current: number) => number)) => repeatForm.set("weekdayMask", value);
+  const setCustomMonthPattern = (value: MonthPattern) => repeatForm.set("monthPattern", value);
+  const setCustomMonthDay = (value: number) => repeatForm.set("monthDay", value);
+  const setCustomMonthWeekdayOrdinal = (value: number) => repeatForm.set("monthWeekdayOrdinal", value);
+  const setCustomOrdinalWeekdayBit = (value: number) => repeatForm.set("ordinalWeekdayBit", value);
+  const draftReady = scheduleForm.ready && (generatedOccurrence || repeatForm.ready);
+  const draftsBusy = scheduleForm.busy || repeatForm.busy;
+  const draftError = scheduleForm.error || (!generatedOccurrence ? repeatForm.error : null);
+  const scheduleConflict = scheduleForm.conflict;
+  const repeatConflict = !generatedOccurrence && repeatForm.conflict;
 
   useEffect(() => {
     openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -198,38 +271,10 @@ export function TaskScheduleDialog({
         setSnapshot(value);
         setCalendarStep(value.schedule.kind === "none" && value.recurrence === null ? "date" : "details");
         setReturnToDetails(false);
-        const draft = scheduleDraft(value.schedule);
-        setScheduleLocalDate(draft.localDate);
-        setScheduleUseTime(draft.useTime);
-        setScheduleLocalTime(draft.localTime);
-        setScheduleTimezone(draft.timezone || displayTimezone);
-
-        if (value.recurrence) {
-          const rule = value.recurrence;
-          setPreset(inferPreset(rule));
-          setStartsLocalDate(rule.startsLocalDate);
-          setRecurrenceUseTime(rule.localTime !== null);
-          setRecurrenceLocalTime(rule.localTime ?? "");
-          setRecurrenceTimezone(rule.timezone ?? displayTimezone);
-          setReplaceExisting(rule.replaceExisting);
-          setDeleteExisting(false);
-          setCustomInterval(rule.intervalCount);
-          setCustomUnit(rule.unit);
-          setCustomWeekdayMask(rule.weekdayMask || 1);
-          setCustomMonthPattern(rule.monthWeekdayOrdinal != null
-            ? "ordinal"
-            : rule.monthDay === null ? "weekdays" : "date");
-          setCustomMonthDay(rule.monthDay ?? dateMonthDay(rule.startsLocalDate) ?? 1);
-          setCustomMonthWeekdayOrdinal(rule.monthWeekdayOrdinal ?? 2);
-          setCustomOrdinalWeekdayBit(rule.monthWeekdayOrdinal != null
-            ? rule.weekdayMask
-            : dateWeekdayBit(rule.startsLocalDate) || 64);
-        } else {
-          setStartsLocalDate(draft.localDate);
-          setRecurrenceTimezone(displayTimezone);
-          setReplaceExisting(false);
-          setDeleteExisting(false);
-        }
+        scheduleForm.resetLocal();
+        repeatForm.resetLocal();
+        setReplaceExisting(false);
+        setDeleteExisting(false);
       })
       .catch((failure: unknown) => {
         if (!disposed) setLoadError(formatInvokeError(failure));
@@ -239,8 +284,21 @@ export function TaskScheduleDialog({
     };
   }, [displayTimezone, listId, taskId, loadAttempt]);
 
-  const generatedOccurrence = snapshot?.recurrenceParentTaskId !== null && snapshot?.recurrenceParentTaskId !== undefined;
-  const existingRule = snapshot?.recurrence ?? null;
+  useEffect(() => {
+    if (!inline || !snapshot) return;
+    let disposed = false;
+    const onFocus = () => {
+      if (operationRef.current || committedRef.current) return;
+      setReplaceExisting(false);
+      setDeleteExisting(false);
+      void getTaskScheduleEditor(taskId, listId).then(next => {
+        if (!disposed && !operationRef.current && next.taskId === taskId && next.listId === listId) setSnapshot(next);
+      }).catch(failure => { if (!disposed) setMutationError(formatInvokeError(failure)); });
+    };
+    window.addEventListener("focus", onFocus);
+    return () => { disposed = true; window.removeEventListener("focus", onFocus); };
+  }, [inline, taskId, listId, Boolean(snapshot)]);
+
   const recurrenceEnabled = !generatedOccurrence;
   const dateLabels = recurrencePresetLabels(startsLocalDate || scheduleLocalDate);
   const ruleSummary = recurrenceSummary({
@@ -286,7 +344,7 @@ export function TaskScheduleDialog({
   };
 
   const applyShortcut = async (shortcut: ScheduleShortcut) => {
-    if (pending || operationRef.current || committedRef.current) return;
+    if (!scheduleForm.ready || pending || operationRef.current || committedRef.current) return;
     operationRef.current = true;
     setPending(true);
     setMutationError(null);
@@ -306,7 +364,8 @@ export function TaskScheduleDialog({
   };
 
   const saveSchedule = async () => {
-    if (!snapshot || pending || operationRef.current || committedRef.current) return;
+    if (!snapshot || !scheduleForm.ready || scheduleForm.conflict || scheduleForm.error
+      || pending || operationRef.current || committedRef.current) return;
     const schedule = scheduleFromDraft(
       scheduleLocalDate.trim(),
       scheduleUseTime,
@@ -321,12 +380,16 @@ export function TaskScheduleDialog({
     setPending(true);
     setMutationError(null);
     try {
+      const staged = await scheduleForm.prepare({ kind: "schedule", schedule });
+      if (!staged) return;
       await updateTaskSchedule({
         taskId,
         listId,
         expectedSchedule: snapshot.schedule,
         schedule,
+        draftRevision: staged.revision,
       });
+      staged.committed();
       await finishCommitted(schedule.kind === "none" ? "Task schedule cleared." : "Task schedule saved.");
     } catch (failure: unknown) {
       setMutationError(formatInvokeError(failure));
@@ -404,7 +467,8 @@ export function TaskScheduleDialog({
   };
 
   const saveRecurrence = async () => {
-    if (!snapshot || pending || !recurrenceEnabled || operationRef.current || committedRef.current) return;
+    if (!snapshot || !repeatForm.ready || repeatForm.conflict || repeatForm.error
+      || pending || !recurrenceEnabled || operationRef.current || committedRef.current) return;
     operationRef.current = true;
     setPending(true);
     setMutationError(null);
@@ -412,13 +476,17 @@ export function TaskScheduleDialog({
 
     if (existingRule && preset === "none") {
       try {
+        const staged = await repeatForm.prepare({ kind: "remove", deleteExistingTasks: deleteExisting });
+        if (!staged) return;
         const result = await removeTaskRecurrence({
           taskId,
           listId,
           expectedRuleId: existingRule.id,
           expectedRuleUpdatedAt: existingRule.updatedAt,
           deleteExistingTasks: deleteExisting,
+          draftRevision: staged.revision,
         });
+        staged.committed();
         const protectedMessage = deleteExisting && result.preservedExistingCount > 0
           ? ` ${result.preservedExistingCount} customized, completed, archived, or history-bearing task${result.preservedExistingCount === 1 ? "" : "s"} were preserved as independent tasks.`
           : "";
@@ -444,13 +512,18 @@ export function TaskScheduleDialog({
       return;
     }
     try {
+      const submitted = { ...recurrence, monthWeekdayOrdinal: recurrence.monthWeekdayOrdinal ?? null };
+      const staged = await repeatForm.prepare({ kind: "recurrence", recurrence: submitted }, { startsLocalDate: startDate });
+      if (!staged) return;
       const result = await saveTaskRecurrence({
         taskId,
         listId,
         expectedRuleId: existingRule?.id ?? null,
         expectedRuleUpdatedAt: existingRule?.updatedAt ?? null,
-        recurrence,
+        recurrence: submitted,
+        draftRevision: staged.revision,
       });
+      staged.committed();
       await finishCommitted(
         existingRule ? "Task recurrence saved." : "Task recurrence created.",
         result.materializationWarning,
@@ -462,6 +535,28 @@ export function TaskScheduleDialog({
       operationRef.current = false;
       setPending(false);
     }
+  };
+
+  const discardAndClose = async () => {
+    if (pending || operationRef.current || draftsBusy) return;
+    if (!inline || !snapshot || committedRef.current) { onClose(); return; }
+    operationRef.current = true;
+    setPending(true);
+    setMutationError(null);
+    try {
+      const dateDiscarded = await scheduleForm.discard();
+      const repeatDiscarded = generatedOccurrence || await repeatForm.discard();
+      if (dateDiscarded && repeatDiscarded) onClose();
+      else setMutationError("Could not discard all drafts. Reload and review before retrying.");
+    } finally { operationRef.current = false; setPending(false); }
+  };
+
+  const reloadDrafts = () => {
+    setReplaceExisting(false);
+    setDeleteExisting(false);
+    scheduleForm.refresh();
+    repeatForm.refresh();
+    setLoadAttempt(attempt => attempt + 1);
   };
 
   const handleDialogKeyDown = (event: ReactKeyboardEvent<HTMLElement>) => {
@@ -546,7 +641,18 @@ export function TaskScheduleDialog({
         ) : null}
         {!snapshot && !loadError ? <div className="task-schedule-dialog__loading type-metadata">Loading schedule…</div> : null}
 
-        {snapshot ? (
+        {snapshot && !draftReady && !draftError ? <div className="task-schedule-dialog__loading type-metadata" role="status">Loading shared drafts…</div> : null}
+        {snapshot && (draftError || scheduleConflict || repeatConflict) ? (
+          <div className="task-schedule-dialog__error type-metadata" role="alert">
+            <span>{draftError ?? "The saved schedule or shared draft changed. Review it before saving."}</span>
+            {draftError ? <button type="button" disabled={pending || draftsBusy} onClick={reloadDrafts}>Reload details and drafts</button> : null}
+            {scheduleConflict && !scheduleForm.error ? <button type="button" disabled={pending || draftsBusy || !scheduleForm.ready}
+              onClick={scheduleForm.keep}>Keep date draft</button> : null}
+            {repeatConflict && !repeatForm.error ? <button type="button" disabled={pending || draftsBusy || !repeatForm.ready}
+              onClick={() => { setReplaceExisting(false); setDeleteExisting(false); repeatForm.keep(); }}>Keep repeat draft</button> : null}
+          </div>
+        ) : null}
+        {snapshot && draftReady ? (
           <div className="task-schedule-dialog__content">
             {mutationError ? <div className="task-schedule-dialog__error type-metadata" role="alert">{mutationError}</div> : null}
 
@@ -578,7 +684,6 @@ export function TaskScheduleDialog({
                   disabled={pending}
                   onSelect={(localDate) => {
                     setScheduleLocalDate(localDate);
-                    if (!existingRule) setStartsLocalDate(localDate);
                   }}
                 />
               </section>
@@ -688,7 +793,7 @@ export function TaskScheduleDialog({
                   type="button"
                   className="task-schedule-dialog__primary motion-interactive"
                   data-task-schedule-control="save-schedule"
-                  disabled={pending || committed}
+                  disabled={pending || committed || draftsBusy || scheduleConflict || Boolean(scheduleForm.error)}
                   onClick={() => void saveSchedule()}
                 >
                   Save schedule
@@ -945,7 +1050,7 @@ export function TaskScheduleDialog({
                       type="button"
                       className="task-schedule-dialog__primary motion-interactive"
                       data-task-recurrence-control="save"
-                      disabled={pending || committed}
+                      disabled={pending || committed || draftsBusy || repeatConflict || Boolean(repeatForm.error)}
                       onClick={() => void saveRecurrence()}
                     >
                       {preset === "none" ? "Schedule" : existingRule ? "Save recurrence" : "Create recurrence"}
@@ -963,19 +1068,18 @@ export function TaskScheduleDialog({
           <button
             type="button"
             className="task-schedule-dialog__cancel motion-interactive"
-            disabled={pending}
-            onClick={onClose}
+            disabled={pending || draftsBusy}
+            onClick={() => void discardAndClose()}
           >
-            Cancel
+            {inline ? "Discard drafts" : "Cancel"}
           </button>
-          {snapshot && calendarStep === "date" ? (
+          {snapshot && draftReady && calendarStep === "date" ? (
             <button
               type="button"
               className="task-schedule-dialog__primary motion-interactive"
               data-task-schedule-control="next"
               disabled={pending || !validCalendarDate(scheduleLocalDate)}
               onClick={() => {
-                if (!existingRule) setStartsLocalDate(scheduleLocalDate);
                 setReturnToDetails(false);
                 setCalendarStep("details");
               }}

@@ -284,6 +284,25 @@ export async function runM7IntegrationRegression(container: HTMLElement) {
         return;
       }
       if (command === "resolve_list_board_schedule_shortcut") return { kind: "date_only", local_date: "2026-10-06" };
+      if (command === "get_schedule_draft" || command === "replace_schedule_draft") {
+        const task = boardTasks.find(task => task.id === args.taskId && task.listId === args.listId);
+        if (!task) throw new Error("stale schedule draft task");
+        const field = String(args.scheduleField);
+        const key = JSON.stringify([args.taskId, "schedule", field]);
+        const slot = titleDraftSlots.get(key) ?? { revision: null, draft: null };
+        if (command === "get_schedule_draft") {
+          const schedule = task.scheduledLocalDate ? task.scheduledLocalTime
+            ? { kind: "local_datetime", local_date: task.scheduledLocalDate, local_time: task.scheduledLocalTime, timezone: "Europe/Athens" }
+            : { kind: "date_only", local_date: task.scheduledLocalDate } : { kind: "none" };
+          const base = field === "schedule" ? { schedule, parentTaskId: task.recurrenceParentTaskId ?? null }
+            : { ruleId: null, updatedAt: null };
+          return { taskId: task.id, listId: task.listId, scheduleField: field, savedTitle: JSON.stringify(base), slot };
+        }
+        if (slot.revision !== args.expectedRevision) throw new Error("stale schedule draft revision");
+        const next = { revision: String(++titleDraftRevision), draft: args.draft as { base: string; text: string } | null };
+        titleDraftSlots.set(key, next);
+        return next;
+      }
       if (command === "update_list_board_task_schedule") {
         scheduleSaveCalls.push(args);
         const task = boardTasks.find(task => task.id === args.taskId && task.listId === args.listId);
