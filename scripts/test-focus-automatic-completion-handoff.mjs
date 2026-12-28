@@ -20,9 +20,10 @@ function deferred() {
 }
 const flush = async () => { for (let i = 0; i < 12; i++) await Promise.resolve(); };
 
-function harness({ next = true, successScreen = false } = {}) {
+function harness({ next = true, successScreen = false, failReadback = false } = {}) {
   const pending = [], payloads = [], status = [], errors = [], events = [];
   const completedCall = deferred(), startCall = deferred(), refresh = deferred();
+  const choices = [];
   let completeCount = 0, startCount = 0, snapshotCount = 0, finished = 0;
   const task = { id: "finished-1", title: "Finish report", estSeconds: 180, timeTakenSeconds: "18", listId: "list1" };
   const nextTask = next ? { id: "next-2", title: "Next task", estSeconds: 120, listId: "list1" } : null;
@@ -32,7 +33,10 @@ function harness({ next = true, successScreen = false } = {}) {
   const board = { today: { tasks: nextTask ? [task, nextTask] : [task] }, done: { tasks: [task] } };
   const handler = vm.runInNewContext(actual, {
     beginMutation: () => true,
-    getListBoardSnapshot: async () => board,
+    getListBoardSnapshot: async () => {
+      if (failReadback && completeCount) throw new Error("refresh unavailable");
+      return board;
+    },
     snapshotTimerSession: async () => {
       snapshotCount++;
       return snapshotCount === 1 ? authoritative : completed;
@@ -57,7 +61,7 @@ function harness({ next = true, successScreen = false } = {}) {
     preferences: { snapshot: { celebration: { successSoundEnabled: false, funGif: false } } },
     DEFAULT_SUCCESS_SOUND: "none",
     playLocalSound: () => Promise.resolve(),
-    onCompletionSuccess: () => events.push("success-screen"),
+    onCompletionSuccess: choice => { choices.push(choice); events.push("success-screen"); },
     onAutomaticAdvance: (state, feedback, failure) => {
       pending.push({ state, feedback, failure });
       events.push(state ? "handoff-" + state.phase : "handoff-settled");
@@ -79,63 +83,36 @@ function harness({ next = true, successScreen = false } = {}) {
   });
   return {
     handler, complete: completedCall, start: startCall, refresh,
-    events, pending, payloads, status, errors,
+    events, choices, pending, payloads, status, errors,
     get completeCount() { return completeCount; }, get startCount() { return startCount; },
     get finished() { return finished; },
     completed, started,
   };
 }
 
-// OFF/next: the parent owns the screen BEFORE the completed/idle projection.
-// It remains occupied while next-start IPC and then board refresh are pending.
-{
-  const h = harness();
-  const running = h.handler();
-  await flush();
-  assert.equal(h.completeCount, 1);
-  assert(h.events.indexOf("handoff-completing") < h.events.indexOf("complete-request"));
-  assert.equal(h.pending[0]?.state.phase, "completing", "parent intent must exist BEFORE native completion can emit idle");
-  h.complete.resolve(h.completed);
-  await flush();
-  assert.equal(h.pending.length, 2);
-  assert.equal(h.pending[0].state.nextTaskId, "next-2");
-  assert.equal(h.pending[1].state.phase, "pending");
-  assert(h.events.indexOf("handoff-pending") < h.events.indexOf("timer-idle"),
-    "parent handoff must precede idle timer publication");
-  assert.equal(h.startCount, 1);
-  assert.equal(h.pending.length, 2, "next-start pending cannot show No live task");
-  h.start.resolve(h.started);
-  await flush();
-  assert.equal(h.payloads.at(-1), "running");
-  assert.equal(h.pending.length, 2, "next-start success is not enough without new queue");
-  assert(h.events.includes("board-refresh-request"));
-  h.refresh.resolve();
-  await running;
-  assert.equal(h.pending.length, 3);
-  assert.equal(h.pending.at(-1).state, null, "authoritative new board releases pending");
-  assert(h.events.indexOf("board-refresh-request") < h.events.indexOf("handoff-settled"));
-  assert.match(h.pending.at(-1).feedback, /Next task is now live/);
-  assert.equal(h.finished, 1);
-  assert.equal(h.completeCount, 1);
-  assert.equal(h.startCount, 1);
-}
-
-// OFF/no next: pending holds completed task out of old Today while its
-// authoritative refreshed Done/queue state catches up, then empties honestly.
-{
-  const h = harness({ next: false });
-  const running = h.handler();
-  await flush();
-  h.complete.resolve(h.completed);
-  await flush();
-  assert.equal(h.startCount, 0);
-  assert.equal(h.pending[0].state.nextTaskId, null);
-  assert.equal(h.pending[1].state.phase, "pending");
-  assert(h.events.includes("board-refresh-request"));
-  h.refresh.resolve();
-  await running;
-  assert.equal(h.pending.at(-1).state, null);
-  assert.match(h.pending.at(-1).feedback, /No other eligible task/);
+// Success visuals are optional. Both paths commit once and leave the timer idle.
+for (const successScreen of [true, false]) {
+  for (const next of [true, false]) {
+    const h = harness({ successScreen, next });
+    const running = h.handler();
+    await flush();
+    assert(h.events.indexOf("handoff-completing") < h.events.indexOf("complete-request"));
+    assert.equal(h.pending[0].state.phase, "completing");
+    h.complete.resolve(h.completed);
+    await flush();
+    assert.equal(h.choices.length, 1);
+    assert.equal(h.choices[0].compact, !successScreen);
+    assert.equal(h.choices[0].nextTask?.title ?? null, next ? "Next task" : null);
+    assert.equal(h.pending.at(-1).state, null);
+    assert(h.events.indexOf("success-screen") < h.events.indexOf("timer-idle"));
+    assert.deepEqual(h.payloads, ["idle"]);
+    h.refresh.resolve();
+    await running;
+    assert.equal(h.completeCount, 1);
+    assert.equal(h.startCount, 0);
+    assert.equal(h.finished, 1);
+    assert.deepEqual(h.errors, []);
+  }
 }
 
 // Completion rejection releases pre-dispatch intent with parent-owned error,
@@ -153,49 +130,20 @@ function harness({ next = true, successScreen = false } = {}) {
   assert.equal(h.finished, 1);
 }
 
-// After a committed Done, a rejected next-start is NOT a rejected Done.
-// Recover authoritative idle timer, then reconcile board before release.
-{
-  const h = harness();
+// A failed post-commit read never exposes an old queue entry or retries Done.
+for (const successScreen of [true, false]) {
+  const h = harness({ successScreen, failReadback: true });
   const running = h.handler(); await flush();
   h.complete.resolve(h.completed); await flush();
-  h.start.reject(new Error("next timer unavailable")); await flush();
-  assert.deepEqual(h.payloads, ["idle", "idle"], "recovered timer must not pretend Running");
-  assert.equal(h.pending.length, 2);
-  h.refresh.resolve(); await running;
-  assert.equal(h.pending.at(-1).state, null);
-  assert.match(h.pending.at(-1).feedback, /next task could not start automatically/);
-  assert.equal(h.completeCount, 1);
-  assert.equal(h.startCount, 1);
-}
-
-// Committed completion + board read failure: never show stale queue as
-// refreshed, never offer a second Done, and clearly require Focus re-entry.
-{
-  const h = harness();
-  const running = h.handler(); await flush();
-  h.complete.resolve(h.completed); await flush();
-  h.start.resolve(h.started); await flush();
   h.refresh.reject(new Error("board unavailable"));
   await running;
-  assert.equal(h.pending.at(-1).state.phase, "refresh-blocked");
-  assert.match(h.pending.at(-1).feedback, /Reopen Focus/);
-  assert(!h.pending.some(x => x.state === null));
-  assert.equal(h.finished, 1);
-}
-
-// Success Screen ON remains the existing explicit success card path;
-// do not introduce auto advance or synthetic timed rest there.
-{
-  const h = harness({ successScreen: true });
-  const running = h.handler(); await flush();
-  h.complete.resolve(h.completed); await flush();
-  assert(h.events.includes("success-screen"));
-  assert.equal(h.pending[0].state.phase, "completing");
-  assert.equal(h.pending.at(-1).state, null);
+  assert.equal(h.choices[0].refreshFailed, true);
+  assert.equal(h.choices[0].nextTask, null);
+  assert.equal(h.choices[0].timeTakenSeconds, null);
+  assert.equal(h.completeCount, 1);
   assert.equal(h.startCount, 0);
-  h.refresh.resolve(); await running;
   assert.equal(h.finished, 1);
+  assert.deepEqual(h.errors, []);
 }
 
 // These checks guard the real parent composition, not a model with a simulated

@@ -1,3 +1,4 @@
+import { formatExactDuration } from "./taskDuration";
 import { invoke } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { formatInvokeError } from "./diagnosticApi";
@@ -88,6 +89,7 @@ function sessionRowView(
   locale: string,
   timeZone: string,
   listColors: Map<string, string | null>,
+  exact = false,
 ): ReportsSessionViewRow {
   const session = row.session;
   const startParts = reportTimestampInputParts(session.startedAt, timeZone);
@@ -107,7 +109,7 @@ function sessionRowView(
     startLabel: sessionTimeLabel(session.startedAt, locale, timeZone),
     endLabel: sessionTimeLabel(session.endedAt, locale, timeZone),
     endTimeValue: endParts.timeKey,
-    durationLabel: formatReportDuration(session.durationSeconds),
+    durationLabel: exact ? formatExactDuration(session.durationSeconds) : formatReportDuration(session.durationSeconds),
     updatedAt: session.updatedAt,
   };
 }
@@ -373,9 +375,9 @@ export function ReportsSessions({ onBack, onOpenOverview }: ReportsSessionsProps
       taskTitle: detail.taskTitle,
       listTitle: detail.listTitle,
       listColor: listColors.get(detail.listId) ?? null,
-      totalTime: formatReportDuration(detail.totalFocusSeconds),
+      totalTime: formatExactDuration(detail.totalFocusSeconds),
       totalSessions: detail.totalSessions,
-      rows: detail.rows.map((row) => sessionRowView(row, locale, timeZone, listColors)),
+      rows: detail.rows.map((row) => sessionRowView(row, locale, timeZone, listColors, true)),
     };
   }, [detail, detailTaskId, listColors, locale, timeZone]);
 

@@ -182,7 +182,11 @@ invariant(
     && css.includes("grid-template-columns: repeat(6, minmax(0, 1fr))"),
   "Floating compact/expanded action geometry must remain a fixed six-slot grid",
 );
-for (const mutation of ["startManualBreakTimer", "pauseTimer", "resumeTimer", "skipBreakTimer", "switchTimerTask", "skipTimerTask", "completeTimerTask", "startTimerTask"]) {
+invariant(
+  !actions.includes("startTimerTask") && coordinator.includes("await startTimerTask(next.id, focusModeForTask("),
+  "Done waits for explicit Next in the coordinator",
+);
+for (const mutation of ["startManualBreakTimer", "pauseTimer", "resumeTimer", "skipBreakTimer", "switchTimerTask", "skipTimerTask", "completeTimerTask"]) {
   invariant(actions.includes(mutation), `expanded actions must retain ${mutation}`);
 }
 invariant(

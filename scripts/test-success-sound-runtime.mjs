@@ -26,7 +26,7 @@ invariant(
 );
 invariant(
   liveActions.indexOf("const celebration = preferences.snapshot?.celebration")
-    < liveActions.indexOf("if (showSuccessScreen)"),
+    < liveActions.indexOf("compact: !showSuccessScreen"),
   "sound toggle may play after committed completion independently of success-screen visuals",
 );
 invariant(

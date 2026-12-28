@@ -62,6 +62,13 @@ pub enum TimerSessionChange {
     Paused,
     Resumed,
     Extended,
+    PostCompletionBreakStarted {
+        break_session_id: SessionId,
+    },
+    PostCompletionBreakEnded {
+        closed_break_session_id: SessionId,
+        skipped: bool,
+    },
     ManualBreakStarted {
         closed_work_session_id: SessionId,
         break_session_id: SessionId,

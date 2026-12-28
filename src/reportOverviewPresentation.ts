@@ -1,3 +1,5 @@
+import { formatTaskDuration } from "./taskDuration.ts";
+
 export type ReportDateRange = {
   startDateKey: string;
   endDateKey: string;
@@ -274,27 +276,10 @@ export function formatReportCompletionDate(
 
 export function formatReportDuration(seconds: string | number | null): string {
   if (seconds === null) return "—";
-  let numeric: number;
-  if (typeof seconds === "number") {
-    numeric = seconds;
-  } else {
-    try {
-      const parsed = BigInt(seconds);
-      const capped = parsed > BigInt(Number.MAX_SAFE_INTEGER)
-        ? BigInt(Number.MAX_SAFE_INTEGER)
-        : parsed;
-      numeric = Number(capped);
-    } catch {
-      return "—";
-    }
-  }
-  if (!Number.isFinite(numeric) || numeric < 0) return "—";
-  const totalMinutes = Math.max(0, Math.round(numeric / 60));
-  const hours = Math.floor(totalMinutes / 60);
-  const minutes = totalMinutes % 60;
-  if (hours === 0) return `${minutes}min`;
-  if (minutes === 0) return `${hours}hr`;
-  return `${hours}hr ${minutes}min`;
+  if (typeof seconds === "string") return formatTaskDuration(seconds);
+  // Averages can be fractional even when all stored durations are integers.
+  if (!Number.isFinite(seconds) || seconds < 0 || seconds > Number.MAX_SAFE_INTEGER) return "—";
+  return formatTaskDuration(String(seconds > 0 && seconds < 1 ? 1 : Math.floor(seconds)));
 }
 
 export function reportSecondsNumber(seconds: string): number {

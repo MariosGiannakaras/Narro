@@ -9,6 +9,10 @@ use chrono::DateTime;
 use rusqlite::{params, Connection, OptionalExtension, Transaction, TransactionBehavior};
 use std::fmt::{Display, Formatter};
 
+// Only standalone rests require a new shape. Keep existing work and resumable breaks readable.
+pub(crate) const WORK_CHECKPOINT_VERSION: u32 = 1;
+pub(crate) const REST_CHECKPOINT_VERSION: u32 = 2;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RuntimeCheckpointRecord {
     pub session_id: SessionId,
@@ -251,6 +255,36 @@ pub fn open_focus_work_session_with_checkpoint(
     )?;
     upsert_checkpoint(&tx, id, payload_json, started_at)?;
 
+    let created = get_session(&tx, id)?;
+    tx.commit()?;
+    Ok(created)
+}
+
+pub(crate) fn open_rest_with_checkpoint(
+    conn: &mut Connection,
+    completed_task_id: TaskId,
+    started_at: &str,
+    payload_json: &str,
+) -> Result<SessionRecord, TimerRuntimeStoreError> {
+    validate_mutation_timestamp(started_at)?;
+    let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    if let Some(id) = checkpoint_session_id(&tx)? {
+        return Err(TimerRuntimeStoreError::UnexpectedCheckpoint(id));
+    }
+    if let Some(existing) = get_open_session(&tx)? {
+        return Err(SessionStoreError::OpenSessionExists(existing.id).into());
+    }
+    let id = SessionId::generate();
+    let inserted = tx.execute(
+        "INSERT INTO sessions (id, task_id, break_list_id, kind, started_at, ended_at, duration_seconds, source, sleep_accounting_policy, created_at, updated_at)
+         SELECT ?1, NULL, list_id, 'break', ?2, NULL, 0, 'focus', 'exclude', ?2, ?2
+         FROM tasks WHERE id = ?3 AND completed_at IS NOT NULL",
+        params![id.to_string(), started_at, completed_task_id.to_string()],
+    )?;
+    if inserted != 1 {
+        return Err(SessionStoreError::TaskNotFound(completed_task_id).into());
+    }
+    upsert_checkpoint(&tx, id, payload_json, started_at)?;
     let created = get_session(&tx, id)?;
     tx.commit()?;
     Ok(created)

@@ -1,3 +1,4 @@
+import { formatExactDuration } from "./taskDuration";
 import { ActionIcon } from "./ActionIcon";
 import { useEffect, useRef, useState } from "react";
 import { formatInvokeError } from "./diagnosticApi";
@@ -83,11 +84,11 @@ function displayValue(metric: FocusMetricKind, task: ListBoardTask, timer: Timer
   const live = timer.liveTimeTaken;
   if (metric === "time_taken" && live?.taskId === task.id && timer.runtime.timer.task_id === task.id) {
     return live.error === null && live.seconds !== null && WHOLE_SECONDS.test(live.seconds)
-      ? timeTakenDraft(live.seconds) : "—";
+      ? formatExactDuration(live.seconds) : "—";
   }
   return metric === "estimate"
-    ? (task.estSeconds === null ? "—" : estimateDraft(task.estSeconds))
-    : timeTakenDraft(task.timeTakenSeconds);
+    ? formatExactDuration(task.estSeconds?.toString() ?? null)
+    : formatExactDuration(task.timeTakenSeconds);
 }
 
 function metricLabel(metric: FocusMetricKind): string {

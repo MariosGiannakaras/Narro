@@ -12,15 +12,15 @@ use crate::persistence::task_estimate_edit::{
 use crate::persistence::tasks::TaskStoreError;
 use crate::persistence::timer_runtime::{
     checkpoint_open_session_with_runtime, close_session_and_clear_runtime, load_runtime_checkpoint,
-    open_focus_work_session_with_checkpoint, replace_open_focus_session_with_checkpoint,
-    TimerRuntimeStoreError,
+    open_focus_work_session_with_checkpoint, open_rest_with_checkpoint,
+    replace_open_focus_session_with_checkpoint, TimerRuntimeStoreError, REST_CHECKPOINT_VERSION,
+    WORK_CHECKPOINT_VERSION,
 };
 use chrono::DateTime;
 use rusqlite::{params, Connection, TransactionBehavior};
 use serde::{Deserialize, Serialize};
 use std::fmt::{Display, Formatter};
 
-const RUNTIME_CHECKPOINT_VERSION: u32 = 1;
 const PERIODIC_CHECKPOINT_INTERVAL_MS: u64 = 30_000;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -52,6 +52,10 @@ struct DurableTimerCheckpoint {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 enum DurableTimerState {
+    Rest {
+        duration_ms: u64,
+        elapsed_ms: u64,
+    },
     Work {
         task_id: TaskId,
         mode: TimerMode,
@@ -69,6 +73,15 @@ enum DurableTimerState {
         duration_ms: u64,
         elapsed_ms: u64,
     },
+}
+
+impl DurableTimerState {
+    fn checkpoint_version(&self) -> u32 {
+        match self {
+            Self::Rest { .. } => REST_CHECKPOINT_VERSION,
+            Self::Work { .. } | Self::Break { .. } => WORK_CHECKPOINT_VERSION,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -605,6 +618,31 @@ impl TimerRuntime {
         })
     }
 
+    pub fn start_post_completion_break(
+        &mut self,
+        conn: &mut Connection,
+        completed_task_id: TaskId,
+        duration_ms: u64,
+        now_ms: u64,
+        wall_time: &str,
+    ) -> Result<TimerRuntimeSnapshot, TimerRuntimeError> {
+        if self.binding.is_some() {
+            return Err(TimerRuntimeError::BindingMismatch);
+        }
+        let mut engine = self.engine.clone();
+        let snapshot = engine.start_rest(duration_ms, now_ms)?;
+        let payload = checkpoint_payload_for(&engine, 0, 0, now_ms)?;
+        let session = open_rest_with_checkpoint(conn, completed_task_id, wall_time, &payload)?;
+        self.engine = engine;
+        self.binding = Some(SessionBinding::from_record(&session));
+        self.closed_work_seconds = 0;
+        self.closed_break_seconds = 0;
+        self.last_state = snapshot.state;
+        self.last_checkpoint_ms = Some(now_ms);
+        self.last_checkpoint_work_seconds = 0;
+        Ok(self.runtime_snapshot(snapshot))
+    }
+
     pub fn start_manual_break(
         &mut self,
         conn: &mut Connection,
@@ -771,6 +809,17 @@ impl TimerRuntime {
         match (self.binding.clone(), desired) {
             (None, None) => {}
             (None, Some(_)) => return Err(TimerRuntimeError::BindingMismatch),
+            (Some(current), None)
+                if current.kind == SessionKind::Break && current.task_id.is_none() =>
+            {
+                let elapsed = self
+                    .engine
+                    .rest_elapsed(now_ms)
+                    .ok_or(TimerRuntimeError::BindingMismatch)?;
+                close_session_and_clear_runtime(conn, current.id, seconds(elapsed), wall_time)?;
+                next_binding = None;
+                checkpoint_written = true;
+            }
             (Some(_), None) => return Err(TimerRuntimeError::BindingMismatch),
             (Some(current), Some(next))
                 if current.kind == next.kind && current.task_id == next.task_id =>
@@ -876,6 +925,12 @@ fn checkpoint_payload_for(
 ) -> Result<String, TimerRuntimeError> {
     let state = match &engine.runtime {
         RuntimeState::Idle => return Err(TimerRuntimeError::BindingMismatch),
+        RuntimeState::Rest { duration_ms, .. } => DurableTimerState::Rest {
+            duration_ms: *duration_ms,
+            elapsed_ms: engine
+                .rest_elapsed(now_ms)
+                .ok_or(TimerRuntimeError::BindingMismatch)?,
+        },
         RuntimeState::Work(work) => DurableTimerState::Work {
             task_id: work.task_id,
             mode: work.mode,
@@ -896,7 +951,7 @@ fn checkpoint_payload_for(
     };
 
     serde_json::to_string(&DurableTimerCheckpoint {
-        version: RUNTIME_CHECKPOINT_VERSION,
+        version: state.checkpoint_version(),
         closed_work_seconds,
         closed_break_seconds,
         committed_break_ms: engine.committed_break_ms,
@@ -909,13 +964,30 @@ fn restore_engine(
     checkpoint: DurableTimerCheckpoint,
     now_ms: u64,
 ) -> Result<(TimerEngine, u64, u64), TimerRuntimeError> {
-    if checkpoint.version != RUNTIME_CHECKPOINT_VERSION {
+    if checkpoint.version != checkpoint.state.checkpoint_version() {
         return Err(TimerRuntimeError::UnsupportedCheckpointVersion(
             checkpoint.version,
         ));
     }
 
     let runtime = match checkpoint.state {
+        DurableTimerState::Rest {
+            duration_ms,
+            elapsed_ms,
+        } => {
+            if elapsed_ms >= duration_ms
+                || checkpoint.committed_break_ms != 0
+                || checkpoint.closed_work_seconds != 0
+                || checkpoint.closed_break_seconds != 0
+            {
+                return Err(TimerRuntimeError::InvalidRecoveryState);
+            }
+            RuntimeState::Rest {
+                duration_ms,
+                elapsed_ms,
+                run_started_ms: now_ms,
+            }
+        }
         DurableTimerState::Work {
             task_id,
             mode,
@@ -954,7 +1026,10 @@ fn restore_engine(
             elapsed_ms,
         } => {
             validate_mode(mode)?;
-            if duration_ms == 0 || elapsed_ms >= duration_ms {
+            if break_kind == BreakKind::PostCompletion
+                || duration_ms == 0
+                || elapsed_ms >= duration_ms
+            {
                 return Err(TimerRuntimeError::InvalidRecoveryState);
             }
             if break_kind == BreakKind::Pomodoro {

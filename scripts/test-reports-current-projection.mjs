@@ -25,6 +25,7 @@ const projection = ({ selectedKey, savedKey, sessions, taskId, detail }) => vm.r
   useMemo: (factory) => factory(),
   groupRows: (rows) => rows,
   sessionRowView: (row) => row,
+  formatExactDuration: (seconds) => String(seconds),
   formatReportDuration: (seconds) => String(seconds),
 });
 const a = JSON.stringify({ listIds: ["A"], startAt: "2026-10-01" });

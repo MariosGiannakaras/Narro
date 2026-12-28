@@ -484,7 +484,7 @@ export function LowerPreferenceSections({
             <h2 id="preferences-celebration-title" className="type-section-title">Celebrate task completion</h2>
           </div>
         </div>
-        <Row title="Show success screen" detail="Show a completion message with options for what to do next.">
+        <Row title="Show success screen" detail="Show the full celebration. When off, choose Next, Break or Close in a compact row.">
           <Switch
             checked={snapshot.celebration.showSuccessScreen}
             saving={busy}

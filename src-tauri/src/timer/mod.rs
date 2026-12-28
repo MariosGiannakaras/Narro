@@ -28,6 +28,7 @@ pub enum TimerStateKind {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum BreakKind {
+    PostCompletion,
     Manual,
     Pomodoro,
 }
@@ -271,6 +272,12 @@ enum RuntimeState {
     Idle,
     Work(WorkRuntime),
     Break(BreakRuntime),
+    // A completed task must never be reconstructed as resumable work.
+    Rest {
+        duration_ms: u64,
+        elapsed_ms: u64,
+        run_started_ms: u64,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -376,6 +383,41 @@ impl TimerEngine {
         })
     }
 
+    fn start_rest(&mut self, duration_ms: u64, now_ms: u64) -> Result<TimerSnapshot, TimerError> {
+        if duration_ms == 0 {
+            return Err(TimerError::ZeroDuration);
+        }
+        if !matches!(self.runtime, RuntimeState::Idle) {
+            return Err(TimerError::AlreadyActive);
+        }
+        self.apply(now_ms, |candidate| {
+            candidate.committed_break_ms = 0;
+            candidate.runtime = RuntimeState::Rest {
+                duration_ms,
+                elapsed_ms: 0,
+                run_started_ms: now_ms,
+            };
+            Ok(())
+        })
+    }
+
+    fn rest_elapsed(&self, now_ms: u64) -> Option<u64> {
+        if let RuntimeState::Rest {
+            duration_ms,
+            elapsed_ms,
+            run_started_ms,
+        } = self.runtime
+        {
+            Some(
+                elapsed_ms
+                    .saturating_add(now_ms - run_started_ms)
+                    .min(duration_ms),
+            )
+        } else {
+            None
+        }
+    }
+
     pub fn start_manual_break(
         &mut self,
         duration_ms: u64,
@@ -452,6 +494,11 @@ impl TimerEngine {
     ) -> Result<TimerSnapshot, TimerError> {
         let mut candidate = self.clone();
         candidate.observe(now_ms)?;
+        if matches!(candidate.runtime, RuntimeState::Rest { .. }) {
+            candidate.runtime = RuntimeState::Idle;
+            *self = candidate;
+            return Ok(TimerSnapshot::idle());
+        }
         candidate.advance_work_only(now_ms)?;
         let state = candidate.state_kind();
         let RuntimeState::Break(break_runtime) = &candidate.runtime else {
@@ -501,7 +548,7 @@ impl TimerEngine {
         match &self.runtime {
             RuntimeState::Idle => TimerStateKind::Idle,
             RuntimeState::Work(work) => work.phase.state_kind(),
-            RuntimeState::Break(_) => TimerStateKind::Break,
+            RuntimeState::Break(_) | RuntimeState::Rest { .. } => TimerStateKind::Break,
         }
     }
 
@@ -520,6 +567,16 @@ impl TimerEngine {
         for _ in 0..4 {
             match &mut self.runtime {
                 RuntimeState::Idle => return Ok(()),
+                RuntimeState::Rest {
+                    duration_ms,
+                    elapsed_ms,
+                    run_started_ms,
+                } => {
+                    if now_ms - *run_started_ms >= *duration_ms - *elapsed_ms {
+                        self.runtime = RuntimeState::Idle;
+                    }
+                    return Ok(());
+                }
                 RuntimeState::Work(work) => {
                     let Some(next_state) = Self::advance_work_runtime(work, now_ms)? else {
                         return Ok(());
@@ -545,6 +602,9 @@ impl TimerEngine {
                         .ok_or(TimerError::DurationOverflow)?;
                     let mut work = break_runtime.resume_work.clone();
                     match break_runtime.kind {
+                        BreakKind::PostCompletion => {
+                            unreachable!("standalone rest has no resume work")
+                        }
                         BreakKind::Manual => {
                             work.phase = work.phase.running_variant();
                             work.run_started_ms = Some(completed_at);
@@ -644,6 +704,19 @@ impl TimerEngine {
     fn snapshot_inner(&self, now_ms: u64) -> Result<TimerSnapshot, TimerError> {
         match &self.runtime {
             RuntimeState::Idle => Ok(TimerSnapshot::idle()),
+            RuntimeState::Rest { duration_ms, .. } => {
+                let elapsed = self
+                    .rest_elapsed(now_ms)
+                    .ok_or(TimerError::DurationOverflow)?;
+                Ok(TimerSnapshot {
+                    state: TimerStateKind::Break,
+                    break_kind: Some(BreakKind::PostCompletion),
+                    total_break_ms: elapsed,
+                    break_planned_ms: Some(*duration_ms),
+                    break_remaining_ms: Some(duration_ms - elapsed),
+                    ..TimerSnapshot::idle()
+                })
+            }
             RuntimeState::Work(work) => {
                 let work_elapsed_ms = work.projected_total(now_ms)?;
                 let interval_elapsed_ms = work.projected_interval(now_ms)?;

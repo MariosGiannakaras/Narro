@@ -3,15 +3,14 @@ use crate::domain::sessions::{SessionKind, SessionRecord, SessionSource};
 use crate::persistence::sessions::get_session;
 use crate::persistence::tasks::{complete_task_in_transaction, get_task, TaskStoreError};
 use crate::persistence::timer_runtime::{
-    close_session_and_clear_runtime_in_transaction, load_runtime_checkpoint, TimerRuntimeStoreError,
+    close_session_and_clear_runtime_in_transaction, load_runtime_checkpoint,
+    TimerRuntimeStoreError, WORK_CHECKPOINT_VERSION,
 };
 use crate::timer::runtime::{PersistedTimerExit, TimerRuntime, TimerRuntimeError};
 use crate::timer::{TaskExitReason, TimerAction, TimerError, TimerExit, TimerStateKind};
 use rusqlite::{Connection, TransactionBehavior};
 use serde::Deserialize;
 use std::fmt::{Display, Formatter};
-
-const RUNTIME_CHECKPOINT_VERSION: u32 = 1;
 
 #[derive(Debug, Deserialize)]
 struct RuntimeAccountingCheckpoint {
@@ -211,7 +210,7 @@ fn complete_task_and_close_session(
         .into());
     }
     let accounting: RuntimeAccountingCheckpoint = serde_json::from_str(&checkpoint.payload_json)?;
-    if accounting.version != RUNTIME_CHECKPOINT_VERSION {
+    if accounting.version != WORK_CHECKPOINT_VERSION {
         return Err(LiveTaskCompletionError::UnsupportedCheckpointVersion(
             accounting.version,
         ));

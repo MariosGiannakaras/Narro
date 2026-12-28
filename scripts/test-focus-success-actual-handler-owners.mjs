@@ -31,8 +31,9 @@ assert(close.includes("completionSuccessPending || completionSuccessActionInFlig
 // Execute the extracted TypeScript *production* function bodies, not a
 // separate imitation mutex, with one real shared closure/ref and delayed IPC.
 const projection = between("  const publishTimerProjection = useCallback(", "\n\n  const setTimerResizeBusy = useCallback(");
+const skip = between("  const skipRest = async () => {", "  return (\n    <main");
 const actualHandlers = ts.transpileModule(
-  `${projection}\n${next}\n${close}\n${rest}\n({ startNextTaskFromSuccess, takeRestBetweenTasks, closeCompletionSuccess });`,
+  `${projection}\n${next}\n${close}\n${rest}\n${skip}\n({ skipRest, startNextTaskFromSuccess, takeRestBetweenTasks, closeCompletionSuccess });`,
   { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None } },
 ).outputText;
 function deferred() {
@@ -44,7 +45,11 @@ const idle = { runtime: { timer: { state: "idle", task_id: null } } };
 function harness({ snapshot, start } = {}) {
   const calls = { snapshot: 0, start: 0, cleared: 0, pending: [], errors: [], statuses: [], focus: 0, projected: [] };
   const ctx = {
-    completionSuccess: { nextTask: { id: "task-next", mode: { kind: "count_up" } } },
+    focusTarget: { kind: "all" },
+    getListBoardSnapshot: async () => ({ id: "task-next", title: "Next" }),
+    nextEligibleTask: board => board,
+    focusModeForTask: mode => mode,
+    completionSuccess: { completedTaskId: "done", nextTask: { id: "task-next", title: "Next", mode: { kind: "count_up" } } },
     completionSuccessPending: false, // intentionally stale same-render React closure
     completionSuccessActionInFlightRef: { current: false },
     completionSuccessError: null,
@@ -52,6 +57,10 @@ function harness({ snapshot, start } = {}) {
     setCompletionSuccessPending: (value) => calls.pending.push(value),
     setCompletionSuccessError: (value) => calls.errors.push(value),
     snapshotTimerSession: async () => { calls.snapshot++; return snapshot ? await snapshot() : idle; },
+    startPostCompletionBreak: async id => {
+      assert.equal(id, "done");
+      return { runtime: { timer: { state: "break", break_kind: "post_completion", task_id: null } } };
+    },
     startTimerTask: async (id, mode) => {
       calls.start++;
       assert.equal(id, "task-next");
@@ -71,6 +80,45 @@ function harness({ snapshot, start } = {}) {
     document: { querySelector: () => ({ focus: () => calls.focus++ }) },
   };
   return { calls, ctx, handlers: vm.runInNewContext(actualHandlers, ctx) };
+}
+// A late Skip must stay bound to the exact break shown, including across failure and retry.
+{
+  const { calls, ctx, handlers } = harness();
+  const response = deferred();
+  const sent = [];
+  ctx.rest = { open_session_id: "rest-1" };
+  ctx.skipPostCompletionBreak = (id) => { sent.push(id); return response.promise; };
+  const first = handlers.skipRest();
+  await handlers.skipRest();
+  assert.deepEqual(sent, ["rest-1"]);
+  response.reject(new Error("storage busy"));
+  await first;
+  assert.equal(calls.projected.length, 0);
+  assert.match(calls.errors.at(-1), /storage busy/);
+  assert.equal(ctx.completionSuccessActionInFlightRef.current, false);
+  ctx.skipPostCompletionBreak = async (id) => { sent.push(id); return idle; };
+  await handlers.skipRest();
+  assert.deepEqual(sent, ["rest-1", "rest-1"]);
+  assert.deepEqual(calls.projected, [idle]);
+  assert.equal(calls.start, 0);
+}
+// Close must not enter any timer mutation path.
+{
+  const { calls, handlers } = harness();
+  handlers.closeCompletionSuccess();
+  assert.equal(calls.cleared, 1);
+  assert.equal(calls.snapshot, 0);
+  assert.equal(calls.projected.length, 0);
+  assert.equal(calls.start, 0);
+}
+// Only the title and ID actually offered may start.
+for (const candidate of [null, { id: "other", title: "Next" }, { id: "task-next", title: "Changed" }]) {
+  const { calls, ctx, handlers } = harness();
+  ctx.getListBoardSnapshot = async () => candidate;
+  await handlers.startNextTaskFromSuccess();
+  assert.equal(calls.start, 0);
+  assert.match(calls.errors.at(-1), /queue changed/);
+  assert.equal(calls.cleared, 0);
 }
 // Next Task excludes itself AND competing Break through committed timer
 // startup/async write and releases for a later legitimate action.
@@ -102,7 +150,7 @@ function harness({ snapshot, start } = {}) {
   assert.equal(ctx.timerProjectionRef.current, calls.projected[0], "live task ref must update before queued React commit");
   assert.equal(ctx.completionSuccessActionInFlightRef.current, false);
 }
-// Take a Break never starts a phantom native session, and it excludes Next
+// Take a Break opens a standalone rest, and it excludes Next
 // even when both callbacks observe pending=false from the same React render.
 {
   const read = deferred();
@@ -113,9 +161,11 @@ function harness({ snapshot, start } = {}) {
   assert.equal(calls.snapshot, 1);
   read.resolve(idle);
   await first;
-  assert.equal(calls.start, 0, "untimed rest must create no timer/session");
+  assert.equal(calls.start, 0, "rest must never start work");
   assert.equal(calls.cleared, 1);
-  assert.match(calls.statuses[0], /Break time/);
+  assert.equal(calls.projected.length, 1);
+  assert.equal(calls.projected[0].runtime.timer.break_kind, "post_completion");
+  assert.equal(calls.projected[0].runtime.timer.task_id, null);
   assert.equal(ctx.completionSuccessActionInFlightRef.current, false);
 }
 // Native startup rejection releases the owner and a deliberate retry is valid;

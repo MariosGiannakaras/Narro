@@ -1,5 +1,6 @@
+import { formatReportDuration } from "../src/reportOverviewPresentation.ts";
 import assert from "node:assert/strict";
-import { formatTaskDuration } from "../src/taskDuration.ts";
+import { formatTaskDuration, formatExactDuration } from "../src/taskDuration.ts";
 import fs from "node:fs";
 
 const root = new URL("../", import.meta.url);
@@ -122,8 +123,8 @@ for (const forbidden of ["--color-text-muted", "--motion-duration-interactive", 
 }
 
 for (const [seconds, compact, full] of [
-  ["0", "0m", "0min"], ["5", "1m", "1min"], ["65", "1m", "1min"],
-  ["89", "1m", "1min"], ["90", "2m", "2min"], ["3570", "1h", "1hr"],
+  ["0", "0m", "0min"], ["5", "<1m", "<1min"], ["65", "1m", "1min"],
+  ["89", "1m", "1min"], ["90", "1m", "1min"], ["3570", "59m", "59min"],
   ["3661", "1h 1m", "1hr 1min"], ["-1", "—", "—"], ["", "—", "—"],
 ]) {
   assert.equal(formatTaskDuration(seconds, true), compact);
@@ -133,3 +134,16 @@ for (const [seconds, compact, full] of [
 assert.equal(formatTaskDuration("360000000000000000029"), "100000000000000000hr");
 
 console.log("Task-card state-model contract checks passed.");
+
+for (const [seconds, compact, exact] of [
+  ["0", "0m", "00:00:00"], ["1", "<1m", "00:00:01"], ["59", "<1m", "00:00:59"],
+  ["60", "1m", "00:01:00"], ["5077", "1h 24m", "01:24:37"],
+]) {
+  assert.equal(formatTaskDuration(seconds, true), compact);
+  assert.equal(formatExactDuration(seconds), exact);
+  assert.equal(formatReportDuration(seconds), formatTaskDuration(seconds));
+  assert.equal(formatReportDuration(Number(seconds)), formatTaskDuration(seconds));
+}
+assert.equal(formatReportDuration(0.5), "<1min");
+assert.equal(formatExactDuration(null), "—");
+assert.equal(formatExactDuration("18446744073709551615"), "5124095576030431:00:15");

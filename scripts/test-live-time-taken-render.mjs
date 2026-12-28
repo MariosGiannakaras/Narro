@@ -31,14 +31,14 @@ const render=(payload,extra={})=>renderToStaticMarkup(React.createElement(FocusL
   task,target:{kind:"all"},timer:payload,fixtureMode:false,onTimerPayload(){},...extra,
 }));
 const live=(seconds,error=null,taskId="active")=>({...timer,liveTimeTaken:{taskId,seconds,error}});
-assert.match(render(timer),/>0:15:00<\//,"legacy fixture uses durable total");
-assert.match(render(live("901")),/>0:15:01<\//,"first native sample advances despite same board object");
-assert.match(render(live("902")),/>0:15:02<\//,"subsequent sample owns display without a board fetch");
-assert.match(render(live("5")),/>0:00:05<\//,"manual lower total is not replaced by raw lifetime runtime");
-assert.match(render(live("999",null,"old-task")),/>0:15:00<\//,"stale other-task total is ignored");
+assert.match(render(timer),/>00:15:00<\//,"legacy fixture uses durable total");
+assert.match(render(live("901")),/>00:15:01<\//,"first native sample advances despite same board object");
+assert.match(render(live("902")),/>00:15:02<\//,"subsequent sample owns display without a board fetch");
+assert.match(render(live("5")),/>00:00:05<\//,"manual lower total is not replaced by raw lifetime runtime");
+assert.match(render(live("999",null,"old-task")),/>00:15:00<\//,"stale other-task total is ignored");
 for(const p of [live(null,"LIVE_TIME_TAKEN_UNAVAILABLE"),live("-1"),live("not-seconds")]){
   const html=render(p);assert.match(html,/Live Time Taken is temporarily unavailable/);
-  assert.match(html,/>—<\//);assert.doesNotMatch(html,/>0:15:00<\//,"an owned error must not masquerade as a stale total");
+  assert.match(html,/>—<\//);assert.doesNotMatch(html,/>00:15:00<\//,"an owned error must not masquerade as a stale total");
 }
 assert.match(render(live("18446744073709551615")),/>5124095576030431:00:15<\//,"native integer text avoids Number precision loss");
 const paused={...live("905"),runtime:{...timer.runtime,timer:{...timer.runtime.timer,state:"paused"}}};

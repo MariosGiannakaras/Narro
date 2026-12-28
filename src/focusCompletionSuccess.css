@@ -74,3 +74,45 @@
 @keyframes focus-reaction-spark{
   0%{opacity:.45;transform:scale(.85)}50%{opacity:1;transform:scale(1.08)}100%{opacity:1;transform:scale(1)}
 }
+
+.focus-completion-success__actions button[data-focus-success-action="next-task"] {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.focus-completion-success[data-compact] {
+  padding: 4px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.focus-completion-success[data-compact] .focus-completion-success__card {
+  padding: 6px;
+  gap: 4px;
+  min-width: 0;
+}
+.focus-completion-success[data-compact] .focus-completion-success__actions {
+  flex-wrap: nowrap;
+  gap: 4px;
+}
+.focus-completion-success[data-compact] button {
+  flex: 0 0 auto;
+  padding-inline: 8px;
+}
+.focus-completion-success[data-compact] button[data-focus-success-action="next-task"] {
+  flex: 1 1 0;
+}
+
+.focus-completion-success__rest {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding: var(--space-3);
+}
+.focus-completion-success__rest strong {
+  font-variant-numeric: tabular-nums;
+  margin-right: auto;
+}
+.focus-completion-success__rest button { min-height: 36px; }
+.focus-completion-success__rest [role="alert"] { color: var(--color-destructive); }

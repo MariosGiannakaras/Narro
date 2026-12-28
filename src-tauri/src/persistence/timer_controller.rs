@@ -6,6 +6,7 @@ use crate::persistence::live_time_taken::LiveTimeTakenError;
 use crate::persistence::live_time_taken_projection::{
     BasisKey, TimeTakenInvalidation, TimeTakenProjectionCache,
 };
+use crate::persistence::preferences::{get_preferences, PreferenceStoreError};
 use crate::persistence::task_metadata::task_time_taken_seconds;
 use crate::timer::runtime::{
     LiveEstimateEditError, LiveEstimateEditInput, TimerRuntime, TimerRuntimeError,
@@ -21,6 +22,7 @@ pub enum TimerControllerError {
     Completion(LiveTaskCompletionError),
     Estimate(LiveEstimateEditError),
     TimeTaken(LiveTimeTakenError),
+    Preferences(PreferenceStoreError),
     RevisionOverflow,
 }
 
@@ -31,6 +33,7 @@ impl Display for TimerControllerError {
             Self::Completion(error) => Display::fmt(error, formatter),
             Self::Estimate(error) => Display::fmt(error, formatter),
             Self::TimeTaken(error) => Display::fmt(error, formatter),
+            Self::Preferences(error) => Display::fmt(error, formatter),
             Self::RevisionOverflow => {
                 formatter.write_str("timer/session event revision reached its maximum value")
             }
@@ -45,6 +48,7 @@ impl std::error::Error for TimerControllerError {
             Self::Completion(error) => Some(error),
             Self::Estimate(error) => Some(error),
             Self::TimeTaken(error) => Some(error),
+            Self::Preferences(error) => Some(error),
             Self::RevisionOverflow => None,
         }
     }
@@ -278,6 +282,33 @@ impl TimerController {
         })
     }
 
+    pub fn start_post_completion_break(
+        &mut self,
+        completed_task_id: TaskId,
+        now_ms: u64,
+        wall_time: &str,
+    ) -> Result<TimerSessionPayload, TimerControllerError> {
+        let next_revision = self.next_revision()?;
+        let settings = get_preferences(&self.connection)
+            .map_err(TimerControllerError::Preferences)?
+            .map(|record| record.payload)
+            .unwrap_or_default();
+        let duration_ms = u64::from(settings.focus.default_break_seconds) * 1_000;
+        let runtime = self.runtime.start_post_completion_break(
+            &mut self.connection,
+            completed_task_id,
+            duration_ms,
+            now_ms,
+            wall_time,
+        )?;
+        let break_session_id = runtime.open_session_id.expect("committed break session");
+        Ok(self.publish(
+            next_revision,
+            runtime,
+            TimerSessionChange::PostCompletionBreakStarted { break_session_id },
+        ))
+    }
+
     pub fn start_manual_break(
         &mut self,
         duration_ms: u64,
@@ -493,9 +524,16 @@ impl TimerController {
         };
         let closed_break_session_id = closed_break_session_id
             .expect("successful break exit must have closed a break session");
-        let work_session_id = after
-            .open_session_id
-            .expect("successful break exit must publish an open work session");
+        let Some(work_session_id) = after.open_session_id else {
+            return Ok(self.publish(
+                next_revision,
+                after,
+                TimerSessionChange::PostCompletionBreakEnded {
+                    closed_break_session_id,
+                    skipped,
+                },
+            ));
+        };
         let change = if skipped {
             TimerSessionChange::BreakSkipped {
                 closed_break_session_id,
@@ -562,6 +600,78 @@ mod tests {
             .expect("active native projection")
             .seconds
             .expect("valid display basis")
+    }
+
+    #[test]
+    fn completed_task_break_closes_to_idle_and_never_charges_work() {
+        for skip in [true, false] {
+            let (conn, list, task, _) = fixture();
+            let mut c = TimerController::recover(conn, 0, T0).unwrap();
+            assert!(c.start_post_completion_break(task, 0, T0).is_err());
+            c.start_task(task, TimerMode::CountUp, 0, T0).unwrap();
+            c.complete_task(110_000, T2).unwrap();
+            let rest = c.start_post_completion_break(task, 110_000, T2).unwrap();
+            assert_eq!(rest.runtime.timer.task_id, None);
+            assert_eq!(rest.runtime.timer.break_remaining_ms, Some(600_000));
+            assert!(c.start_post_completion_break(task, 110_000, T2).is_err());
+            let session_id = rest.runtime.open_session_id.unwrap();
+            c.checkpoint(130_000, "2026-09-05T12:02:20Z").unwrap();
+            let mut c = TimerController::recover(c.connection, 0, "2026-09-05T13:00:00Z").unwrap();
+            assert_eq!(c.snapshot().runtime.timer.break_remaining_ms, Some(580_000));
+            let ended = if skip {
+                c.skip_break(0, "2026-09-05T13:00:00Z").unwrap()
+            } else {
+                c.advance(600_000, "2026-09-05T13:10:00Z").unwrap().unwrap()
+            };
+            assert_eq!(ended.runtime.timer.state, TimerStateKind::Idle);
+            assert!(ended.runtime.open_session_id.is_none());
+            assert!(get_open_session(&c.connection).unwrap().is_none());
+            assert_eq!(task_time_taken_seconds(&c.connection, task).unwrap(), 110);
+            let row: (String, i64) = c.connection.query_row(
+                "SELECT break_list_id, duration_seconds FROM sessions WHERE id=?1 AND kind='break' AND task_id IS NULL AND ended_at IS NOT NULL",
+                [session_id.to_string()], |row| Ok((row.get(0)?,row.get(1)?))).unwrap();
+            assert_eq!(row, (list.to_string(), if skip { 20 } else { 600 }));
+            let overview = crate::reporting::report_overview(
+                &c.connection,
+                crate::reporting::ReportRange {
+                    start_at: T0.into(),
+                    end_at: "2026-09-05T13:20:00Z".into(),
+                    list_ids: vec![list],
+                },
+                "UTC",
+            )
+            .unwrap();
+            assert_eq!(overview.summary.total_time_seconds, 110);
+            assert_eq!(
+                overview.daily_series[0].break_seconds,
+                if skip { 20 } else { 600 }
+            );
+        }
+    }
+
+    #[test]
+    fn failed_rest_close_keeps_the_open_session_and_checkpoint_for_retry() {
+        let (conn, _, task, _) = fixture();
+        let mut c = TimerController::recover(conn, 0, T0).unwrap();
+        c.start_task(task, TimerMode::CountUp, 0, T0).unwrap();
+        c.complete_task(110_000, T2).unwrap();
+        let rest = c.start_post_completion_break(task, 110_000, T2).unwrap();
+        c.connection.execute_batch("CREATE TRIGGER reject_clear BEFORE DELETE ON timer_runtime_checkpoint BEGIN SELECT RAISE(ABORT, 'test'); END;").unwrap();
+        assert!(c.skip_break(130_000, "2026-09-05T12:02:20Z").is_err());
+        assert_eq!(
+            c.snapshot().runtime.open_session_id,
+            rest.runtime.open_session_id
+        );
+        assert_eq!(
+            get_open_session(&c.connection).unwrap().unwrap().id,
+            rest.runtime.open_session_id.unwrap()
+        );
+        c.connection
+            .execute_batch("DROP TRIGGER reject_clear")
+            .unwrap();
+        c.skip_break(140_000, "2026-09-05T12:02:30Z").unwrap();
+        assert_eq!(task_time_taken_seconds(&c.connection, task).unwrap(), 110);
+        assert!(get_open_session(&c.connection).unwrap().is_none());
     }
 
     #[test]

@@ -11,6 +11,6 @@ export function successTimingCopy(estSeconds: number | null, timeTakenSeconds: s
   const absolute = delta < 0n ? -delta : delta;
   const direction = delta > 0n ? "early" : "late";
   if (absolute < 60n) return `Less than a minute ${direction}`;
-  const minutes = (absolute + 30n) / 60n;
+  const minutes = absolute / 60n;
   return `${minutes} ${minutes === 1n ? "minute" : "minutes"} ${direction}`;
 }

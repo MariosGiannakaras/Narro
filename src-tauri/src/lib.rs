@@ -62,8 +62,9 @@ use tauri::{Emitter, Manager, State};
 use timer_service::{
     timer_complete_task, timer_extend, timer_finish_break, timer_pause, timer_pause_for_focus_home,
     timer_resume, timer_resume_focus_home_pause, timer_session_snapshot, timer_set_estimate,
-    timer_set_time_taken, timer_skip_break, timer_skip_task, timer_start_manual_break,
-    timer_start_task, timer_switch_task, TimerService,
+    timer_set_time_taken, timer_skip_break, timer_skip_post_completion_break, timer_skip_task,
+    timer_start_manual_break, timer_start_post_completion_break, timer_start_task,
+    timer_switch_task, TimerService,
 };
 use windows::{
     clamp_top_left, focus_panel_inset_position, validate_work_area, FocusPanelSide,
@@ -3414,8 +3415,10 @@ pub fn run() {
                 timer_resume,
                 timer_extend,
                 timer_start_manual_break,
+                timer_start_post_completion_break,
                 timer_finish_break,
                 timer_skip_break,
+                timer_skip_post_completion_break,
                 timer_complete_task,
                 timer_skip_task,
                 timer_switch_task,

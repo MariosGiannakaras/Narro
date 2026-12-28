@@ -1,3 +1,4 @@
+import { formatTimerClock } from "./focusTimerPresentation";
 import { listen } from "@tauri-apps/api/event";
 import { flushSync } from "react-dom";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -6,7 +7,8 @@ import { FocusCompletionSuccess, type FocusCompletionSuccessState } from "./Focu
 import { FocusPanel } from "./FocusPanel";
 import { SearchPalette } from "./SearchPalette";
 import { formatInvokeError } from "./diagnosticApi";
-import type { ListBoardRequestTarget } from "./listBoardApi";
+import { getListBoardSnapshot, type ListBoardRequestTarget } from "./listBoardApi";
+import { focusModeForTask, nextEligibleTask } from "./FocusLiveActions";
 import {
   FOCUS_PRESENTATION_CHANGED_EVENT,
   type FocusPresentationChanged,
@@ -36,6 +38,8 @@ import {
   resumeTimerFromFocusHome,
   snapshotTimerSession,
   startTimerTask,
+  startPostCompletionBreak,
+  skipPostCompletionBreak,
   type TimerSessionPayload,
 } from "./timerSessionApi";
 import "./focusSurfaceCoordinator.css";
@@ -763,7 +767,12 @@ export function FocusSurfaceCoordinator() {
       if (authoritative.runtime.timer.state !== "idle" || authoritative.runtime.timer.task_id !== null) {
         throw new Error("Another Focus task is already active. Close this success screen to continue.");
       }
-      const payload = await startTimerTask(success.nextTask.id, success.nextTask.mode);
+      const board = await getListBoardSnapshot(focusTarget);
+      const next = nextEligibleTask(board, success.completedTaskId);
+      if (!next || next.id !== success.nextTask.id || next.title !== success.nextTask.title) {
+        throw new Error("The queue changed. Close to choose a task from the updated list.");
+      }
+      const payload = await startTimerTask(next.id, focusModeForTask(success.nextTask.mode, next));
       publishTimerProjection(payload);
       setCompletionSuccess(null);
       setPanelRefreshKey((value) => value + 1);
@@ -788,6 +797,8 @@ export function FocusSurfaceCoordinator() {
     if (completionSuccessPending || completionSuccessActionInFlightRef.current) return;
     setCompletionSuccess(null);
     setCompletionSuccessError(null);
+    setPanelRefreshKey((value) => value + 1);
+    setTimerRefreshKey((value) => value + 1);
     // Inline success replaces a mounted active card. After dismissing it,
     // restore a visible keyboard target rather than leaving focus on a
     // detached Next Task / Close button. Floating remains independently owned.
@@ -798,8 +809,6 @@ export function FocusSurfaceCoordinator() {
     }
   };
   // A successful Done has already committed and released its timer session.
-  // An untimed rest is the safest local "Take a Break" behavior: do not
-  // create a phantom work session merely to call manual-break on an idle timer.
   const takeRestBetweenTasks = async () => {
     if (!completionSuccess || completionSuccessPending || completionSuccessActionInFlightRef.current) return;
     completionSuccessActionInFlightRef.current = true;
@@ -810,13 +819,9 @@ export function FocusSurfaceCoordinator() {
       if (authoritative.runtime.timer.state !== "idle" || authoritative.runtime.timer.task_id !== null) {
         throw new Error("Another task is already active. Close success to return to that task.");
       }
-      // Deliberately no startTimerTask/startManualBreakTimer: the completed
-      // task's session is already committed; an untimed rest changes no ledger.
+      const started = await startPostCompletionBreak(completionSuccess.completedTaskId);
+      publishTimerProjection(started);
       setCompletionSuccess(null);
-      setShortcutStatus("Break time. No task timer is running; start another task when ready.");
-      window.requestAnimationFrame(() => {
-        document.querySelector<HTMLButtonElement>('[data-focus-list-selector="true"]')?.focus({preventScroll: true});
-      });
     } catch (failure: unknown) {
       setCompletionSuccessError(formatInvokeError(failure));
     } finally {
@@ -828,6 +833,22 @@ export function FocusSurfaceCoordinator() {
     payload: timerProjection,
     settled: timerProjectionSettled,
   }), [timerProjection, timerProjectionSettled]);
+
+  const rest = timerProjection?.runtime.timer.break_kind === "post_completion" ? timerProjection.runtime : null;
+  const skipRest = async () => {
+    if (!rest?.open_session_id || completionSuccessActionInFlightRef.current) return;
+    completionSuccessActionInFlightRef.current = true;
+    setCompletionSuccessPending(true);
+    setCompletionSuccessError(null);
+    try {
+      publishTimerProjection(await skipPostCompletionBreak(rest.open_session_id));
+    } catch (failure: unknown) {
+      setCompletionSuccessError(formatInvokeError(failure));
+    } finally {
+      completionSuccessActionInFlightRef.current = false;
+      setCompletionSuccessPending(false);
+    }
+  };
 
   return (
     <main
@@ -876,6 +897,13 @@ export function FocusSurfaceCoordinator() {
                 onNextTask={() => void startNextTaskFromSuccess()}
                 onTakeBreak={() => void takeRestBetweenTasks()}
                 onClose={closeCompletionSuccess} />
+            ) : rest ? (
+              <div className="focus-completion-success__rest" aria-label="Break between tasks" role="group">
+                <span>Break</span>
+                <strong className="timer-numerals" role="timer">{formatTimerClock(rest.timer.break_remaining_ms, "ceil")}</strong>
+                <button type="button" disabled={completionSuccessPending} onClick={() => void skipRest()}>Skip break</button>
+                {completionSuccessError && <p role="alert">{completionSuccessError}</p>}
+              </div>
             ) : null}
           />
         </section>

@@ -567,6 +567,16 @@ impl TimerService {
         self.transition(app_handle, TimerController::extend)
     }
 
+    pub fn start_post_completion_break(
+        &self,
+        app_handle: &tauri::AppHandle,
+        task_id: TaskId,
+    ) -> CommandResult<TimerSessionPayload> {
+        self.transition(app_handle, |controller, now_ms, wall_time| {
+            controller.start_post_completion_break(task_id, now_ms, wall_time)
+        })
+    }
+
     pub fn start_manual_break(
         &self,
         app_handle: &tauri::AppHandle,
@@ -1287,6 +1297,15 @@ pub fn timer_extend(
 }
 
 #[tauri::command(rename_all = "camelCase")]
+pub fn timer_start_post_completion_break(
+    timer_service: State<'_, TimerService>,
+    app_handle: tauri::AppHandle,
+    task_id: String,
+) -> CommandResult<TimerSessionPayload> {
+    timer_service.start_post_completion_break(&app_handle, parse_task_id(&task_id)?)
+}
+
+#[tauri::command(rename_all = "camelCase")]
 pub fn timer_start_manual_break(
     timer_service: State<'_, TimerService>,
     app_handle: tauri::AppHandle,
@@ -1301,6 +1320,27 @@ pub fn timer_finish_break(
     app_handle: tauri::AppHandle,
 ) -> CommandResult<TimerSessionPayload> {
     timer_service.finish_break(&app_handle)
+}
+
+#[tauri::command(rename_all = "camelCase")]
+pub fn timer_skip_post_completion_break(
+    timer_service: State<'_, TimerService>,
+    app_handle: tauri::AppHandle,
+    session_id: String,
+) -> CommandResult<TimerSessionPayload> {
+    let expected = SessionId::parse_str(&session_id)
+        .map_err(|_| CommandError::new("INVALID_SESSION_ID", "Invalid break session"))?;
+    match timer_service.transition_if(
+        &app_handle,
+        |payload| {
+            payload.runtime.open_session_id == Some(expected)
+                && payload.runtime.timer.break_kind == Some(BreakKind::PostCompletion)
+        },
+        TimerController::skip_break,
+    )? {
+        Some(ended) => Ok(ended),
+        None => timer_service.snapshot(),
+    }
 }
 
 #[tauri::command(rename_all = "camelCase")]

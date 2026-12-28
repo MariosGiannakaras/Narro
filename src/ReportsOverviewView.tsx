@@ -1,3 +1,4 @@
+import { formatReportDuration as formatDuration } from "./reportOverviewPresentation";
 import { ActionIcon } from "./ActionIcon";
 import { reportChartPrintLabelIndices } from "./reportChartPrintLabels";
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from "react";
@@ -108,15 +109,6 @@ export type ReportsOverviewViewProps = {
   exportPending?: boolean;
   interactionLocked?: boolean;
 };
-
-function formatDuration(seconds: number): string {
-  const totalMinutes = Math.max(0, Math.round(seconds / 60));
-  const hours = Math.floor(totalMinutes / 60);
-  const minutes = totalMinutes % 60;
-  if (hours === 0) return `${minutes}min`;
-  if (minutes === 0) return `${hours}hr`;
-  return `${hours}hr ${minutes}min`;
-}
 
 function chartStyle(day: ReportsChartDay, maximum: number): CSSProperties {
   const taskPercent = day.taskSeconds <= 0 ? 0 : Math.max(1.5, (day.taskSeconds / maximum) * 100);

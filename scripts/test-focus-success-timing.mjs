@@ -13,7 +13,7 @@ assert.equal(successTimingCopy(600, "660"), "1 minute late");
 assert.equal(successTimingCopy(600, "600"), "Right on time");
 assert.equal(successTimingCopy(600, "599"), "Less than a minute early");
 assert.equal(successTimingCopy(600, "630"), "Less than a minute late");
-assert.equal(successTimingCopy(600, "999999999999999999"), "16666666666666657 minutes late");
+assert.equal(successTimingCopy(600, "999999999999999999"), "16666666666666656 minutes late");
 assert.equal(successTimingCopy(null, "300"), null, "unknown EST suppresses projection");
 assert.equal(successTimingCopy(300, null), null, "unknown Taken suppresses projection");
 assert.equal(successTimingCopy(300, "Infinity"), null);
@@ -57,8 +57,7 @@ assert.ok(css.includes('.focus-completion-success[data-focus-success-placement="
   "inline success may not obscure the Focus header or remaining queue");
 assert.ok(panel.includes('inert={Boolean(completionSuccessContent)}'),
   "the visible queue must not accept a second task mutation during success");
-// U38 Narro inferred, not a sourced break-duration contract: after committed
-// Done, "Take a Break" leaves the timer idle and never creates phantom sessions.
+// D06 creates a timed rest from idle without reopening completed work.
 assert.ok(source.includes('data-focus-success-action="take-break" disabled={pending}')
   && source.includes('onClick={onTakeBreak}')
   && !source.includes("Take a Break is unavailable until"),
@@ -74,10 +73,10 @@ assert.ok(restStart >= 0 && restEnd > restStart
   && restHandler.includes("setCompletionSuccess(null)")
   && restHandler.includes("setCompletionSuccessPending(true)")
   && restHandler.includes("setCompletionSuccessError(formatInvokeError(failure))")
-  && restHandler.includes("No task timer is running")
-  && restHandler.includes("requestAnimationFrame(")
+  && restHandler.includes("await startPostCompletionBreak(completionSuccess.completedTaskId)")
+  && restHandler.includes("publishTimerProjection(started)")
   && coordinator.includes("onTakeBreak={() => void takeRestBetweenTasks()}"),
-  "untimed rest must preserve committed success ledger and never invent a live work/break session");
+  "post-completion rest must start independently from idle");
 
 const successFixture = read("src/focusPanelVisualFixture.tsx");
 const successCapture = read("scripts/capture-focus-panel-fixtures.ps1");

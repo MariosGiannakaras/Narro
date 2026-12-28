@@ -36,7 +36,6 @@ import {
   skipTimerTask,
   snapshotTimerSession,
   startManualBreakTimer,
-  startTimerTask,
   switchTimerTask,
   type TimerMode,
   type TimerSessionPayload,
@@ -73,7 +72,7 @@ function isEligibleQueueTask(task: ListBoardTask): boolean {
   return task.scheduledLocalTime === null || task.isOverdue;
 }
 
-function nextEligibleTask(board: ListBoardSnapshot, currentTaskId: string): ListBoardTask | null {
+export function nextEligibleTask(board: ListBoardSnapshot, currentTaskId: string): ListBoardTask | null {
   return board.today.tasks.find(
     (candidate) => candidate.id !== currentTaskId && isEligibleQueueTask(candidate),
   ) ?? null;
@@ -362,7 +361,6 @@ export function FocusLiveActions({
       }
 
       const next = nextEligibleTask(freshBoard, task.id);
-      const nextMode = next ? focusModeForTask(authoritative.runtime.timer.mode, next) : null;
       // Native completion emits its committed idle event before IPC resolves.
       // Parent ownership must precede dispatch, for both Success ON and OFF.
       onAutomaticAdvance?.({
@@ -386,92 +384,41 @@ export function FocusLiveActions({
         });
       }
 
-      if (showSuccessScreen) {
-        let postCompletionBoard: ListBoardSnapshot | null = null;
-        try {
-          postCompletionBoard = await getListBoardSnapshot(target);
-        } catch {
-          // Completion is committed; keep the success gate if the secondary board read fails.
-        }
-        const completedTask = postCompletionBoard?.done.tasks.find((candidate) => candidate.id === task.id) ?? task;
-        const nextAfterCompletion = postCompletionBoard ? nextEligibleTask(postCompletionBoard, task.id) : next;
-        const nextAfterCompletionMode = nextAfterCompletion
-          ? focusModeForTask(authoritative.runtime.timer.mode, nextAfterCompletion)
-          : null;
-        onCompletionSuccess?.({
-          completedTaskId: completedTask.id,
-          completedTaskTitle: completedTask.title,
-          estSeconds: completedTask.estSeconds,
-          timeTakenSeconds: completedTask.timeTakenSeconds,
-          funGifEnabled: celebration?.funGif === true,
-          nextTask: nextAfterCompletion && nextAfterCompletionMode
-            ? { id: nextAfterCompletion.id, title: nextAfterCompletion.title, mode: nextAfterCompletionMode }
-            : null,
-        }, postCompletionBoard);
-        onAutomaticAdvance?.(null);
-        ownsCompletionIntent = false;
-        applyPayload(completed);
-        setNotesExpanded(false);
-        if (onTaskMutationCommitted) {
-          try {
-            await onTaskMutationCommitted();
-          } catch {
-            // Do not turn a committed completion into a retryable failure.
-          }
-        }
-        return;
+      // Completion has already committed. Both visual preferences wait for
+      // an explicit choice. A failed board read must not offer a stale Next.
+      let postCompletionBoard: ListBoardSnapshot | null = null;
+      try {
+        postCompletionBoard = await getListBoardSnapshot(target);
+      } catch {
+        // Completion is committed; keep the success gate if the secondary board read fails.
       }
-
-      // Completion is committed. The old live-card component can unmount as
-      // soon as the idle timer payload publishes. Keep the visual handoff in
-      // the parent FocusPanel until both the next timer and the refreshed
-      // queue are authoritative, so it cannot flash "No live task" or re-offer
-      // the completed row between two independently arriving projections.
-      const advance: FocusAutomaticAdvanceState = {
+      const completedTask = postCompletionBoard?.done.tasks.find((candidate) => candidate.id === task.id);
+      const nextAfterCompletion = postCompletionBoard ? nextEligibleTask(postCompletionBoard, task.id) : null;
+      const nextAfterCompletionMode = nextAfterCompletion
+        ? focusModeForTask(authoritative.runtime.timer.mode, nextAfterCompletion)
+        : null;
+      onCompletionSuccess?.({
         completedTaskId: task.id,
-        nextTaskId: next?.id ?? null,
-        nextTaskTitle: next?.title ?? null,
-        phase: "pending",
-      };
-      onAutomaticAdvance?.(advance);
+        completedTaskTitle: completedTask?.title ?? task.title,
+        estSeconds: completedTask ? completedTask.estSeconds : task.estSeconds,
+        timeTakenSeconds: completedTask?.timeTakenSeconds ?? null,
+        compact: !showSuccessScreen,
+        refreshFailed: postCompletionBoard === null,
+        funGifEnabled: celebration?.funGif === true && showSuccessScreen,
+        nextTask: nextAfterCompletion && nextAfterCompletionMode
+          ? { id: nextAfterCompletion.id, title: nextAfterCompletion.title, mode: nextAfterCompletionMode }
+          : null,
+      }, postCompletionBoard);
+      onAutomaticAdvance?.(null);
+      ownsCompletionIntent = false;
       applyPayload(completed);
       setNotesExpanded(false);
-
-      let feedback = "Task completed. No other eligible task is available in this Focus view.";
-      if (next && nextMode) {
-        // Completion has already committed. Never turn this Done into a
-        // retryable failure if the next start fails: reconcile the real timer
-        // and report the partial result without changing the saved Done.
+      if (onTaskMutationCommitted) {
         try {
-          const started = await startTimerTask(next.id, nextMode);
-          applyPayload(started);
-          feedback = `Task completed. ${next.title} is now live.`;
-        } catch (nextFailure: unknown) {
-          const detail = formatInvokeError(nextFailure);
-          try {
-            const latest = await snapshotTimerSession();
-            applyPayload(latest);
-          } catch {
-            // Keep committed idle payload if even the recovery read fails.
-          }
-          feedback = `Task completed, but the next task could not start automatically. ${detail}`;
-        }
-      }
-      if (onAutomaticAdvance) {
-        try {
-          // The timer and board are distinct IPC projections. Do not release
-          // the parent-owned pending state before the fresh board is installed.
-          if (!onTaskMutationCommitted) throw new Error("Focus board refresh is unavailable.");
           await onTaskMutationCommitted();
-          onAutomaticAdvance(null, feedback);
-        } catch (refreshFailure: unknown) {
-          onAutomaticAdvance(
-            { ...advance, phase: "refresh-blocked" },
-            `${feedback} Focus could not refresh its task list. ${formatInvokeError(refreshFailure)} Reopen Focus to reconcile it.`,
-          );
+        } catch {
+          // Do not turn a committed completion into a retryable failure.
         }
-      } else {
-        setStatus(feedback);
       }
     } catch (failure: unknown) {
       if (ownsCompletionIntent) onAutomaticAdvance?.(null, undefined, formatInvokeError(failure));

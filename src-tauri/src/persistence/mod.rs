@@ -96,6 +96,9 @@ fn migrations() -> Migrations<'static> {
             "../../migrations/0010_month_weekday_ordinal.sql"
         )),
         M::up(include_str!("../../migrations/0011_builtin_list_icons.sql")),
+        M::up(include_str!(
+            "../../migrations/0012_post_completion_break.sql"
+        )),
     ])
 }
 

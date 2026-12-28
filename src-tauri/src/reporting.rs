@@ -443,7 +443,7 @@ fn report_sessions(
             s.id,
             s.task_id,
             t.title,
-            t.list_id,
+            COALESCE(t.list_id, s.break_list_id),
             l.title,
             s.kind,
             s.source,
@@ -455,7 +455,7 @@ fn report_sessions(
             l.archived_at
          FROM sessions s
          LEFT JOIN tasks t ON t.id = s.task_id
-         LEFT JOIN lists l ON l.id = t.list_id
+         LEFT JOIN lists l ON l.id = COALESCE(t.list_id, s.break_list_id)
          WHERE s.ended_at IS NOT NULL
          ORDER BY s.started_at, s.id",
     )?;
@@ -660,7 +660,6 @@ pub fn overview_from_history(
     let timezone = resolve_report_timezone(display_timezone)?;
     let mut active_dates = HashSet::<String>::new();
     let mut daily = BTreeMap::<String, (u64, u64)>::new();
-    let mut total_time_seconds = 0_u64;
     let mut work_by_task = HashMap::<String, u64>::new();
     let mut work_by_hour = HashMap::<u8, u64>::new();
     let mut work_sessions_by_weekday = HashMap::<u8, (u64, u64)>::new();
@@ -669,12 +668,10 @@ pub fn overview_from_history(
 
     for session in &history.sessions {
         let bucket = local_session_bucket(&session.started_at, &timezone)?;
-        active_dates.insert(bucket.date.clone());
-        checked_aggregate_add(&mut total_time_seconds, session.duration_seconds)?;
-
-        let day = daily.entry(bucket.date).or_insert((0, 0));
+        let day = daily.entry(bucket.date.clone()).or_insert((0, 0));
         match session.kind {
             SessionKind::Work => {
+                active_dates.insert(bucket.date);
                 checked_aggregate_add(&mut day.0, session.duration_seconds)?;
 
                 let task_id = session
@@ -815,8 +812,8 @@ pub fn overview_from_history(
             total_work_days,
             total_tasks_done,
             average_tasks_per_work_day: ratio(total_tasks_done, total_work_days),
-            total_time_seconds,
-            average_time_per_work_day_seconds: ratio(total_time_seconds, total_work_days),
+            total_time_seconds: total_work_seconds,
+            average_time_per_work_day_seconds: ratio(total_work_seconds, total_work_days),
             average_time_per_task_seconds: ratio(total_work_seconds, tracked_task_count),
         },
         daily_series,
@@ -965,10 +962,10 @@ mod tests {
         assert_eq!(overview.summary.total_work_days, 2);
         assert_eq!(overview.summary.total_tasks_done, 2);
         assert_eq!(overview.summary.average_tasks_per_work_day, Some(1.0));
-        assert_eq!(overview.summary.total_time_seconds, 6_900);
+        assert_eq!(overview.summary.total_time_seconds, 6_000);
         assert_eq!(
             overview.summary.average_time_per_work_day_seconds,
-            Some(3_450.0)
+            Some(3_000.0)
         );
         assert_eq!(
             overview.summary.average_time_per_task_seconds,
@@ -1087,7 +1084,8 @@ mod tests {
 
         let overview =
             overview_from_history(&history, "America/New_York").expect("timezone aggregation");
-        assert_eq!(overview.summary.total_work_days, 2);
+        assert_eq!(overview.summary.total_work_days, 1);
+        assert_eq!(overview.summary.total_time_seconds, 3_000);
         assert_eq!(overview.productive.local_hour_start, Some(1));
         assert_eq!(overview.daily_series.len(), 3);
         assert_eq!(overview.daily_series[0].local_date, "2026-10-31");

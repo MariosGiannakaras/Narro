@@ -1353,7 +1353,7 @@ export function FocusPanel({
         {completionSuccessContent ? (
           <article className="focus-panel__live-card focus-panel__live-card--success"
             data-focus-live-card="success" data-focus-success-inline-card="true"
-            aria-label="Completed Focus task">
+            aria-label={timer?.runtime.timer.break_kind === "post_completion" ? "Break" : "Completed Focus task"}>
             {completionSuccessContent}
           </article>
         ) : automaticAdvance ? (

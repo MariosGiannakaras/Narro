@@ -14,7 +14,7 @@ export type TimerStateKind =
   | "overtime_running"
   | "overtime_paused";
 
-export type BreakKind = "manual" | "pomodoro";
+export type BreakKind = "manual" | "pomodoro" | "post_completion";
 
 export type TimerMode =
   | { kind: "count_up" }
@@ -40,6 +40,8 @@ export type TimerRuntimeSnapshot = {
 };
 
 export type TimerSessionChange =
+  | { type: "post_completion_break_started"; break_session_id: string }
+  | { type: "post_completion_break_ended"; closed_break_session_id: string; skipped: boolean }
   | { type: "started"; task_id: string; session_id: string }
   | { type: "paused" }
   | { type: "resumed" }
@@ -262,11 +264,19 @@ export function extendTimer(): Promise<TimerSessionPayload> {
   return committedTimerMutation("timer_extend");
 }
 
+export function startPostCompletionBreak(taskId: string): Promise<TimerSessionPayload> {
+  return committedTimerMutation("timer_start_post_completion_break", { taskId });
+}
+
 export function startManualBreakTimer(durationMs: number): Promise<TimerSessionPayload> {
   if (!Number.isSafeInteger(durationMs) || durationMs <= 0) {
     return Promise.reject(new Error("Manual break duration must be a positive safe integer."));
   }
   return committedTimerMutation("timer_start_manual_break", { durationMs });
+}
+
+export function skipPostCompletionBreak(sessionId: string): Promise<TimerSessionPayload> {
+  return committedTimerMutation("timer_skip_post_completion_break", { sessionId });
 }
 
 export function skipBreakTimer(): Promise<TimerSessionPayload> {

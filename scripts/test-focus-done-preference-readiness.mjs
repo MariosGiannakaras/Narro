@@ -83,7 +83,7 @@ const onSoundOff = { celebration: {
   assert.equal(h.log.success.length, 0);
 }
 // Once the exact saved OFF/ON snapshot arrives, work commits once, plays only
-// the enabled sound, and takes the no-success-screen auto-advance path.
+// the enabled sound, and offers the compact explicit choices.
 {
   const h = harness(offSoundOn, true);
   assert.equal(h.flags.doneSettingsPending, false);
@@ -92,7 +92,8 @@ const onSoundOff = { celebration: {
   assert.equal(h.log.commits, 1);
   assert.equal(h.log.sounds.length, 1);
   assert.deepEqual(Array.from(h.log.sounds[0]), ["victory-bell", 35]);
-  assert.equal(h.log.success.length, 0);
+  assert.equal(h.log.success.length, 1);
+  assert.equal(h.log.success[0].compact, true);
   assert.equal(h.log.failures.length, 0);
   assert.equal(h.log.finished, 1);
 }
@@ -116,7 +117,8 @@ const onSoundOff = { celebration: {
   assert.equal(h.flags.showSuccessScreen, false);
   await h.done();
   assert.equal(h.log.commits, 1);
-  assert.equal(h.log.success.length, 0);
+  assert.equal(h.log.success.length, 1);
+  assert.equal(h.log.success[0].compact, true);
   assert.equal(h.log.sounds.length, 0);
   assert.equal(h.log.failures.length, 0);
 }

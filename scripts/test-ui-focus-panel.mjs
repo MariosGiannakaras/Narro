@@ -166,7 +166,7 @@ for (const [haystack, needle, label] of [
   [actions, "switchTimerTask(next.id", "single authoritative Skip switch"],
   [actions, ": await skipTimerTask();", "Skip idle fallback when no next task exists"],
   [actions, "const completed = await completeTimerTask();", "authoritative Done completion boundary"],
-  [actions, "const started = await startTimerTask(next.id, nextMode);", "best-effort start-next after committed Done"],
+  [actions, "compact: !showSuccessScreen", "explicit post-Done choices with either preference"],
   [actions, "Completion has already committed", "committed completion retry safety"],
   [actions, "startManualBreakTimer(defaultBreakMs)", "persisted authoritative manual Break boundary"],
   [actions, "skipBreakTimer", "Resume from break via authoritative break skip"],
