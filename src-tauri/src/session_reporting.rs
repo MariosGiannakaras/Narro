@@ -231,7 +231,7 @@ pub fn load_task_sessions_detail(
     let mut rows = Vec::new();
 
     for session in sessions {
-        if session.kind != SessionKind::Work {
+        if session.kind != SessionKind::Work || session.duration_seconds == 0 {
             continue;
         }
         let Some(ended_at) = session.ended_at else {

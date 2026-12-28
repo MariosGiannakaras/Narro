@@ -1234,6 +1234,53 @@ mod live_estimate_tests {
     }
 
     #[test]
+    fn interval_history_tracks_pause_midnight_gap_and_recovery_without_fabrication() {
+        use crate::persistence::session_intervals::interval_history;
+        use crate::persistence::sessions::get_session;
+        let (mut conn, _, task_id) = fixture(None);
+        let mut runtime = TimerRuntime::new();
+        let start = runtime.start_task(&mut conn, task_id, TimerMode::CountUp, 0, "2026-09-10T23:59:50Z").unwrap();
+        let id = start.open_session_id.unwrap();
+        runtime.pause(&mut conn, 5_000, "2026-09-10T23:59:55Z").unwrap();
+        runtime.resume(&mut conn, 15_000, "2026-09-11T00:00:05Z").unwrap();
+        runtime.checkpoint(&mut conn, 20_000, "2026-09-11T00:00:10Z").unwrap();
+        // Five credited seconds across a sixty-second wall gap cannot be
+        // assigned to a specific portion of that gap.
+        runtime.checkpoint(&mut conn, 25_000, "2026-09-11T00:01:10Z").unwrap();
+        let saved = interval_history(&conn, &get_session(&conn, id).unwrap()).unwrap();
+        assert_eq!(saved.unallocated_seconds, 5);
+        assert_eq!(saved.intervals.iter().filter(|row| row.observed).count(), 2);
+        assert_eq!(saved.intervals.iter().map(|row| row.credited_seconds).sum::<u64>(), 15);
+        let mut recovered = TimerRuntime::recover(&mut conn, 0, "2026-09-11T00:02:10Z").unwrap();
+        assert_eq!(interval_history(&conn, &get_session(&conn, id).unwrap()).unwrap(), saved);
+        recovered.resume(&mut conn, 0, "2026-09-11T00:02:10Z").unwrap();
+        let closed = recovered.skip_task(&mut conn, 1_000, "2026-09-11T00:02:11Z").unwrap().closed_session;
+        let final_history = interval_history(&conn, &closed).unwrap();
+        assert_eq!(closed.duration_seconds, 16);
+        assert_eq!(final_history.unallocated_seconds, 5);
+        assert_eq!(final_history.intervals.iter().filter(|row| row.observed).count(), 3);
+        assert_eq!(final_history.intervals.iter().map(|row| row.credited_seconds).sum::<u64>(), 16);
+        assert_eq!(final_history.original_source, "focus");
+    }
+
+    #[test]
+    fn short_sessions_preserve_exact_integer_credit() {
+        use crate::persistence::session_intervals::interval_history;
+        for duration in [0u64, 1, 59, 60] {
+            let (mut conn, _, task_id) = fixture(None);
+            let mut runtime = TimerRuntime::new();
+            runtime.start_task(&mut conn, task_id, TimerMode::CountUp, 0, T0).unwrap();
+            let end = (DateTime::parse_from_rfc3339(T0).unwrap() + chrono::Duration::seconds(duration as i64)).to_rfc3339();
+            let closed = runtime.skip_task(&mut conn, duration * 1000, &end).unwrap().closed_session;
+            let history = interval_history(&conn, &closed).unwrap();
+            assert_eq!(closed.duration_seconds, duration);
+            assert_eq!(history.unallocated_seconds, 0);
+            assert_eq!(history.intervals.iter().map(|row| row.credited_seconds).sum::<u64>(), duration);
+            assert_eq!(history.intervals.is_empty(), duration == 0);
+        }
+    }
+
+    #[test]
     fn active_break_plan_remains_stable_after_durable_runtime_recovery() {
         let (mut conn, _, task_id) = fixture(Some(1_200));
         let mut runtime = TimerRuntime::new();

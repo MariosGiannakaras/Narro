@@ -31,13 +31,46 @@ export type ReportCompletedTask = {
   taskTitle: string;
   listTitle: string;
   estSeconds: number | null;
+  /** Optional for existing visual fixtures; present in native report payloads. */
+  originalEstSeconds?: number | null;
+  originalEstState?: "legacy_unknown" | "pending" | "known" | "unestimated";
   completedAt: string;
   timeTakenSeconds: string;
   taskArchived: boolean;
   listArchived: boolean;
 };
 
+export type ReportTimeInterval = {
+  id: string;
+  startedAt: string | null;
+  endedAt: string | null;
+  elapsedMs: string | null;
+  creditedSeconds: string;
+  observed: boolean;
+};
+
+export type ReportTimeBasis = {
+  sessions: {
+    session: ReportSession;
+    originalSource: "focus" | "manual" | "unknown";
+    legacy: boolean;
+    startInRange: boolean;
+    unallocatedSeconds: string;
+    intervals: ReportTimeInterval[];
+  }[];
+  adjustments: {
+    id: string;
+    taskId: string;
+    listId: string;
+    deltaSeconds: string;
+    occurredAt: string;
+    provenance: "manual" | "history_floor";
+  }[];
+};
+
 export type ReportHistory = {
+  /** Native P0a time basis. Older visual fixtures omit it. */
+  timeBasis?: ReportTimeBasis;
   range: ReportRange;
   sessions: ReportSession[];
   completedTasks: ReportCompletedTask[];

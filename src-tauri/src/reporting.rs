@@ -1475,6 +1475,35 @@ mod tests {
     }
 
     #[test]
+    fn time_basis_includes_crossing_observed_interval_and_dated_adjustment_once() {
+        use crate::domain::tasks::SetTaskTimeTakenInput;
+        use crate::persistence::sessions::create_manual_work_session;
+        use crate::persistence::task_metadata::set_task_time_taken;
+        let mut conn = migrated();
+        let list_id = create_test_list(&mut conn, "Crossing");
+        let task_id = create_test_task(&mut conn, list_id, "Midnight", Some(600));
+        let span = create_manual_work_session(&mut conn, task_id, "2026-09-29T23:59:50Z",
+            "2026-09-30T00:00:10Z", 20, T0).unwrap();
+        // Old unknown allocation before the selected day remains a lifetime balance.
+        conn.execute("UPDATE tasks SET manual_time_adjustment_seconds = -5 WHERE id = ?1", [task_id.to_string()]).unwrap();
+        set_task_time_taken(&mut conn, task_id, SetTaskTimeTakenInput { total_seconds: 30 }, T1).unwrap();
+        let zero = create_manual_work_session(&mut conn, task_id, T1, T1, 0, T1).unwrap();
+        let history = report_history_snapshot(&conn, ReportRange {
+            start_at: START.into(), end_at: END.into(), list_ids: vec![list_id],
+        }).unwrap();
+        assert!(history.sessions.is_empty(), "compatibility view omits crossing start and zero credit");
+        assert_eq!(history.time_basis.sessions.len(), 1);
+        let row = &history.time_basis.sessions[0];
+        assert_eq!(row.session.id, span.id);
+        assert!(!row.start_in_range);
+        assert_eq!(row.history.unallocated_seconds, 0);
+        assert_eq!(row.history.intervals[0].credited_seconds, 20);
+        assert_eq!(history.time_basis.adjustments.len(), 1);
+        assert_eq!(history.time_basis.adjustments[0].delta_seconds, "15");
+        assert!(!history.time_basis.sessions.iter().any(|row| row.session.id == zero.id));
+    }
+
+    #[test]
     fn completed_task_time_taken_uses_work_sessions_plus_manual_adjustment_and_excludes_breaks() {
         let mut conn = migrated();
         let list_id = create_test_list(&mut conn, "Metrics");

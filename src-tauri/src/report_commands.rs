@@ -77,9 +77,80 @@ pub struct ReportCompletedTaskPayload {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ReportHistoryPayload {
+    pub time_basis: ReportTimeBasisPayload,
     pub range: ReportRangePayload,
     pub sessions: Vec<ReportSessionPayload>,
     pub completed_tasks: Vec<ReportCompletedTaskPayload>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReportTimeIntervalPayload {
+    pub id: String,
+    pub started_at: Option<String>,
+    pub ended_at: Option<String>,
+    pub elapsed_ms: Option<String>,
+    pub credited_seconds: String,
+    pub observed: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReportTimeSessionPayload {
+    pub session: ReportSessionPayload,
+    pub original_source: String,
+    pub legacy: bool,
+    pub start_in_range: bool,
+    pub unallocated_seconds: String,
+    pub intervals: Vec<ReportTimeIntervalPayload>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReportTimeAdjustmentPayload {
+    pub id: String,
+    pub task_id: String,
+    pub list_id: String,
+    pub delta_seconds: String,
+    pub occurred_at: String,
+    pub provenance: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReportTimeBasisPayload {
+    pub sessions: Vec<ReportTimeSessionPayload>,
+    pub adjustments: Vec<ReportTimeAdjustmentPayload>,
+}
+
+impl From<crate::reporting::ReportTimeBasis> for ReportTimeBasisPayload {
+    fn from(value: crate::reporting::ReportTimeBasis) -> Self {
+        Self {
+            sessions: value.sessions.into_iter().map(|row| ReportTimeSessionPayload {
+                session: row.session.into(),
+                original_source: row.history.original_source,
+                legacy: row.history.legacy,
+                start_in_range: row.start_in_range,
+                unallocated_seconds: row.history.unallocated_seconds.to_string(),
+                intervals: row.history.intervals.into_iter().map(|span| ReportTimeIntervalPayload {
+                    id: span.id.to_string(),
+                    started_at: span.started_at,
+                    ended_at: span.ended_at,
+                    elapsed_ms: span.elapsed_ms.map(|n| n.to_string()),
+                    credited_seconds: span.credited_seconds.to_string(),
+                    observed: span.observed,
+                }).collect(),
+            }).collect(),
+            adjustments: value.adjustments.into_iter().map(|row| ReportTimeAdjustmentPayload {
+                id: row.id.to_string(),
+                task_id: row.task_id.to_string(),
+                list_id: row.list_id.to_string(),
+                delta_seconds: row.delta_seconds,
+                occurred_at: row.occurred_at,
+                provenance: row.provenance,
+            }).collect(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -270,6 +341,7 @@ impl From<ReportCompletedTaskRow> for ReportCompletedTaskPayload {
 impl From<ReportHistorySnapshot> for ReportHistoryPayload {
     fn from(value: ReportHistorySnapshot) -> Self {
         Self {
+            time_basis: value.time_basis.into(),
             range: value.range.into(),
             sessions: value.sessions.into_iter().map(Into::into).collect(),
             completed_tasks: value.completed_tasks.into_iter().map(Into::into).collect(),
