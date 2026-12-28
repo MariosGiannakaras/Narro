@@ -64,6 +64,9 @@ for (const body of [edit, remove]) {
     "post-commit invalidation must remain after a successful versioned mutation");
   assert.match(body, /expected_updated_at/, "CAS version must remain in command path");
 }
+const notice = commandBody("get_history_undo");
+assert.match(notice, /run_manual_session_write\(move \|\| \{/,
+  "receipt read must not block native input while a history transaction owns the registry");
 const undo = commandBody("undo_history_mutation");
 assert.match(undo, /history_undo_for_token\(&slot, &token\)/, "stale Undo must never consume the newer receipt");
 assert.match(rust, /entry.notice.token == token/, "latest token owner must compare exact identity");

@@ -133,7 +133,9 @@ function complete(value) {
       "nativeHandoffBoardDOMCommit", "nativeHandoffEventBeforeReply",
       "nativeHandoffSuccessOnRestStatus", "nativeHandoffUncommittedRejection",
       "nativeHandoffExplicitNext", "nativeHandoffPartialFailure",
-      "nativeHandoffSuccessBoardAtomic", "nativeHandoffSuccessReadRecovery", "nativeHandoffFirstSuccessCommit"]) {
+      "nativeHandoffSuccessBoardAtomic", "nativeHandoffSuccessReadRecovery", "nativeHandoffFirstSuccessCommit",
+      "historyUndoLatestToken", "historyUndoStaleRead", "historyUndoSingleFlight", "historyUndoLostEventRecovery",
+      "historyUndoMountedDeleteRestore", "historyUndoListenerCleanup"]) {
       if (contract[key] !== true) throw new Error(`M7 completed fixture lacks ${key}`);
     }
     return true;

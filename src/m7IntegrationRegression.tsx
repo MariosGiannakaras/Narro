@@ -1,4 +1,5 @@
 import { runNativeHandoffRegression } from "./nativeHandoffRegression";
+import { runHistoryUndoRegression } from "./historyUndoRegression";
 import { ShortSessionNotice } from "./ShortSessionNotice";
 import { createRoot } from "react-dom/client";
 import { SearchPalette } from "./SearchPalette";
@@ -26,6 +27,7 @@ import type { TimerSessionPayload } from "./timerSessionApi";
 // IPC/storage. Assertions cover observable results and adverse response order.
 export async function runM7IntegrationRegression(container: HTMLElement) {
   const nativeHandoff = await runNativeHandoffRegression(container);
+  const historyUndo = await runHistoryUndoRegression(container);
   const assert = (value: unknown, text: string) => { if (!value) throw new Error("M7 projection: " + text); };
   const wait = () => new Promise<void>(resolve => setTimeout(resolve, 25));
   // Exercise the same compact notice surface without waiting on a real five-second timer.
@@ -175,6 +177,12 @@ export async function runM7IntegrationRegression(container: HTMLElement) {
         return;
       }
       if (command.startsWith("plugin:event|")) return;
+      if (command === "get_history_undo") return null;
+      if (command === "get_task_time_history") {
+        const task = boardTasks.find(row => row.id === args.taskId) ?? tasks.find(row => row.id === args.taskId);
+        if (!task) throw new Error("Missing history task in mounted regression");
+        return { taskId: task.id, timeTakenSeconds: task.timeTakenSeconds, sessions: [], adjustments: [] };
+      }
       if (command === "get_home_snapshot") {
         homeReads++;
         if (deferHome) return new Promise(resolve => homeWaiters.push(resolve));
@@ -1165,6 +1173,10 @@ export async function runM7IntegrationRegression(container: HTMLElement) {
   focusMetricInput.dispatchEvent(new Event("input", { bubbles: true })); await wait(); await wait();
   renderBoard("shared-metric-return"); await wait(); await wait(); await wait();
   metricButton("time_taken").click(); await wait(); await wait();
+  const adjustTotal = Array.from(document.querySelectorAll<HTMLButtonElement>('.task-history-popover button'))
+    .find(button => button.textContent === "Adjust total");
+  assert(adjustTotal, "D24.2 Taken must open shared history before adjustment");
+  adjustTotal!.click(); await wait(); await wait();
   assert(shell(metricTask.id).querySelector<HTMLInputElement>('[data-task-metric-input="time_taken"]')?.value === "0:00:00"
     && !titleDraftSlots.get(takenKey)?.draft, "D09.4 EST crossed into Time Taken");
   shell(metricTask.id).querySelector<HTMLButtonElement>('[data-task-metric-control="cancel"]')!.click(); await wait(); await wait();
@@ -1850,7 +1862,7 @@ export async function runM7IntegrationRegression(container: HTMLElement) {
   assert(boardTasks.length === 1 && boardTasks[0].id === tasks[1].id, "confirmed delete did not preserve independent task identity");
   await openDelete(); // Leave the source comparison state visible in the capture.
   await new Promise<void>(resolve => setTimeout(resolve, 250));
-  return { ...nativeHandoff, shortSessionExactReceipt: true, catalogCommittedCrud: true, catalogStaleResponsesRejected: true, focusBoardStaleResponsesRejected: true, catalogEntryReconciled: true,
+  return { ...nativeHandoff, ...historyUndo, shortSessionExactReceipt: true, catalogCommittedCrud: true, catalogStaleResponsesRejected: true, focusBoardStaleResponsesRejected: true, catalogEntryReconciled: true,
     catalogSelectedRecovery: true, catalogNoPolling: true, catalogDisposedResponseIgnored: true,
     focusTargetRemountPreserved: true, focusInvalidTargetOwnerFallback: true, focusSuccessNextTaskScoped: true,
     queueLastRowReachable: true, queueMenuReachable: true, queueHeaderStable: true, queueNoHorizontalOverflow: true, queueGeometries: geometries,

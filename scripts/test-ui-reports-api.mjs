@@ -74,6 +74,8 @@ for (const [haystack, needle, label] of [
   [lib, "report_commands::create_manual_report_session,", "manual session command registration"],
   [lib, "report_commands::edit_report_session,", "session edit command registration"],
   [lib, "report_commands::delete_report_session,", "session delete command registration"],
+  [lib, "report_commands::get_history_undo,", "latest receipt command registration"],
+  [lib, "report_commands::undo_history_mutation,", "guarded inverse command registration"],
   [api, 'invoke<ReportHistory>("get_report_history"', "typed history invoke"],
   [api, 'invoke<ReportOverview>("get_report_overview"', "typed Overview invoke"],
   [api, 'invoke<ReportPdfExportResult>("export_report_overview_pdf"', "typed Overview PDF export invoke"],
