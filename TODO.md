@@ -800,7 +800,7 @@ Do **not** analyze/fix findings opportunistically while the capture campaign is 
   - [x] D24.4 source: [exact closed-session ID Undo for 5 seconds](work-log/2026-12-28-m11-p0a-short-session-undo.md) · eb84b713; native monotonic deadline after write lock, nonblocking notices Main/Focus/Floating, no Done undo or next-task stop, committed invalidation. Definitions NOT RUN. P7 must switch period totals/exports to time_basis together.
 - [ ] P0b · Shared history editor, transaction checks and Undo on W3b and P0a.
   - [x] D24.2–3 source: [common history and interval editor](work-log/2026-12-28-m11-p0b-history-admission-editor.md) · 0c5f8753; Board, Focus, Reports; exact second inputs, offset selection, positive duration and global work/break overlap guard under write transaction. Regression definitions NOT RUN.
-  - [ ] D24.6 general last-mutation Undo with CAS, provenance and adjustment restoration. Committed invalidation wired; short-session Undo is D24.4, not a substitute.
+  - [ ] D24.6 general last-mutation Undo: [session Undo source](https://github.com/MariosGiannakaras/Narro/commit/12791a29bee39f252380f4996dde6b646993a2d0) implements session Add/Edit/Delete with native receipt, CAS, provenance, interval and automatic floor adjustment restoration, shared controls and committed invalidation; direct manual adjustment Undo, unclaimed break boundary handling and mounted regression definitions remain. NOT RUN; short-session Undo is D24.4, not a substitute.
 - [ ] P1 · Board and Focus scheduling, manual lane recovery, Do Date, Deadline, reminders and Snooze.
 - [ ] P2a · Tags, quick entry and selection. P5a can proceed independently.
 - [ ] P5a · List and folder form, hierarchy and Home.
