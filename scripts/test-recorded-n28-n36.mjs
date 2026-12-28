@@ -125,7 +125,9 @@ assert.equal(dismiss,2);
 // N36: same actual Focus handler dispatches the existing authoritative
 // skip_break IPC; feedback follows the returned timer state across boundaries.
 const feedback=productionArrow("src/FocusLiveActions.tsx","skipBreakFeedback",{});
-const payload={runtime:{timer:{state:"paused"}}};
+const payload={change:{type:"break_skipped"},runtime:{timer:{state:"paused"}}};
+assert.equal(feedback({change:null,runtime:{timer:{state:"running",task_id:"other"}}}),
+  "Break already ended. Timer refreshed.");
 assert.equal(feedback(payload),"Break skipped. Work paused.");
 assert.equal(feedback({runtime:{timer:{state:"overtime_paused"}}}),"Break skipped. Work paused.");
 assert.equal(feedback({runtime:{timer:{state:"running"}}}),"Break ended. Work resumed.");

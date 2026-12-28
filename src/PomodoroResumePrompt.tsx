@@ -44,7 +44,7 @@ export function PomodoroResumePrompt() {
     setResuming(true);
     setResumeError(null);
     try {
-      const resumed = await resumeTimer();
+      const resumed = await resumeTimer(payload);
       setPayload((current) => applyTimerSessionProjection(current, resumed));
     } catch (failure: unknown) {
       setResumeError(formatInvokeError(failure));

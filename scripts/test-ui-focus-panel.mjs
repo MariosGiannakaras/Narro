@@ -164,11 +164,11 @@ for (const [haystack, needle, label] of [
   [actions, "assertExpectedLiveTask(authoritative, task.id)", "stale live-task guard"],
   [actions, 'task.scheduledLocalTime === null || task.isOverdue', "Focus eligibility projection for next task"],
   [actions, "switchTimerTask(next.id", "single authoritative Skip switch"],
-  [actions, ": await skipTimerTask();", "Skip idle fallback when no next task exists"],
-  [actions, "const completed = await completeTimerTask();", "authoritative Done completion boundary"],
+  [actions, ": await skipTimerTask(task.id, timer);", "Skip idle fallback when no next task exists"],
+  [actions, "const completed = await completeTimerTask(task.id, timer);", "authoritative Done completion boundary"],
   [actions, "compact: !showSuccessScreen", "explicit post-Done choices with either preference"],
   [actions, "Completion has already committed", "committed completion retry safety"],
-  [actions, "startManualBreakTimer(defaultBreakMs)", "persisted authoritative manual Break boundary"],
+  [actions, "startManualBreakTimer(defaultBreakMs, timer)", "persisted authoritative manual Break boundary"],
   [actions, "skipBreakTimer", "Resume from break via authoritative break skip"],
   [actions, "pauseTimer", "authoritative Pause boundary"],
   [actions, "resumeTimer", "authoritative Resume boundary"],
@@ -230,13 +230,13 @@ for (const [haystack, needle, label] of [
   [timerApi, "await emitBoardInvalidated();", "cross-window timer mutation invalidation"],
   [timerApi, 'invoke<TimerSessionPayload>("timer_session_snapshot")', "authoritative Rust snapshot sampling"],
   [timerApi, 'committedTimerMutation("timer_start_task"', "typed task-start committed mutation"],
-  [timerApi, 'committedTimerMutation("timer_pause")', "typed pause committed mutation"],
-  [timerApi, 'committedTimerMutation("timer_resume")', "typed resume committed mutation"],
-  [timerApi, 'committedTimerMutation("timer_extend")', "typed Time's Up Extend committed mutation"],
+  [timerApi, 'committedTimerMutation("timer_pause", { expected: expectedWork(source?.runtime.timer.task_id, source) })', "typed pause committed mutation"],
+  [timerApi, 'committedTimerMutation("timer_resume", { expected: expectedWork(source?.runtime.timer.task_id, source) })', "typed resume committed mutation"],
+  [timerApi, 'committedTimerMutation("timer_extend", { expected: expectedWork(source?.runtime.timer.task_id, source) })', "typed Time's Up Extend committed mutation"],
   [timerApi, 'committedTimerMutation("timer_start_manual_break"', "typed manual-break committed mutation"],
-  [timerApi, 'committedTimerMutation("timer_skip_break")', "typed break-skip committed mutation"],
-  [timerApi, 'committedTimerMutation("timer_complete_task")', "typed completion committed mutation"],
-  [timerApi, 'committedTimerMutation("timer_skip_task")', "typed skip fallback committed mutation"],
+  [timerApi, 'committedTimerMutation("timer_skip_break", { sessionId })', "typed break-skip committed mutation"],
+  [timerApi, 'committedTimerMutation("timer_complete_task", { expected: expectedWork(taskId, source) })', "typed completion committed mutation"],
+  [timerApi, 'committedTimerMutation("timer_skip_task", { expected: expectedWork(taskId, source) })', "typed skip fallback committed mutation"],
   [timerApi, 'committedTimerMutation("timer_switch_task"', "typed task-switch committed mutation"],
   [timerApi, 'committedTimerMutation("timer_set_estimate"', "typed paused EST committed mutation"],
   [timerApi, 'committedTimerMutation("timer_set_time_taken"', "typed paused Time Taken committed mutation"],
@@ -357,7 +357,7 @@ invariant(panel.includes("completeListBoardTask({"), "ordinary Focus completion 
 invariant(panel.includes("permanentlyDeleteListBoardTask({"), "ordinary Focus delete must reuse the confirmed permanent-delete boundary");
 invariant(panel.includes("<TaskScheduleDialog"), "ordinary Focus scheduling must reuse the validated scheduling boundary");
 invariant(panel.includes("<TaskNotes"), "ordinary Focus Notes must reuse the validated Notes boundary");
-invariant(panel.includes("switchTimerTask(task.id, mode)"), "Rocket Make Live must use the authoritative timer/session switch");
+invariant(panel.includes("switchTimerTask(task.id, mode, timer)"), "Rocket Make Live must use the authoritative timer/session switch");
 invariant(
   panel.includes("if (fixtureMode || !presentationActive || mutationPendingTaskId !== null) return;"),
   "inactive/prepainting Focus Panel must not execute Make Live mutations",
@@ -400,6 +400,7 @@ invariant(pkg.scripts["preflight:frontend"].includes("npm run test:ui-focus-pane
 invariant(pkg.scripts["test:visual-regression:windows"].includes("capture-focus-panel-fixtures.ps1"), "Focus Panel capture is not in Windows visual regression");
 invariant(pkg.scripts["test:visual-regression:windows"].includes("validate-focus-panel-captures.mjs"), "Focus Panel visual validation is not in Windows visual regression");
 
+await import("./test-timer-session-identity.mjs");
 await import("./test-focus-panel-single-flight.mjs");
 await import("./test-focus-panel-shared-mutation-owners.mjs");
 await import("./test-focus-automatic-completion-handoff.mjs");

@@ -49,7 +49,7 @@ for (const [haystack, needle, label] of [
   [search, 'data-search-match="true"', "A8 search matched-text highlighting"],
   [main, "<PomodoroResumePrompt />", "A9 normal-main resume prompt"],
   [prompt, "payload?.awaitingResume", "A9 authoritative awaiting-resume state"],
-  [prompt, "resumeTimer()", "A9 authoritative resume mutation"],
+  [prompt, "resumeTimer(payload)", "A9 authoritative resume mutation"],
   [boardProjection, "done_month_completion_count", "A19 Rust local-month projection"],
   [board, "completed this month", "A19 Done monthly presentation"],
 ]) {

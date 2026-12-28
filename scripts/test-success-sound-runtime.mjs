@@ -20,7 +20,7 @@ for (const required of [
 }
 
 invariant(
-  liveActions.indexOf("const completed = await completeTimerTask()")
+  liveActions.indexOf("const completed = await completeTimerTask(task.id, timer)")
     < liveActions.indexOf("const celebration = preferences.snapshot?.celebration"),
   "success sound must only run after authoritative completion commits",
 );

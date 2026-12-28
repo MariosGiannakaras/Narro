@@ -49,7 +49,8 @@ function harness({ next = true, successScreen = false, failReadback = false } = 
     focusModeForTask: () => ({ kind: "count_up" }),
     target: { kind: "list", id: "list1" },
     task,
-    completeTimerTask: () => { completeCount++; events.push("complete-request"); return completedCall.promise; },
+    timer: authoritative,
+    completeTimerTask: (id, source) => { assert.equal(id, task.id); assert.equal(source, authoritative); completeCount++; events.push("complete-request"); return completedCall.promise; },
     startTimerTask: (taskId) => {
       assert.equal(taskId, "next-2");
       startCount++;

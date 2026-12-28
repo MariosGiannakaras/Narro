@@ -866,6 +866,11 @@ export function FocusPanel({
     setError(null);
     try {
       const authoritative = await snapshotTimerSession();
+      if (!timer || timer.runtime.open_session_id !== authoritative.runtime.open_session_id
+        || timer.runtime.timer.task_id !== authoritative.runtime.timer.task_id) {
+        setTimer((current) => applyTimerSessionProjection(current, authoritative));
+        throw new Error("The live task changed. Check the current timer before switching.");
+      }
       if (authoritative.runtime.timer.state === "break") {
         throw new Error("Resume work before switching the live task.");
       }
@@ -873,7 +878,7 @@ export function FocusPanel({
       const payload = authoritative.runtime.timer.task_id === null
         || authoritative.runtime.timer.state === "idle"
         ? await startTimerTask(task.id, mode)
-        : await switchTimerTask(task.id, mode);
+        : await switchTimerTask(task.id, mode, timer);
       setTimer((current) => applyTimerSessionProjection(current, payload));
       setNotesTaskId(null);
       setSubtasksTaskId(null);

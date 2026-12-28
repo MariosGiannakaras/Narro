@@ -241,8 +241,8 @@ export function startTimerTask(taskId: string, mode: TimerMode): Promise<TimerSe
   return committedTimerMutation("timer_start_task", { taskId, mode });
 }
 
-export function pauseTimer(): Promise<TimerSessionPayload> {
-  return committedTimerMutation("timer_pause");
+export async function pauseTimer(source: TimerSessionPayload | null): Promise<TimerSessionPayload> {
+  return committedTimerMutation("timer_pause", { expected: expectedWork(source?.runtime.timer.task_id, source) });
 }
 
 export function pauseTimerForFocusHome(): Promise<TimerSessionPayload | null> {
@@ -256,43 +256,67 @@ export function resumeTimerFromFocusHome(resumeNonce?: string): Promise<TimerSes
   );
 }
 
-export function resumeTimer(): Promise<TimerSessionPayload> {
-  return committedTimerMutation("timer_resume");
+export async function resumeTimer(source: TimerSessionPayload | null): Promise<TimerSessionPayload> {
+  return committedTimerMutation("timer_resume", { expected: expectedWork(source?.runtime.timer.task_id, source) });
 }
 
-export function extendTimer(): Promise<TimerSessionPayload> {
-  return committedTimerMutation("timer_extend");
+export async function extendTimer(source: TimerSessionPayload | null): Promise<TimerSessionPayload> {
+  return committedTimerMutation("timer_extend", { expected: expectedWork(source?.runtime.timer.task_id, source) });
 }
 
 export function startPostCompletionBreak(taskId: string): Promise<TimerSessionPayload> {
   return committedTimerMutation("timer_start_post_completion_break", { taskId });
 }
 
-export function startManualBreakTimer(durationMs: number): Promise<TimerSessionPayload> {
+export async function startManualBreakTimer(durationMs: number, source: TimerSessionPayload): Promise<TimerSessionPayload> {
   if (!Number.isSafeInteger(durationMs) || durationMs <= 0) {
     return Promise.reject(new Error("Manual break duration must be a positive safe integer."));
   }
-  return committedTimerMutation("timer_start_manual_break", { durationMs });
+  return committedTimerMutation("timer_start_manual_break", {
+    durationMs, expected: expectedWork(source.runtime.timer.task_id, source),
+  });
 }
 
 export function skipPostCompletionBreak(sessionId: string): Promise<TimerSessionPayload> {
   return committedTimerMutation("timer_skip_post_completion_break", { sessionId });
 }
 
-export function skipBreakTimer(): Promise<TimerSessionPayload> {
-  return committedTimerMutation("timer_skip_break");
+export async function skipBreakTimer(source: TimerSessionPayload): Promise<TimerSessionPayload> {
+  const { open_session_id: sessionId, timer } = source.runtime;
+  if (!sessionId || timer.state !== "break" || (timer.break_kind !== "manual" && timer.break_kind !== "pomodoro")) {
+    throw new Error("The break changed. Check the current timer before trying again.");
+  }
+  return committedTimerMutation("timer_skip_break", { sessionId });
 }
 
-export function completeTimerTask(): Promise<TimerSessionPayload> {
-  return committedTimerMutation("timer_complete_task");
+// Use the identity captured with the user's action. A newer snapshot can
+// refer to another run of the same task and must not retarget the command.
+function expectedWork(taskId: string | null | undefined, source: TimerSessionPayload | null) {
+  const sessionId = source?.runtime.open_session_id;
+  if (!source || !taskId || !sessionId || source.runtime.timer.task_id !== taskId
+    || source.runtime.timer.state === "idle" || source.runtime.timer.state === "break") {
+    throw new Error("The active session changed. Check the current task before trying again.");
+  }
+  return { taskId, sessionId };
 }
 
-export function skipTimerTask(): Promise<TimerSessionPayload> {
-  return committedTimerMutation("timer_skip_task");
+export async function completeTimerTask(taskId: string, source: TimerSessionPayload | null): Promise<TimerSessionPayload> {
+  return committedTimerMutation("timer_complete_task", { expected: expectedWork(taskId, source) });
 }
 
-export function switchTimerTask(taskId: string, mode: TimerMode): Promise<TimerSessionPayload> {
-  return committedTimerMutation("timer_switch_task", { taskId, mode });
+export async function skipTimerTask(taskId: string, source: TimerSessionPayload): Promise<TimerSessionPayload> {
+  return committedTimerMutation("timer_skip_task", { expected: expectedWork(taskId, source) });
+}
+
+export async function switchTimerTask(
+  taskId: string,
+  mode: TimerMode,
+  source: TimerSessionPayload | null,
+  sourceTaskId = source?.runtime.timer.task_id,
+): Promise<TimerSessionPayload> {
+  return committedTimerMutation("timer_switch_task", {
+    taskId, mode, expected: expectedWork(sourceTaskId, source),
+  });
 }
 
 export function setPausedTimerEstimate(

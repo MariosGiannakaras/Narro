@@ -424,7 +424,7 @@ invariant(
 invariant(themePanel.includes("beforeGeneral") && themePanel.includes("generalChildren"), "Preferences composition slots are missing");
 
 invariant(!liveActions.includes("DEFAULT_MANUAL_BREAK_MS"), "manual break must no longer use the M7 hard-coded default");
-invariant(liveActions.includes("startManualBreakTimer(defaultBreakMs)"), "Start Break must use persisted defaultBreakSeconds");
+invariant(liveActions.includes("startManualBreakTimer(defaultBreakMs, timer)"), "Start Break must use persisted defaultBreakSeconds");
 invariant(liveActions.includes("usePreferenceSettingsProjection(fixtureMode)"), "Focus actions must receive live Preferences updates");
 invariant(focusPanel.includes("scrollingTitleEnabled = preferences.snapshot?.focus.scrollingTitle"), "Focus scrolling-title preference is not live");
 invariant(focusPanel.includes("hideTaskTimes = preferences.snapshot?.general.hideTaskTimes"), "Focus hide-times preference is not live");

@@ -98,6 +98,26 @@ struct FocusHomePauseLease {
     session_id: SessionId,
 }
 
+// A task can be stopped and restarted before a delayed WebView action arrives.
+// Timer revisions can advance normally, so bind the action to the work session.
+#[derive(Clone, Copy, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExpectedWorkSession {
+    task_id: TaskId,
+    session_id: SessionId,
+}
+
+impl ExpectedWorkSession {
+    fn matches(self, payload: &TimerSessionPayload) -> bool {
+        payload.runtime.timer.task_id == Some(self.task_id)
+            && payload.runtime.open_session_id == Some(self.session_id)
+            && !matches!(
+                payload.runtime.timer.state,
+                TimerStateKind::Idle | TimerStateKind::Break
+            )
+    }
+}
+
 pub struct TimerService {
     time_taken_invalidation: crate::persistence::live_time_taken_projection::TimeTakenInvalidation,
     state: Mutex<TimerServiceState>,
@@ -431,10 +451,6 @@ impl TimerService {
         })
     }
 
-    pub fn pause(&self, app_handle: &tauri::AppHandle) -> CommandResult<TimerSessionPayload> {
-        self.transition(app_handle, TimerController::pause)
-    }
-
     fn next_focus_home_pause_nonce(&self) -> CommandResult<u64> {
         self.focus_home_pause_nonce
             .try_update(
@@ -559,14 +575,6 @@ impl TimerService {
         )
     }
 
-    pub fn resume(&self, app_handle: &tauri::AppHandle) -> CommandResult<TimerSessionPayload> {
-        self.transition(app_handle, TimerController::resume)
-    }
-
-    pub fn extend(&self, app_handle: &tauri::AppHandle) -> CommandResult<TimerSessionPayload> {
-        self.transition(app_handle, TimerController::extend)
-    }
-
     pub fn start_post_completion_break(
         &self,
         app_handle: &tauri::AppHandle,
@@ -577,47 +585,28 @@ impl TimerService {
         })
     }
 
-    pub fn start_manual_break(
+    fn transition_work<F>(
         &self,
         app_handle: &tauri::AppHandle,
-        duration_ms: u64,
-    ) -> CommandResult<TimerSessionPayload> {
-        self.transition(app_handle, |controller, now_ms, wall_time| {
-            controller.start_manual_break(duration_ms, now_ms, wall_time)
-        })
-    }
-
-    pub fn finish_break(
-        &self,
-        app_handle: &tauri::AppHandle,
-    ) -> CommandResult<TimerSessionPayload> {
-        self.transition(app_handle, TimerController::finish_break)
-    }
-
-    pub fn skip_break(&self, app_handle: &tauri::AppHandle) -> CommandResult<TimerSessionPayload> {
-        self.transition(app_handle, TimerController::skip_break)
-    }
-
-    pub fn complete_task(
-        &self,
-        app_handle: &tauri::AppHandle,
-    ) -> CommandResult<TimerSessionPayload> {
-        self.transition(app_handle, TimerController::complete_task)
-    }
-
-    pub fn skip_task(&self, app_handle: &tauri::AppHandle) -> CommandResult<TimerSessionPayload> {
-        self.transition(app_handle, TimerController::skip_task)
-    }
-
-    pub fn switch_task(
-        &self,
-        app_handle: &tauri::AppHandle,
-        task_id: TaskId,
-        mode: TimerMode,
-    ) -> CommandResult<TimerSessionPayload> {
-        self.transition(app_handle, |controller, now_ms, wall_time| {
-            controller.switch_task(task_id, mode, now_ms, wall_time)
-        })
+        expected: ExpectedWorkSession,
+        transition: F,
+    ) -> CommandResult<TimerSessionPayload>
+    where
+        F: FnOnce(
+            &mut TimerController,
+            u64,
+            &str,
+        ) -> Result<TimerSessionPayload, TimerControllerError>,
+    {
+        // transition_if advances due boundaries and checks identity while
+        // holding the same mutex used to commit the controller mutation.
+        self.transition_if(app_handle, |payload| expected.matches(payload), transition)?
+            .ok_or_else(|| {
+                CommandError::new(
+                    "STALE_WORK_SESSION",
+                    "The active session changed. Check the current task before trying again.",
+                )
+            })
     }
 
     pub fn set_estimate_while_paused(
@@ -725,29 +714,35 @@ impl TimerService {
         observe_timed_alerts_best_effort(effects_connection, &before_transition, false, &wall_time);
         let mut timed_alerts = claim_timed_alerts_best_effort(effects_connection, &wall_time);
 
-        if !predicate(&before_transition) {
-            let pending = claim_notifications_best_effort(effects_connection, &wall_time);
-            drop(state);
-            reports.publish();
-            submit_claimed_timed_alerts(app_handle, timed_alerts);
-            submit_claimed_notifications(app_handle, pending);
-            return Ok(None);
-        }
-
-        trace.stage("apply-authoritative-transition");
-        let payload =
-            transition(controller, now_ms, &wall_time).map_err(CommandError::timer_operation)?;
-        trace.stage("reconcile-after-commit");
-        *observed_ms = now_ms;
-        *recovered_awaiting_resume &= is_paused_pomodoro_projection(&payload);
-        reconcile_timed_alert_transition_best_effort(effects_connection, &payload, &wall_time);
-        timed_alerts.extend(claim_timed_alerts_best_effort(
-            effects_connection,
-            &wall_time,
-        ));
-        trace.stage("decorate-after-commit");
-        let payload =
-            decorate_timer_payload(effects_connection, payload, *recovered_awaiting_resume)?;
+        // A claim is durable. Rejection, a stale action and success must all
+        // drain prior deliveries once, after releasing the controller lock.
+        let result = if predicate(&before_transition) {
+            trace.stage("apply-authoritative-transition");
+            transition(controller, now_ms, &wall_time)
+                .map_err(CommandError::timer_operation)
+                .map(|payload| {
+                    trace.stage("reconcile-after-commit");
+                    *observed_ms = now_ms;
+                    *recovered_awaiting_resume &= is_paused_pomodoro_projection(&payload);
+                    reconcile_timed_alert_transition_best_effort(
+                        effects_connection,
+                        &payload,
+                        &wall_time,
+                    );
+                    timed_alerts.extend(claim_timed_alerts_best_effort(
+                        effects_connection,
+                        &wall_time,
+                    ));
+                    trace.stage("decorate-after-commit");
+                    Some(committed_projection(
+                        effects_connection,
+                        payload,
+                        *recovered_awaiting_resume,
+                    ))
+                })
+        } else {
+            Ok(None)
+        };
         let pending = claim_notifications_best_effort(effects_connection, &wall_time);
         trace.stage("publish-after-lock-release");
         drop(state);
@@ -758,12 +753,14 @@ impl TimerService {
             "after-lock-release",
         );
 
-        if payload.change.is_some() {
-            report_timer_change(app_handle, &payload);
+        if let Ok(Some(payload)) = &result {
+            if payload.change.is_some() {
+                report_timer_change(app_handle, payload);
+            }
         }
         submit_claimed_timed_alerts(app_handle, timed_alerts);
         submit_claimed_notifications(app_handle, pending);
-        Ok(Some(payload))
+        result
     }
 
     // A worker can be preempted before taking the mutex. Sampling first would
@@ -939,27 +936,57 @@ fn record_time_taken_history_projection(
     Ok(())
 }
 
+fn resume_hint(
+    effects_connection: &Connection,
+    payload: &TimerSessionPayload,
+    recovered_awaiting_resume: bool,
+) -> CommandResult<bool> {
+    if !is_paused_pomodoro_projection(payload) {
+        return Ok(false);
+    }
+    if recovered_awaiting_resume {
+        return Ok(true);
+    }
+    match payload.runtime.open_session_id {
+        Some(id) => {
+            awaiting_resume_for_open_work_session(effects_connection, id).map_err(effect_error)
+        }
+        None => Ok(false),
+    }
+}
+
 fn decorate_timer_payload(
     effects_connection: &Connection,
     mut payload: TimerSessionPayload,
     recovered_awaiting_resume: bool,
 ) -> CommandResult<TimerSessionPayload> {
-    payload.awaiting_resume = if is_paused_pomodoro_projection(&payload) {
-        if recovered_awaiting_resume {
-            true
-        } else {
-            match payload.runtime.open_session_id {
-                Some(session_id) => {
-                    awaiting_resume_for_open_work_session(effects_connection, session_id)
-                        .map_err(effect_error)?
-                }
-                None => false,
-            }
-        }
-    } else {
-        false
-    };
+    payload.awaiting_resume = resume_hint(effects_connection, &payload, recovered_awaiting_resume)?;
     Ok(payload)
+}
+
+// An optional hint read must not turn a committed timer transition into
+// a retryable command error. Explicit snapshots still report read failures.
+fn committed_projection(
+    effects_connection: &Connection,
+    mut payload: TimerSessionPayload,
+    recovered_awaiting_resume: bool,
+) -> TimerSessionPayload {
+    payload.awaiting_resume = resume_hint(effects_connection, &payload, recovered_awaiting_resume)
+        .unwrap_or_else(|error| {
+            eprintln!(
+                "Timer revision {} committed. Resume hint unavailable ({})",
+                payload.revision, error.code
+            );
+            matches!(
+                &payload.change,
+                Some(TimerSessionChange::AutomaticBoundary {
+                    previous_state: TimerStateKind::Break,
+                    current_state: TimerStateKind::Paused,
+                    ..
+                })
+            )
+        });
+    payload
 }
 
 fn checkpoint_runtime_before_exit<F>(
@@ -1036,7 +1063,7 @@ where
             .map_err(CommandError::timer_operation)?;
         *observed_ms = boundary_ms;
         if let Some(payload) = changed {
-            let payload = decorate_timer_payload(effects_connection, payload, false)?;
+            let payload = committed_projection(effects_connection, payload, false);
             report(&payload);
         }
     }
@@ -1046,7 +1073,7 @@ where
             .advance(now_ms, wall_time)
             .map_err(CommandError::timer_operation)?
         {
-            let payload = decorate_timer_payload(effects_connection, payload, false)?;
+            let payload = committed_projection(effects_connection, payload, false);
             report(&payload);
         }
         *observed_ms = now_ms;
@@ -1250,10 +1277,11 @@ pub fn timer_start_task(
 
 #[tauri::command(rename_all = "camelCase")]
 pub fn timer_pause(
+    expected: ExpectedWorkSession,
     timer_service: State<'_, TimerService>,
     app_handle: tauri::AppHandle,
 ) -> CommandResult<TimerSessionPayload> {
-    timer_service.pause(&app_handle)
+    timer_service.transition_work(&app_handle, expected, TimerController::pause)
 }
 
 #[tauri::command(rename_all = "camelCase")]
@@ -1282,18 +1310,20 @@ pub fn timer_resume_focus_home_pause(
 
 #[tauri::command(rename_all = "camelCase")]
 pub fn timer_resume(
+    expected: ExpectedWorkSession,
     timer_service: State<'_, TimerService>,
     app_handle: tauri::AppHandle,
 ) -> CommandResult<TimerSessionPayload> {
-    timer_service.resume(&app_handle)
+    timer_service.transition_work(&app_handle, expected, TimerController::resume)
 }
 
 #[tauri::command(rename_all = "camelCase")]
 pub fn timer_extend(
+    expected: ExpectedWorkSession,
     timer_service: State<'_, TimerService>,
     app_handle: tauri::AppHandle,
 ) -> CommandResult<TimerSessionPayload> {
-    timer_service.extend(&app_handle)
+    timer_service.transition_work(&app_handle, expected, TimerController::extend)
 }
 
 #[tauri::command(rename_all = "camelCase")]
@@ -1307,19 +1337,52 @@ pub fn timer_start_post_completion_break(
 
 #[tauri::command(rename_all = "camelCase")]
 pub fn timer_start_manual_break(
+    expected: ExpectedWorkSession,
     timer_service: State<'_, TimerService>,
     app_handle: tauri::AppHandle,
     duration_ms: u64,
 ) -> CommandResult<TimerSessionPayload> {
-    timer_service.start_manual_break(&app_handle, duration_ms)
+    timer_service.transition_work(&app_handle, expected, |controller, now_ms, wall_time| {
+        controller.start_manual_break(duration_ms, now_ms, wall_time)
+    })
+}
+
+fn matches_task_break(payload: &TimerSessionPayload, session_id: SessionId) -> bool {
+    payload.runtime.open_session_id == Some(session_id)
+        && payload.runtime.timer.state == TimerStateKind::Break
+        && matches!(
+            payload.runtime.timer.break_kind,
+            Some(BreakKind::Manual | BreakKind::Pomodoro)
+        )
+}
+
+// A natural boundary may have already restored Work. Preserve its actual
+// outcome without skipping a second break that started while IPC was queued.
+fn current_after_break(service: &TimerService) -> CommandResult<TimerSessionPayload> {
+    let current = service.snapshot()?;
+    if current.runtime.timer.state == TimerStateKind::Break {
+        return Err(CommandError::new(
+            "STALE_BREAK_SESSION",
+            "A different break is active. Check the timer before trying again.",
+        ));
+    }
+    Ok(current)
 }
 
 #[tauri::command(rename_all = "camelCase")]
 pub fn timer_finish_break(
+    session_id: SessionId,
     timer_service: State<'_, TimerService>,
     app_handle: tauri::AppHandle,
 ) -> CommandResult<TimerSessionPayload> {
-    timer_service.finish_break(&app_handle)
+    match timer_service.transition_if(
+        &app_handle,
+        |payload| matches_task_break(payload, session_id),
+        TimerController::finish_break,
+    )? {
+        Some(ended) => Ok(ended),
+        None => current_after_break(&timer_service),
+    }
 }
 
 #[tauri::command(rename_all = "camelCase")]
@@ -1345,37 +1408,50 @@ pub fn timer_skip_post_completion_break(
 
 #[tauri::command(rename_all = "camelCase")]
 pub fn timer_skip_break(
+    session_id: SessionId,
     timer_service: State<'_, TimerService>,
     app_handle: tauri::AppHandle,
 ) -> CommandResult<TimerSessionPayload> {
-    timer_service.skip_break(&app_handle)
+    match timer_service.transition_if(
+        &app_handle,
+        |payload| matches_task_break(payload, session_id),
+        TimerController::skip_break,
+    )? {
+        Some(ended) => Ok(ended),
+        None => current_after_break(&timer_service),
+    }
 }
 
 #[tauri::command(rename_all = "camelCase")]
 pub fn timer_complete_task(
+    expected: ExpectedWorkSession,
     timer_service: State<'_, TimerService>,
     app_handle: tauri::AppHandle,
 ) -> CommandResult<TimerSessionPayload> {
-    timer_service.complete_task(&app_handle)
+    timer_service.transition_work(&app_handle, expected, TimerController::complete_task)
 }
 
 #[tauri::command(rename_all = "camelCase")]
 pub fn timer_skip_task(
+    expected: ExpectedWorkSession,
     timer_service: State<'_, TimerService>,
     app_handle: tauri::AppHandle,
 ) -> CommandResult<TimerSessionPayload> {
-    timer_service.skip_task(&app_handle)
+    timer_service.transition_work(&app_handle, expected, TimerController::skip_task)
 }
 
 #[tauri::command(rename_all = "camelCase")]
 pub fn timer_switch_task(
+    expected: ExpectedWorkSession,
     timer_service: State<'_, TimerService>,
     app_handle: tauri::AppHandle,
     task_id: String,
     mode: TimerMode,
 ) -> CommandResult<TimerSessionPayload> {
     let task_id = parse_task_id(&task_id)?;
-    timer_service.switch_task(&app_handle, task_id, mode)
+    timer_service.transition_work(&app_handle, expected, |controller, now_ms, wall_time| {
+        controller.switch_task(task_id, mode, now_ms, wall_time)
+    })
 }
 
 #[tauri::command(rename_all = "camelCase")]
@@ -1459,6 +1535,71 @@ mod tests {
 
     const T0: &str = "2026-09-05T12:00:00Z";
     const T6: &str = "2026-09-05T12:00:06Z";
+
+    #[test]
+    fn failed_hint_lookup_preserves_committed_pause_and_reports_explicit_read_errors() {
+        let (mut controller, effects, task_id, path) = fixture();
+        let mode = TimerMode::Pomodoro {
+            work_ms: 10_000,
+            break_ms: 5_000,
+        };
+        controller.start_task(task_id, mode, 0, T0).unwrap();
+        let paused = controller.pause(1500, T0).unwrap();
+        let missing_tables = Connection::open_in_memory().unwrap();
+        assert!(decorate_timer_payload(&missing_tables, paused.clone(), false).is_err());
+        let published = committed_projection(&missing_tables, paused.clone(), false);
+        assert_eq!(published, paused);
+        let mut automatic = paused;
+        automatic.change = Some(TimerSessionChange::AutomaticBoundary {
+            previous_state: TimerStateKind::Break,
+            current_state: TimerStateKind::Paused,
+            closed_session_id: None,
+            opened_session_id: automatic.runtime.open_session_id,
+        });
+        assert!(committed_projection(&missing_tables, automatic, false).awaiting_resume);
+        drop(effects);
+        drop(controller);
+        fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn delayed_work_action_never_targets_a_replacement_session() {
+        let (mut controller, effects, task_id, path) = fixture();
+        let initial = controller
+            .start_task(task_id, TimerMode::CountUp, 0, T0)
+            .unwrap();
+        let expected = ExpectedWorkSession {
+            task_id,
+            session_id: initial.runtime.open_session_id.unwrap(),
+        };
+        assert!(expected.matches(&initial));
+        let paused = controller.pause(1500, T0).unwrap();
+        assert!(expected.matches(&paused));
+        let mut changed = paused.clone();
+        changed.runtime.timer.task_id = Some(TaskId::generate());
+        assert!(!expected.matches(&changed));
+        changed.runtime.timer.task_id = Some(task_id);
+        changed.runtime.timer.state = TimerStateKind::Break;
+        assert!(!expected.matches(&changed));
+        changed.runtime.timer.break_kind = Some(BreakKind::Manual);
+        assert!(matches_task_break(&changed, expected.session_id));
+        assert!(!matches_task_break(&changed, SessionId::generate()));
+        changed.runtime.timer.break_kind = Some(BreakKind::PostCompletion);
+        assert!(!matches_task_break(&changed, expected.session_id));
+        let idle = controller.skip_task(2000, T6).unwrap();
+        assert!(!expected.matches(&idle));
+        let restarted = controller
+            .start_task(task_id, TimerMode::CountUp, 6000, T6)
+            .unwrap();
+        assert!(!expected.matches(&restarted));
+        assert_eq!(
+            get_open_session(&effects).unwrap().unwrap().id,
+            restarted.runtime.open_session_id.unwrap()
+        );
+        drop(effects);
+        drop(controller);
+        fs::remove_file(path).unwrap();
+    }
 
     #[test]
     fn paused_history_receipt_reaches_event_publication_once_and_preserves_resume_policy() {

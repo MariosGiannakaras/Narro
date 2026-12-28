@@ -141,7 +141,7 @@ for (const required of [
   "duplicateListBoardTask({",
   "completeListBoardTask({",
   "permanentlyDeleteListBoardTask({",
-  "completeTimerTask()",
+  "completeTimerTask(task.id, timerPayload)",
   'data-task-delete-confirm="inline"',
 ]) {
   if (!(component + taskCard).includes(required)) {

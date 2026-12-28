@@ -174,7 +174,7 @@ for (const action of ["break", "notes", "pause-resume", "skip", "done", "return-
   invariant(actions.includes(`action="${action}"`), `expanded action ${action} is missing`);
 }
 invariant(
-  actions.includes('action="extend"') && actions.includes('run("extend", extendTimer'),
+  actions.includes('action="extend"') && actions.includes('run("extend", () => extendTimer(timer)'),
   "Floating Time's Up Extend control must retain the authoritative Extend mutation",
 );
 invariant(

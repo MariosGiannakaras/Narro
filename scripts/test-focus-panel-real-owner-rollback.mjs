@@ -54,7 +54,7 @@ function harness() {
     setNotesTaskId:()=>{},
     setSubtasksTaskId:()=>{},
     formatInvokeError:error=>String(error.message??error),
-    snapshotTimerSession:async()=>timer,
+    timer, snapshotTimerSession:async()=>timer,
     focusModeForTask:()=>({kind:"count_up"}),
     startTimerTask:async()=>{calls.lives++;return timer;},
     switchTimerTask:async()=>{calls.lives++;return timer;},
@@ -70,6 +70,15 @@ function harness() {
   };
   const handlers=vm.runInNewContext(script,ctx,{timeout:3000});
   return {ctx,calls,...handlers};
+}
+// A stale click must not start a new task after another window went idle.
+{
+  const h = harness();
+  h.ctx.timer = { runtime: { open_session_id: "old", timer: { task_id: "prior", state: "running" } } };
+  await h.makeTaskLive(task);
+  assert.equal(h.calls.lives, 0);
+  assert.match(h.calls.errors.at(-1), /live task changed/);
+  assert.equal(h.ctx.focusMutationOwnerRef.current, null);
 }
 // Shared production owner blocks sibling actions throughout the native write
 // and its fallible authoritative readback, not just React pending state.

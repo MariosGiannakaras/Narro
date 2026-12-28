@@ -1820,7 +1820,7 @@ export function ListBoard({
     try {
       const liveState = liveStateForTask(timerPayload, task.id);
       if (liveState !== null && liveState !== "idle") {
-        const payload = await completeTimerTask();
+        const payload = await completeTimerTask(task.id, timerPayload);
         setTimerPayload((current) => applyTimerSessionProjection(current, payload));
       } else {
         await completeListBoardTask({ taskId: task.id, listId: task.listId });

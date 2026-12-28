@@ -290,13 +290,15 @@ export function FocusLiveActions({
         : "Break settings are still loading.");
       return;
     }
-    void run("break", () => startManualBreakTimer(defaultBreakMs), "Break started.");
+    void run("break", () => startManualBreakTimer(defaultBreakMs, timer), "Break started.");
   };
 
   const skipBreakFeedback = (committed: TimerSessionPayload): string => {
     // The native timer may have reached the automatic manual-break boundary
     // while the Skip IPC was queued; use its committed outcome, not the UI's
     // stale pre-click Break state. Pomodoro skip stays explicitly paused.
+    // A snapshot is reconciliation only. A different task may already be live.
+    if (committed.change === null) return "Break already ended. Timer refreshed.";
     const committedState = committed.runtime.timer.state;
     if (committedState === "paused" || committedState === "overtime_paused") {
       return "Break skipped. Work paused.";
@@ -310,14 +312,14 @@ export function FocusLiveActions({
   const handlePauseResume = () => {
     const timerState = timer.runtime.timer.state;
     if (timerState === "break") {
-      void run("pause_resume", skipBreakTimer, skipBreakFeedback);
+      void run("pause_resume", () => skipBreakTimer(timer), skipBreakFeedback);
       return;
     }
     if (timerState === "paused" || timerState === "overtime_paused") {
-      void run("pause_resume", resumeTimer, "Task resumed.");
+      void run("pause_resume", () => resumeTimer(timer), "Task resumed.");
       return;
     }
-    void run("pause_resume", pauseTimer, "Task paused.");
+    void run("pause_resume", () => pauseTimer(timer), "Task paused.");
   };
 
   const handleSkip = async () => {
@@ -334,8 +336,8 @@ export function FocusLiveActions({
 
       const next = nextEligibleTask(freshBoard, task.id);
       const payload = next
-        ? await switchTimerTask(next.id, focusModeForTask(authoritative.runtime.timer.mode, next))
-        : await skipTimerTask();
+        ? await switchTimerTask(next.id, focusModeForTask(authoritative.runtime.timer.mode, next), timer, task.id)
+        : await skipTimerTask(task.id, timer);
       applyPayload(payload);
       setNotesExpanded(false);
       setStatus(next ? `Skipped to ${next.title}.` : "Task skipped. No other eligible task is available in this Focus view.");
@@ -369,7 +371,7 @@ export function FocusLiveActions({
         phase: "completing",
       });
       ownsCompletionIntent = Boolean(onAutomaticAdvance);
-      const completed = await completeTimerTask();
+      const completed = await completeTimerTask(task.id, timer);
       // The sound switch is independent from the success-screen presentation.
       // Never play before the authoritative completion transaction commits.
       const celebration = preferences.snapshot?.celebration;
@@ -623,7 +625,7 @@ export function FocusLiveActions({
                 data-focus-action="extend"
                 aria-label="Extend timer"
                 disabled={busy}
-                onClick={() => void run("extend", extendTimer, "Timer extended into overtime.")}
+                onClick={() => void run("extend", () => extendTimer(timer), "Timer extended into overtime.")}
               >
                 <FloatingActionIcon kind="extend" />
                 <span className="focus-panel__live-action-label" aria-hidden="true">Extend</span>
@@ -689,7 +691,7 @@ export function FocusLiveActions({
               label="Extend timer"
               icon="extend"
               disabled={busy}
-              onClick={() => void run("extend", extendTimer, "Timer extended into overtime.")}
+              onClick={() => void run("extend", () => extendTimer(timer), "Timer extended into overtime.")}
             />
           ) : (
             <FloatingActionButton

@@ -61,7 +61,7 @@ export function TimerSessionProjection({ label, compact = false }: TimerSessionP
     setResuming(true);
     setError(null);
     try {
-      const resumed = await resumeTimer();
+      const resumed = await resumeTimer(payload);
       setPayload((current) => applyTimerSessionProjection(current, resumed));
     } catch (failure: unknown) {
       setError(formatInvokeError(failure));
