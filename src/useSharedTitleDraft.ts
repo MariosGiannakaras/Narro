@@ -118,7 +118,8 @@ export function useSharedTitleDraft(binding: Binding | null) {
     retain(session, copy);
     publish(session, { text });
     if (session.view.conflict || session.view.error) return;
-    void session.writer.stage(copy).then(() => retire(session, copy)).catch(failure => {
+    const staged = session.identity.subtaskId === null && text === "" ? null : copy;
+    void session.writer.stage(staged).then(() => retire(session, copy)).catch(failure => {
       if (session.local === copy) publish(session, { error: formatInvokeError(failure), conflict: true });
     });
   };

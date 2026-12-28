@@ -1541,3 +1541,6 @@
   color: var(--color-text-secondary);
   font-weight: var(--font-weight-semibold);
 }
+
+.list-board-task__subtask-draft-notice { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); color: var(--color-text-secondary); overflow-wrap: anywhere; }
+.list-board-task__subtask-draft-notice > span { flex: 1; min-width: 0; }

@@ -146,6 +146,8 @@ type BoardNoteControls = {
 
 type BoardSubtaskControls = {
   panel: SubtaskPanelState | null;
+  createDraft: ReturnType<typeof useSharedTitleDraft>;
+  editDraft: ReturnType<typeof useSharedTitleDraft>;
   canOpen: boolean;
   onToggle: (task: ListBoardTask) => void;
   onCreateValueChange: (value: string) => void;
@@ -730,8 +732,10 @@ function BoardLane({
                   error: taskSubtaskPanel.error,
                   mutable: Boolean(taskSubtaskPanel.snapshot?.mutable),
                   subtasks: taskSubtaskPanel.snapshot?.subtasks ?? [],
-                  createValue: taskSubtaskPanel.createValue,
-                  editor: taskSubtaskPanel.editor,
+                  createValue: subtaskControls!.createDraft.text,
+                  editor: taskSubtaskPanel.editor ? { ...taskSubtaskPanel.editor, value: subtaskControls!.editDraft.text } : null,
+                  createDraft: subtaskControls!.createDraft,
+                  editDraft: subtaskControls!.editDraft,
                   pending: taskSubtaskPanel.pending,
                 }
               : undefined;
@@ -927,6 +931,11 @@ export function ListBoard({
   const scheduleEditorHost = useInlineTaskEditorHost(scheduleEditorTaskId);
   const [notePanelTaskId, setNotePanelTaskId] = useState<string | null>(null);
   const [subtaskPanel, setSubtaskPanel] = useState<SubtaskPanelState | null>(null);
+  const subtaskTextMutationRef = useRef(false);
+  const draftPanel = !fixtureSnapshot && subtaskPanel?.snapshot?.mutable ? subtaskPanel : null;
+  const draftChild = draftPanel?.snapshot?.subtasks.find(child => child.id === draftPanel.editor?.id);
+  const subtaskCreateDraft = useSharedTitleDraft(draftPanel ? { taskId: draftPanel.taskId, listId: draftPanel.listId, subtaskId: null, saved: "" } : null);
+  const subtaskEditDraft = useSharedTitleDraft(draftPanel && draftChild ? { taskId: draftPanel.taskId, listId: draftPanel.listId, subtaskId: draftChild.id, saved: draftChild.title } : null);
   const committedSubtaskRefreshBlockedRef = useRef(false);
   const subtaskProjection = useSubtaskProjection({
     taskId: subtaskPanel?.taskId, listId: subtaskPanel?.listId,
@@ -2034,6 +2043,7 @@ export function ListBoard({
     if (
       !interactionBoardEnabled
       || committedSubtaskRefreshBlockedRef.current
+      || subtaskTextMutationRef.current
       || !subtaskPanel
       || subtaskPanel.loading
       || subtaskPanel.error
@@ -2065,60 +2075,70 @@ export function ListBoard({
   };
 
   const submitSubtaskCreate = async () => {
+    if (!subtaskCreateDraft.ready || subtaskCreateDraft.conflict || subtaskCreateDraft.error) return;
+    const title = subtaskCreateDraft.text.trim();
+    if (!title) return;
     const panel = beginSubtaskMutation();
     if (!panel) return;
-    const title = panel.createValue.trim();
-    if (!title) {
-      setSubtaskPanel((current) => current ? { ...current, pending: false } : current);
-      setMutationError("Subtask title must not be empty.");
-      setMutationStatus("Could not add subtask.");
-      return;
-    }
+    const epoch = targetEpochRef.current;
+    subtaskTextMutationRef.current = true;
     try {
-      await createListBoardSubtask({ taskId: panel.taskId, listId: panel.listId, title });
+      const staged = await subtaskCreateDraft.prepareSave();
+      if (!staged || epoch !== targetEpochRef.current) return;
+      await createListBoardSubtask({
+        taskId: staged.request.taskId, listId: staged.request.listId,
+        title: staged.request.title, draftRevision: staged.request.draftRevision,
+      });
+      staged.committed();
+      if (epoch !== targetEpochRef.current) return;
+      await finishSubtaskCommit(panel, `Added subtask ${title}.`);
     } catch (failure: unknown) {
-      failSubtaskMutation(failure, `Could not add ${title}.`);
-      return;
+      if (epoch === targetEpochRef.current) {
+        failSubtaskMutation(failure, `Could not add ${title}.`);
+        subtaskCreateDraft.refresh();
+      }
+    } finally {
+      subtaskTextMutationRef.current = false;
+      if (epoch === targetEpochRef.current) setSubtaskPanel(current => current?.taskId === panel.taskId && current.listId === panel.listId
+        ? { ...current, pending: false } : current);
     }
-    setSubtaskPanel((current) => current?.taskId === panel.taskId
-      ? { ...current, createValue: "" }
-      : current);
-    await finishSubtaskCommit(panel, `Added subtask ${title}.`);
   };
 
   const submitSubtaskTitleEdit = async () => {
+    if (!subtaskPanel?.editor || !subtaskEditDraft.ready || subtaskEditDraft.conflict || subtaskEditDraft.error) return;
+    const title = subtaskEditDraft.text.trim();
+    if (!title) return;
     const panel = beginSubtaskMutation();
-    if (!panel || !panel.editor) {
-      setSubtaskPanel((current) => current ? { ...current, pending: false } : current);
-      return;
-    }
-    const title = panel.editor.value.trim();
-    if (!title) {
-      setSubtaskPanel((current) => current ? { ...current, pending: false } : current);
-      setMutationError("Subtask title must not be empty.");
-      setMutationStatus("Could not save subtask title.");
-      return;
-    }
-    if (title === panel.editor.expectedTitle) {
-      setSubtaskPanel((current) => current ? { ...current, pending: false, editor: null } : current);
-      return;
-    }
+    if (!panel?.editor) return;
+    const childId = panel.editor.id;
+    const epoch = targetEpochRef.current;
+    subtaskTextMutationRef.current = true;
     try {
-      await updateListBoardSubtaskTitle({
-        subtaskId: panel.editor.id,
-        taskId: panel.taskId,
-        listId: panel.listId,
-        expectedTitle: panel.editor.expectedTitle,
-        title,
-      });
+      if (title === subtaskEditDraft.saved) {
+        if (await subtaskEditDraft.discard() && epoch === targetEpochRef.current) {
+          setSubtaskPanel(current => current?.taskId === panel.taskId && current.editor?.id === childId
+            ? { ...current, editor: null } : current);
+        }
+        return;
+      }
+      const staged = await subtaskEditDraft.prepareSave();
+      if (!staged || epoch !== targetEpochRef.current) return;
+      await updateListBoardSubtaskTitle({ ...staged.request, subtaskId: childId });
+      staged.committed();
+      if (epoch !== targetEpochRef.current) return;
+      setSubtaskPanel(current => current?.taskId === panel.taskId && current.editor?.id === childId
+        ? { ...current, editor: null } : current);
+      await finishSubtaskCommit(panel, `Renamed subtask to ${title}.`);
     } catch (failure: unknown) {
-      failSubtaskMutation(failure, `Could not rename ${panel.editor.expectedTitle}.`);
-      return;
+      if (epoch === targetEpochRef.current) {
+        failSubtaskMutation(failure, "Could not rename subtask.");
+        subtaskEditDraft.refresh();
+      }
+    } finally {
+      subtaskTextMutationRef.current = false;
+      if (epoch === targetEpochRef.current) setSubtaskPanel(current => current?.taskId === panel.taskId && current.listId === panel.listId
+        ? { ...current, pending: false } : current);
     }
-    setSubtaskPanel((current) => current?.taskId === panel.taskId
-      ? { ...current, editor: null }
-      : current);
-    await finishSubtaskCommit(panel, `Renamed subtask to ${title}.`);
   };
 
   const toggleSubtaskCompleted = async (subtask: BoardSubtask) => {
@@ -2307,11 +2327,11 @@ export function ListBoard({
     ? undefined
     : {
         panel: subtaskPanel,
+        createDraft: subtaskCreateDraft,
+        editDraft: subtaskEditDraft,
         canOpen: canOpenSubtasks,
         onToggle: toggleSubtaskPanel,
-        onCreateValueChange: (value) => {
-          setSubtaskPanel((current) => current ? { ...current, createValue: value } : current);
-        },
+        onCreateValueChange: subtaskCreateDraft.change,
         onCreate: () => void submitSubtaskCreate(),
         onStartEdit: (subtask) => {
           if (!subtaskPanel?.snapshot?.mutable || subtaskPanel.pending) return;
@@ -2324,15 +2344,15 @@ export function ListBoard({
           setMutationError(null);
           setMutationStatus("");
         },
-        onEditValueChange: (value) => {
-          setSubtaskPanel((current) => current?.editor
-            ? { ...current, editor: { ...current.editor, value } }
-            : current);
-        },
+        onEditValueChange: subtaskEditDraft.change,
         onSaveEdit: () => void submitSubtaskTitleEdit(),
         onCancelEdit: () => {
-          if (subtaskPanel?.pending) return;
-          setSubtaskPanel((current) => current ? { ...current, editor: null } : current);
+          if (subtaskPanel?.pending || subtaskTextMutationRef.current) return;
+          const owner = subtaskPanel;
+          void subtaskEditDraft.discard().then(discarded => {
+            if (discarded) setSubtaskPanel(current => current?.taskId === owner?.taskId && current?.editor?.id === owner?.editor?.id
+              ? { ...current, editor: null } : current);
+          });
           setMutationError(null);
         },
         onToggleCompleted: (subtask) => void toggleSubtaskCompleted(subtask),

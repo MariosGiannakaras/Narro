@@ -9,6 +9,25 @@ export type SubtaskTitleEditor = {
   value: string;
 };
 
+export type SubtaskDraftControls = {
+  ready: boolean;
+  busy: boolean;
+  conflict: boolean;
+  error: string | null;
+  keep: () => void;
+  refresh: () => void;
+};
+
+export function SubtaskDraftNotice({ draft, pending }: { draft?: SubtaskDraftControls; pending: boolean }) {
+  if (!draft || (!draft.conflict && !draft.error)) return null;
+  return <div className="list-board-task__subtask-draft-notice type-metadata" role="alert">
+    <span>{draft.error ?? "The saved title or shared draft changed. Review before saving."}</span>
+    <button type="button" disabled={pending || draft.busy} onClick={draft.error ? draft.refresh : draft.keep}>
+      {draft.error ? "Reload draft" : "Keep draft"}
+    </button>
+  </div>;
+}
+
 export type TaskSubtasksModel = {
   expanded: boolean;
   loading: boolean;
@@ -18,6 +37,9 @@ export type TaskSubtasksModel = {
   createValue: string;
   editor: SubtaskTitleEditor | null;
   pending: boolean;
+  createDraft?: SubtaskDraftControls;
+  editDraft?: SubtaskDraftControls;
+  textError?: string | null;
 };
 
 type TaskSubtasksProps = {
@@ -122,7 +144,7 @@ export function TaskSubtasks({
       createFocusRef.current = null;
       return;
     }
-    if (model.pending) {
+    if (model.pending || model.createDraft?.busy || (model.createDraft?.ready === false && !model.createDraft.error)) {
       request.sawPending = true;
       return;
     }
@@ -136,7 +158,8 @@ export function TaskSubtasks({
   });
   const handleCreate = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (model?.pending || !model?.mutable || !model.createValue.trim() || createFocusRef.current) return;
+    if (model?.pending || !model?.mutable || !model.createValue.trim() || createFocusRef.current
+      || model.createDraft?.ready === false || model.createDraft?.conflict || model.createDraft?.error) return;
     const input = newSubtaskInputRef.current;
     if (input) createFocusRef.current = {
       input,
@@ -221,7 +244,7 @@ export function TaskSubtasks({
                           data-task-subtask-control="title-input"
                           aria-label="Subtask title"
                           value={model.editor.value}
-                          disabled={model.pending}
+                          disabled={model.pending || model.editDraft?.busy || model.editDraft?.ready === false}
                           autoFocus
                           onChange={(event) => onEditValueChange(event.target.value)}
                           onKeyDown={(event: KeyboardEvent<HTMLInputElement>) => {
@@ -230,7 +253,7 @@ export function TaskSubtasks({
                               if (!model.pending) onCancelEdit();
                             } else if (event.key === "Enter") {
                               event.preventDefault();
-                              if (!model.pending) onSaveEdit();
+                              if (!model.pending && model.editDraft?.ready !== false && !model.editDraft?.conflict && !model.editDraft?.error) onSaveEdit();
                             }
                           }}
                         />
@@ -269,7 +292,7 @@ export function TaskSubtasks({
                                 className="list-board-task__subtask-action motion-interactive"
                                 data-task-subtask-control="save-edit"
                                 aria-label="Save subtask title"
-                                disabled={model.pending || !model.editor?.value.trim()}
+                                disabled={model.pending || !model.editor?.value.trim() || model.editDraft?.ready === false || model.editDraft?.conflict || Boolean(model.editDraft?.error)}
                                 onClick={onSaveEdit}
                               ><ActionIcon name="check" /></button>
                             </Tooltip>
@@ -315,12 +338,16 @@ export function TaskSubtasks({
                           </>
                         )}
                       </span>
+                      {editing ? <SubtaskDraftNotice draft={model.editDraft} pending={model.pending} /> : null}
                     </div>
                   );
                 })}
               </div>
 
+              {model.textError ? <span className="list-board-task__subtask-error type-metadata" role="alert">{model.textError}</span> : null}
               {model.mutable ? (
+                <>
+                <SubtaskDraftNotice draft={model.createDraft} pending={model.pending} />
                 <form className="list-board-task__subtask-create" data-task-subtask-control="create" onSubmit={handleCreate}>
                   <div className="list-board-task__subtask-create-field">
                   <input
@@ -329,7 +356,7 @@ export function TaskSubtasks({
                     data-task-subtask-control="create-input"
                     aria-label={`New subtask for ${taskTitle}`}
                     placeholder="Enter subtask task title*"
-                    disabled={model.pending}
+                    disabled={model.pending || model.createDraft?.busy || model.createDraft?.ready === false}
                     onChange={(event) => onCreateValueChange(event.target.value)}
                   />
                     <button
@@ -337,7 +364,7 @@ export function TaskSubtasks({
                       className="list-board-task__subtask-clear motion-interactive"
                       aria-label="Clear new subtask draft"
                       data-task-subtask-control="cancel-create"
-                      disabled={model.pending || !model.createValue}
+                      disabled={model.pending || model.createDraft?.busy || model.createDraft?.ready === false || !model.createValue}
                       onClick={() => {
                         onCreateValueChange("");
                         newSubtaskInputRef.current?.focus();
@@ -345,6 +372,7 @@ export function TaskSubtasks({
                     ><ActionIcon name="close" /></button>
                   </div>
                 </form>
+                </>
               ) : (
                 <span className="list-board-task__subtask-readonly type-metadata">Completed tasks keep subtasks as read-only history.</span>
               )}

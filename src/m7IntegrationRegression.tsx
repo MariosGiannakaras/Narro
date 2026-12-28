@@ -297,6 +297,20 @@ export async function runM7IntegrationRegression(container: HTMLElement) {
           ? { ...other, scheduledLocalDate: null, scheduledLocalTime: null, updatedAt: "2026-10-06T09:01:00Z" } : other);
         return;
       }
+      if (command === "get_subtask_title_draft" || command === "replace_subtask_title_draft") {
+        const task = boardTasks.find(task => task.id === args.taskId && task.listId === args.listId);
+        assert(task, "subtask draft lost task/list identity");
+        const child = args.subtaskId === null ? null : ownedSubtasks.find(child => child.id === args.subtaskId && child.taskId === args.taskId);
+        assert(args.subtaskId === null || child, "subtask draft lost exact child identity");
+        const key = JSON.stringify([args.taskId, args.subtaskId]);
+        const slot = titleDraftSlots.get(key) ?? { revision: null, draft: null };
+        if (command === "get_subtask_title_draft") return { taskId: args.taskId, listId: args.listId,
+          subtaskId: args.subtaskId, savedTitle: child?.title ?? "", slot };
+        assert(slot.revision === args.expectedRevision, "subtask draft stale revision");
+        const next = { revision: String(++titleDraftRevision), draft: args.draft as { base: string; text: string } | null };
+        titleDraftSlots.set(key, next);
+        return next;
+      }
       if (command === "get_list_board_task_subtasks") {
         const payload = { taskId: args.taskId, listId: args.listId, mutable: true,
           subtasks: ownedSubtasks.filter(child => child.taskId === args.taskId).map(child => ({ ...child })) };
@@ -305,6 +319,9 @@ export async function runM7IntegrationRegression(container: HTMLElement) {
       }
       if (command === "create_list_board_subtask") {
         subtaskCalls++;
+        const draftKey = JSON.stringify([args.taskId, null]);
+        const slot = titleDraftSlots.get(draftKey);
+        assert(slot?.revision === args.draftRevision && slot?.draft?.base === "" && slot?.draft?.text.trim() === args.title, "subtask create did not consume exact draft");
         assert(args.taskId === tasks[0].id && args.listId === id, "subtask create lost parent identity");
         if (subtaskFail) throw new Error("controlled uncommitted subtask failure");
         return new Promise<BoardSubtask>(resolve => {
@@ -312,6 +329,7 @@ export async function runM7IntegrationRegression(container: HTMLElement) {
             const child: BoardSubtask = { id: `child-${subtaskCalls}`, taskId: String(args.taskId),
               title: String(args.title), sortRank: ownedSubtasks.length, completedAt: null, updatedAt: "2026-10-16T00:00:00Z" };
             ownedSubtasks.push(child);
+            titleDraftSlots.set(draftKey, { revision: String(++titleDraftRevision), draft: null });
             boardTasks = boardTasks.map(task => task.id === child.taskId
               ? { ...task, subtaskTotalCount: ownedSubtasks.length, subtaskCompletedCount: ownedSubtasks.filter(child => child.completedAt !== null).length } : task);
             resolve(child);

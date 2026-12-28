@@ -15,7 +15,8 @@ import {
 } from "./listBoardApi";
 import { Tooltip } from "./overlayPrimitives";
 import { useSubtaskProjection } from "./useSubtaskProjection";
-import { TaskSubtasks, type TaskSubtasksModel } from "./TaskSubtasks";
+import { TaskSubtasks, SubtaskDraftNotice, type TaskSubtasksModel } from "./TaskSubtasks";
+import { useSharedTitleDraft } from "./useSharedTitleDraft";
 
 type FocusLiveSubtasksProps = {
   task: ListBoardTask;
@@ -71,9 +72,10 @@ export function FocusLiveSubtasks({
   const [loading, setLoading] = useState(false);
   const [snapshot, setSnapshot] = useState<BoardSubtaskSnapshot | null>(fixtureMode ? fixtureSnapshot : null);
   const [error, setError] = useState<string | null>(null);
-  const [createValue, setCreateValue] = useState("");
+  const [fixtureCreateValue, setFixtureCreateValue] = useState("");
   const [createOpen, setCreateOpen] = useState(false);
-  const [editor, setEditor] = useState<TaskSubtasksModel["editor"]>(null);
+  const [editorSelection, setEditor] = useState<TaskSubtasksModel["editor"]>(null);
+  const [textError, setTextError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   // One synchronous mutation owner across Create/Edit/Toggle/Reorder/Delete;
   // the rendered pending flag can lag same-render keyboard/pointer handlers.
@@ -81,6 +83,29 @@ export function FocusLiveSubtasks({
   const [refreshBlocked, setRefreshBlocked] = useState(false);
   const committedRefreshBlockedRef = useRef(false);
   const expanded = controlledExpanded ?? internalExpanded;
+  const bound = !fixtureMode && expanded && snapshot?.mutable && snapshot.taskId === task.id && snapshot.listId === task.listId;
+  const draftChild = bound ? snapshot?.subtasks.find(child => child.id === editorSelection?.id) : null;
+  const createDraft = useSharedTitleDraft(bound ? { taskId: task.id, listId: task.listId, subtaskId: null, saved: "" } : null);
+  const editDraft = useSharedTitleDraft(bound && draftChild ? { taskId: task.id, listId: task.listId, subtaskId: draftChild.id, saved: draftChild.title } : null);
+  const createValue = fixtureMode ? fixtureCreateValue : createDraft.text;
+  const editor = editorSelection ? { ...editorSelection, value: fixtureMode ? editorSelection.value : editDraft.text } : null;
+  const identity = JSON.stringify([task.id, task.listId]);
+  const identityRef = useRef(identity);
+  identityRef.current = identity;
+  const changeCreate = (value: string) => {
+    setTextError(null);
+    if (fixtureMode) setFixtureCreateValue(value);
+    else createDraft.change(value);
+  };
+  const changeEdit = (value: string) => {
+    setTextError(null);
+    if (fixtureMode) setEditor(current => current ? { ...current, value } : current);
+    else editDraft.change(value);
+  };
+  useEffect(() => { setEditor(null); setCreateOpen(false); setTextError(null); }, [identity]);
+  useEffect(() => {
+    if (!fixtureMode && presentation === "floating" && expanded && createDraft.ready && createDraft.text) setCreateOpen(true);
+  }, [fixtureMode, presentation, expanded, createDraft.ready, createDraft.text]);
 
 
   useEffect(() => {
@@ -96,7 +121,7 @@ export function FocusLiveSubtasks({
     if (controlledExpanded === undefined) setInternalExpanded(fixtureExpanded);
     setLoading(false);
     setError(null);
-    setCreateValue("");
+    setFixtureCreateValue("");
     setCreateOpen(false);
     setEditor(null);
     setPending(false);
@@ -189,6 +214,7 @@ export function FocusLiveSubtasks({
   const runMutation = async (
     mutation: () => Promise<unknown>,
     afterCommit?: () => void,
+    onFailure?: (failure: unknown) => void,
   ) => {
     if (fixtureMode || interactionPending || pending || mutationInFlightRef.current
       || refreshBlocked || committedRefreshBlockedRef.current || !snapshot?.mutable) return;
@@ -196,7 +222,8 @@ export function FocusLiveSubtasks({
     setPending(true);
     setError(null);
     try {
-      await mutation();
+      const result = await mutation();
+      if (result === false || !mountedRef.current || identityRef.current !== identity) return;
       afterCommit?.();
       try {
         await refreshSubtasksAndBoard();
@@ -204,11 +231,48 @@ export function FocusLiveSubtasks({
         handleCommittedRefreshFailure(failure);
       }
     } catch (failure: unknown) {
-      if (mountedRef.current) setError(formatInvokeError(failure));
+      if (mountedRef.current && identityRef.current === identity) {
+        if (onFailure) onFailure(failure);
+        else setError(formatInvokeError(failure));
+      }
     } finally {
       mutationInFlightRef.current = false;
       if (mountedRef.current) setPending(false);
     }
+  };
+
+  const submitCreate = () => {
+    if (!createDraft.ready || createDraft.conflict || createDraft.error || !createValue.trim()) return;
+    setTextError(null);
+    void runMutation(async () => {
+      const staged = await createDraft.prepareSave();
+      if (!staged || !mountedRef.current || identityRef.current !== identity) return false;
+      await createListBoardSubtask({ taskId: staged.request.taskId, listId: staged.request.listId,
+        title: staged.request.title, draftRevision: staged.request.draftRevision });
+      staged.committed();
+      return true;
+    }, undefined, failure => { setTextError(formatInvokeError(failure)); createDraft.refresh(); });
+  };
+  const submitEdit = () => {
+    if (!editor || !editDraft.ready || editDraft.conflict || editDraft.error || !editor.value.trim()) return;
+    const childId = editor.id;
+    setTextError(null);
+    void runMutation(async () => {
+      const staged = await editDraft.prepareSave();
+      if (!staged || !mountedRef.current || identityRef.current !== identity) return false;
+      await updateListBoardSubtaskTitle({ ...staged.request, subtaskId: childId });
+      staged.committed();
+      return true;
+    }, () => setEditor(current => current?.id === childId ? null : current),
+    failure => { setTextError(formatInvokeError(failure)); editDraft.refresh(); });
+  };
+  const cancelEdit = () => {
+    if (pending || mutationInFlightRef.current) return;
+    if (fixtureMode) { setEditor(null); return; }
+    const childId = editor?.id;
+    void editDraft.discard().then(discarded => {
+      if (discarded && mountedRef.current && identityRef.current === identity) setEditor(current => current?.id === childId ? null : current);
+    });
   };
 
   const model: TaskSubtasksModel = {
@@ -220,6 +284,9 @@ export function FocusLiveSubtasks({
     createValue,
     editor,
     pending: pending || fixtureMode,
+    createDraft: fixtureMode ? undefined : createDraft,
+    editDraft: fixtureMode ? undefined : editDraft,
+    textError,
   };
 
   if (presentation === "floating") {
@@ -328,28 +395,16 @@ export function FocusLiveSubtasks({
                             data-floating-subtask-action="title-input"
                             aria-label="Subtask title"
                             value={editor.value}
-                            disabled={pending}
+                            disabled={pending || (!fixtureMode && (editDraft.busy || !editDraft.ready))}
                             autoFocus={!fixtureMode}
-                            onChange={(event) => setEditor((current) => current ? { ...current, value: event.target.value } : current)}
+                            onChange={(event) => changeEdit(event.target.value)}
                             onKeyDown={(event) => {
                               if (event.key === "Escape") {
                                 event.preventDefault();
-                                if (!pending) setEditor(null);
+                                cancelEdit();
                               } else if (event.key === "Enter") {
                                 event.preventDefault();
-                                if (pending) return;
-                                const title = editor.value.trim();
-                                if (!title) return;
-                                void runMutation(
-                                  () => updateListBoardSubtaskTitle({
-                                    subtaskId: editor.id,
-                                    taskId: task.id,
-                                    listId: task.listId,
-                                    expectedTitle: editor.expectedTitle,
-                                    title,
-                                  }),
-                                  () => setEditor(null),
-                                );
+                                submitEdit();
                               }
                             }}
                           />
@@ -384,7 +439,7 @@ export function FocusLiveSubtasks({
                                   data-floating-subtask-action="cancel-edit"
                                   aria-label="Cancel subtask edit"
                                   disabled={pending}
-                                  onClick={() => setEditor(null)}
+                                  onClick={cancelEdit}
                                 ><ActionIcon name="close" /></button>
                               </Tooltip>
                               <Tooltip content="Save subtask title" align="end">
@@ -393,21 +448,8 @@ export function FocusLiveSubtasks({
                                   className="floating-timer-foundation__subtask-action motion-interactive"
                                   data-floating-subtask-action="save-edit"
                                   aria-label="Save subtask title"
-                                  disabled={pending || !editor.value.trim()}
-                                  onClick={() => {
-                                    const title = editor.value.trim();
-                                    if (!title) return;
-                                    void runMutation(
-                                      () => updateListBoardSubtaskTitle({
-                                        subtaskId: editor.id,
-                                        taskId: task.id,
-                                        listId: task.listId,
-                                        expectedTitle: editor.expectedTitle,
-                                        title,
-                                      }),
-                                      () => setEditor(null),
-                                    );
-                                  }}
+                                  disabled={pending || !editor.value.trim() || (!fixtureMode && (!editDraft.ready || editDraft.conflict || Boolean(editDraft.error)))}
+                                  onClick={submitEdit}
                                 ><ActionIcon name="check" /></button>
                               </Tooltip>
                             </>
@@ -467,41 +509,38 @@ export function FocusLiveSubtasks({
                             </>
                           )}
                         </span>
+                        {editing && !fixtureMode ? <SubtaskDraftNotice draft={editDraft} pending={pending} /> : null}
                       </div>
                     );
                   })}
                 </div>
 
+                {textError ? <span className="floating-timer-foundation__subtask-error type-metadata" role="alert">{textError}</span> : null}
                 {createOpen ? (
+                  <>
+                  {!fixtureMode ? <SubtaskDraftNotice draft={createDraft} pending={pending} /> : null}
                   <form
                     className="floating-timer-foundation__subtask-create"
-                    onSubmit={(event) => {
-                      event.preventDefault();
-                      const title = createValue.trim();
-                      if (!title || interactionBlocked) return;
-                      void runMutation(
-                        () => createListBoardSubtask({ taskId: task.id, listId: task.listId, title }),
-                        () => setCreateValue(""),
-                      );
-                    }}
+                    onSubmit={(event) => { event.preventDefault(); submitCreate(); }}
                   >
                     <input
                       value={createValue}
                       aria-label={`New subtask for ${task.title}`}
                       placeholder="Add subtask"
-                      disabled={interactionBlocked}
+                      disabled={interactionBlocked || (!fixtureMode && (!createDraft.ready || createDraft.busy))}
                       autoFocus={!fixtureMode}
-                      onChange={(event) => setCreateValue(event.target.value)}
+                      onChange={(event) => changeCreate(event.target.value)}
                       onKeyDown={(event) => {
                         if (event.key === "Escape" && !pending) {
                           event.preventDefault();
                           setCreateOpen(false);
-                          setCreateValue("");
+                          changeCreate("");
                         }
                       }}
                     />
-                    <button type="submit" disabled={interactionBlocked || !createValue.trim()}>Add</button>
+                    <button type="submit" disabled={interactionBlocked || !createValue.trim() || (!fixtureMode && (!createDraft.ready || createDraft.conflict || Boolean(createDraft.error)))}>Add</button>
                   </form>
+                  </>
                 ) : null}
               </>
             )}
@@ -566,33 +605,12 @@ export function FocusLiveSubtasks({
             model={model}
             canExpand
             onToggleExpanded={() => void toggleExpanded()}
-            onCreateValueChange={setCreateValue}
-            onCreate={() => {
-              const title = createValue.trim();
-              if (!title) return;
-              void runMutation(
-                () => createListBoardSubtask({ taskId: task.id, listId: task.listId, title }),
-                () => setCreateValue(""),
-              );
-            }}
-            onStartEdit={(subtask) => setEditor({ id: subtask.id, expectedTitle: subtask.title, value: subtask.title })}
-            onEditValueChange={(value) => setEditor((current) => current ? { ...current, value } : current)}
-            onSaveEdit={() => {
-              if (!editor) return;
-              const title = editor.value.trim();
-              if (!title) return;
-              void runMutation(
-                () => updateListBoardSubtaskTitle({
-                  subtaskId: editor.id,
-                  taskId: task.id,
-                  listId: task.listId,
-                  expectedTitle: editor.expectedTitle,
-                  title,
-                }),
-                () => setEditor(null),
-              );
-            }}
-            onCancelEdit={() => setEditor(null)}
+            onCreateValueChange={changeCreate}
+            onCreate={submitCreate}
+            onStartEdit={(subtask) => { setTextError(null); setEditor({ id: subtask.id, expectedTitle: subtask.title, value: subtask.title }); }}
+            onEditValueChange={changeEdit}
+            onSaveEdit={submitEdit}
+            onCancelEdit={cancelEdit}
             onToggleCompleted={(subtask) => {
               void runMutation(() => setListBoardSubtaskCompletion({
                 subtaskId: subtask.id,
