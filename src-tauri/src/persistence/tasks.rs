@@ -98,6 +98,7 @@ struct RawTask {
     est_seconds: Option<i64>,
     manual_time_adjustment_seconds: i64,
     schedule_kind: String,
+    auto_move_do_date: bool,
     scheduled_local_date: Option<String>,
     scheduled_local_time: Option<String>,
     schedule_timezone: Option<String>,
@@ -128,13 +129,14 @@ fn raw_task_from_row(row: &Row<'_>) -> rusqlite::Result<RawTask> {
         archived_at: row.get(14)?,
         created_at: row.get(15)?,
         updated_at: row.get(16)?,
+        auto_move_do_date: row.get(17)?,
     })
 }
 
 const TASK_COLUMNS: &str = "id, list_id, title, manual_lane, sort_rank, est_seconds, \
 manual_time_adjustment_seconds, schedule_kind, scheduled_local_date, scheduled_local_time, \
 schedule_timezone, recurrence_rule_id, recurrence_parent_task_id, completed_at, archived_at, \
-created_at, updated_at";
+created_at, updated_at, auto_move_do_date";
 
 fn decode_task(raw: RawTask) -> Result<TaskRecord, TaskStoreError> {
     let id =
@@ -178,6 +180,7 @@ fn decode_task(raw: RawTask) -> Result<TaskRecord, TaskStoreError> {
         est_seconds,
         manual_time_adjustment_seconds: raw.manual_time_adjustment_seconds,
         schedule_kind,
+        auto_move_do_date: raw.auto_move_do_date,
         scheduled_local_date: raw.scheduled_local_date,
         scheduled_local_time: raw.scheduled_local_time,
         schedule_timezone: raw.schedule_timezone,

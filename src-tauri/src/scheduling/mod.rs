@@ -257,7 +257,11 @@ pub fn effective_planning_lane(
         ParsedTaskSchedule::None => Ok(task.manual_lane),
         ParsedTaskSchedule::DateOnly { local_date }
         | ParsedTaskSchedule::LocalDateTime { local_date, .. } => {
-            classify_scheduled_date(local_date, today_local)
+            if task.auto_move_do_date {
+                classify_scheduled_date(local_date, today_local)
+            } else {
+                Ok(task.manual_lane)
+            }
         }
     }
 }
@@ -299,6 +303,8 @@ pub fn task_planning_at(
             (classify_scheduled_date(scheduled_day, today)?, scheduled > now, scheduled < now)
         }
     };
+    // Disabling automatic placement never releases a future Do Date early.
+    let lane = if task.auto_move_do_date { lane } else { task.manual_lane };
     let focus_eligibility = if task.archived_at.is_some() {
         FocusEligibility::Archived
     } else if task.completed_at.is_some() {
@@ -412,6 +418,7 @@ mod tests {
             est_seconds: None,
             manual_time_adjustment_seconds: 0,
             schedule_kind: ScheduleKind::None,
+            auto_move_do_date: true,
             scheduled_local_date: None,
             scheduled_local_time: None,
             schedule_timezone: None,
@@ -514,6 +521,22 @@ mod tests {
             PlanningLane::Today
         );
         assert_eq!(scheduled.manual_lane, PlanningLane::Backlog);
+    }
+
+    #[test]
+    fn manual_lane_is_independent_of_future_day_or_time_admission() {
+        let mut scheduled = date_only(task(PlanningLane::Today), "2026-09-10");
+        scheduled.auto_move_do_date = false;
+        let now = timestamp("2026-09-09T06:00:00Z");
+        let p = task_planning_at(&scheduled, now, "UTC").unwrap();
+        assert_eq!(p.lane, PlanningLane::Today);
+        assert_eq!(p.focus_eligibility, FocusEligibility::FutureScheduledTime);
+        assert!(is_focus_eligible_at(&scheduled, timestamp("2026-09-10T00:00:00Z"), "UTC").unwrap());
+        scheduled.manual_lane = PlanningLane::Backlog;
+        let later = timestamp("2026-09-11T00:00:00Z");
+        assert_eq!(effective_planning_lane(&scheduled, date("2026-09-11")).unwrap(), PlanningLane::Backlog);
+        assert_eq!(focus_eligibility_at(&scheduled, later, "UTC").unwrap(), FocusEligibility::NotToday);
+        assert!(task_planning_at(&scheduled, later, "UTC").unwrap().do_date_late);
     }
 
     #[test]

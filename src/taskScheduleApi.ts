@@ -40,6 +40,7 @@ export type TaskScheduleEditorSnapshot = {
   taskId: string;
   listId: string;
   schedule: TaskSchedule;
+  autoMoveDoDate?: boolean;
   updatedAt: string;
   recurrenceParentTaskId: string | null;
   recurrence: BoardRecurrenceRule | null;
@@ -105,6 +106,7 @@ export function updateTaskSchedule(request: {
   taskId: string;
   listId: string;
   expectedSchedule: TaskSchedule;
+  movement: { expected: boolean; enabled: boolean };
   schedule: TaskSchedule;
 }): Promise<void> {
   return committedScheduleMutation<void>("update_list_board_task_schedule", request);

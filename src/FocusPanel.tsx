@@ -1182,7 +1182,8 @@ export function FocusPanel({
   const scheduledIds = new Set(scheduledTasks.map((task) => task.id));
   const remainingTasks = remainingCandidates.filter((task) => !scheduledIds.has(task.id));
   const reorderableTasks = target.kind === "list"
-    ? remainingTasks.filter((task) => task.id !== breakView.suspendedTaskId && task.scheduledLocalDate === null && task.listId === target.id)
+    ? remainingTasks.filter((task) => task.id !== breakView.suspendedTaskId
+      && (task.scheduledLocalDate === null || task.autoMoveDoDate === false) && task.listId === target.id)
     : [];
   const reorderIndex = new Map(reorderableTasks.map((task, index) => [task.id, index]));
   const noEligibleVisualState = liveTask === null && remainingTasks.length === 0 && scheduledTasks.length > 0;

@@ -2,6 +2,16 @@ use super::ids::{ListId, RecurrenceRuleId, TaskId};
 use super::model::{PlanningLane, ScheduleKind};
 use serde::{Deserialize, Serialize};
 
+fn default_do_date_movement() -> bool {
+    true
+}
+
+impl TaskRecord {
+    pub fn schedule_controls_lane(&self) -> bool {
+        self.auto_move_do_date && self.schedule_kind != ScheduleKind::None
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TaskRecord {
     pub id: TaskId,
@@ -12,6 +22,8 @@ pub struct TaskRecord {
     pub est_seconds: Option<u32>,
     pub manual_time_adjustment_seconds: i64,
     pub schedule_kind: ScheduleKind,
+    #[serde(default = "default_do_date_movement")]
+    pub auto_move_do_date: bool,
     pub scheduled_local_date: Option<String>,
     pub scheduled_local_time: Option<String>,
     pub schedule_timezone: Option<String>,

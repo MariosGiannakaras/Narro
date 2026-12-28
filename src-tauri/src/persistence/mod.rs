@@ -79,7 +79,7 @@ impl From<rusqlite_migration::Error> for PersistenceError {
 }
 
 // Update alongside the migration registry. The fresh-schema test checks it.
-const LATEST_SCHEMA_VERSION: i64 = 15;
+const LATEST_SCHEMA_VERSION: i64 = 16;
 
 fn migrations() -> Migrations<'static> {
     Migrations::new(vec![
@@ -114,6 +114,7 @@ fn migrations() -> Migrations<'static> {
         M::up(include_str!("../../migrations/0013_original_estimate.sql")),
         M::up(include_str!("../../migrations/0014_time_adjustments.sql")),
         M::up(include_str!("../../migrations/0015_session_intervals.sql")),
+        M::up(include_str!("../../migrations/0016_do_date_movement.sql")),
     ])
 }
 
@@ -272,6 +273,23 @@ mod tests {
             .expect("ordinal column");
         assert_eq!(count, 1);
         run_migrations(&mut conn).expect("repeated migration should succeed without errors");
+    }
+
+    #[test]
+    fn movement_migration_preserves_existing_schedule_and_manual_position() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        configure_connection(&conn).unwrap();
+        migrations().to_version(&mut conn, 15).unwrap();
+        insert_list(&conn, "inbox");
+        insert_task(&conn, "legacy", "inbox");
+        conn.execute("UPDATE tasks SET schedule_kind='date_only', scheduled_local_date='2026-09-10',
+            sort_rank=12 WHERE id='legacy'", []).unwrap();
+        run_migrations(&mut conn).unwrap();
+        let state: (bool, i64, String) = conn.query_row(
+            "SELECT auto_move_do_date, sort_rank, scheduled_local_date FROM tasks WHERE id='legacy'",
+            [], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).unwrap();
+        assert_eq!(state, (true, 12, "2026-09-10".into()));
+        assert!(conn.execute("UPDATE tasks SET auto_move_do_date=2", []).is_err());
     }
 
     #[test]

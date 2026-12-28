@@ -1,5 +1,7 @@
 use crate::domain::ids::{ListId, TaskId};
-use crate::domain::model::{PlanningLane, ScheduleKind};
+use crate::domain::model::PlanningLane;
+#[cfg(test)]
+use crate::domain::model::ScheduleKind;
 use crate::domain::tasks::{TaskDestination, TaskRecord};
 use crate::error::{CommandError, CommandResult};
 use crate::persistence;
@@ -106,7 +108,7 @@ fn validate_expected_source(
     if task.archived_at.is_some() {
         return Err(TaskStoreError::ArchivedTask(task.id).into());
     }
-    if task.schedule_kind != ScheduleKind::None {
+    if task.schedule_controls_lane() {
         return Err(BoardTaskMutationError::ScheduledTask(task.id));
     }
     Ok(())
@@ -115,7 +117,7 @@ fn validate_expected_source(
 fn insertion_index_after_last_unscheduled(tasks: &[TaskRecord]) -> usize {
     tasks
         .iter()
-        .rposition(|task| task.schedule_kind == ScheduleKind::None)
+        .rposition(|task| !task.schedule_controls_lane())
         .map_or(0, |index| index + 1)
 }
 
@@ -148,7 +150,7 @@ fn reorder_unscheduled_task_before(
             let Some(index) = remaining.iter().position(|task| task.id == anchor_id) else {
                 return Err(BoardTaskMutationError::InvalidAnchor(anchor_id));
             };
-            if remaining[index].schedule_kind != ScheduleKind::None {
+            if remaining[index].schedule_controls_lane() {
                 return Err(BoardTaskMutationError::ScheduledAnchor(anchor_id));
             }
             index
@@ -238,7 +240,7 @@ fn move_unscheduled_task_to_lane(
             let Some(index) = target_bucket.iter().position(|task| task.id == anchor_id) else {
                 return Err(BoardTaskMutationError::InvalidAnchor(anchor_id));
             };
-            if target_bucket[index].schedule_kind != ScheduleKind::None {
+            if target_bucket[index].schedule_controls_lane() {
                 return Err(BoardTaskMutationError::ScheduledAnchor(anchor_id));
             }
             index
@@ -941,6 +943,20 @@ mod tests {
             persisted_schedule.scheduled_local_date.as_deref(),
             Some("2026-09-10")
         );
+    }
+
+    #[test]
+    fn manual_do_date_can_be_reordered_without_changing_the_date() {
+        let mut conn = setup();
+        let list_id = list(&mut conn);
+        let first = task(&mut conn, list_id, "First", PlanningLane::Today);
+        let last = task(&mut conn, list_id, "Last", PlanningLane::Today);
+        conn.execute("UPDATE tasks SET schedule_kind='date_only', scheduled_local_date='2026-09-12',
+            auto_move_do_date=0", []).unwrap();
+        let rows = reorder_unscheduled_task_before(&mut conn, last.id, list_id, PlanningLane::Today,
+            Some(first.id), T1).unwrap();
+        assert_eq!(ids(&rows), vec![last.id, first.id]);
+        assert_eq!(rows[0].scheduled_local_date.as_deref(), Some("2026-09-12"));
     }
 
     #[test]

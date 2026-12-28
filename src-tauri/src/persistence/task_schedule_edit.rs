@@ -265,6 +265,12 @@ fn validate_task_context(
     Ok(task)
 }
 
+#[derive(Debug, Clone, Copy, Deserialize, serde::Serialize)]
+pub struct DoDateMovement {
+    pub expected: bool,
+    pub enabled: bool,
+}
+
 pub fn update_task_schedule_if_expected(
     conn: &mut Connection,
     task_id: TaskId,
@@ -273,12 +279,26 @@ pub fn update_task_schedule_if_expected(
     schedule: TaskSchedule,
     now: &str,
 ) -> Result<TaskRecord, TaskScheduleEditError> {
+    update_task_schedule_with_movement(conn, task_id, expected_list_id, expected_schedule, schedule, None, now)
+}
+
+pub fn update_task_schedule_with_movement(
+    conn: &mut Connection,
+    task_id: TaskId,
+    expected_list_id: ListId,
+    expected_schedule: TaskSchedule,
+    schedule: TaskSchedule,
+    movement: Option<DoDateMovement>,
+    now: &str,
+) -> Result<TaskRecord, TaskScheduleEditError> {
     validate_timestamp(now)?;
     let expected_schedule = normalize_schedule(expected_schedule)?;
     let schedule = normalize_schedule(schedule)?;
     let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
     let current = validate_task_context(&tx, task_id, expected_list_id)?;
-    if normalized_schedule_from_task(&current)? != expected_schedule {
+    if normalized_schedule_from_task(&current)? != expected_schedule
+        || movement.is_some_and(|change| change.expected != current.auto_move_do_date)
+    {
         return Err(TaskScheduleEditError::ExpectedScheduleMismatch(task_id));
     }
 
@@ -288,7 +308,7 @@ pub fn update_task_schedule_if_expected(
              scheduled_local_date = ?2,
              scheduled_local_time = ?3,
              schedule_timezone = ?4,
-             updated_at = ?5
+             updated_at = ?5, auto_move_do_date = ?8
          WHERE id = ?6
            AND list_id = ?7
            AND completed_at IS NULL
@@ -301,6 +321,7 @@ pub fn update_task_schedule_if_expected(
             now,
             task_id.to_string(),
             expected_list_id.to_string(),
+            movement.map_or(current.auto_move_do_date, |change| change.enabled),
         ],
     )?;
     if changed != 1 {
@@ -415,6 +436,25 @@ mod tests {
         )
         .expect("create task");
         (conn, list.id, task.id)
+    }
+
+    #[test]
+    fn movement_only_conflict_rejects_the_whole_edit_and_clear_keeps_the_preference() {
+        let (mut conn, list, id) = fixture();
+        let original = get_task(&conn, id).unwrap();
+        assert!(original.auto_move_do_date);
+        let date = TaskSchedule::DateOnly { local_date: "2026-09-10".into() };
+        let saved = update_task_schedule_with_movement(&mut conn, id, list, TaskSchedule::None,
+            date.clone(), Some(DoDateMovement { expected: true, enabled: false }), T1).unwrap();
+        assert!(!saved.auto_move_do_date);
+        assert_eq!(saved.sort_rank, original.sort_rank);
+        let rejected = update_task_schedule_with_movement(&mut conn, id, list, date.clone(),
+            TaskSchedule::None, Some(DoDateMovement { expected: true, enabled: true }), T1);
+        assert!(matches!(rejected, Err(TaskScheduleEditError::ExpectedScheduleMismatch(_))));
+        assert_eq!(get_task(&conn, id).unwrap(), saved);
+        let cleared = update_task_schedule_if_expected(&mut conn, id, list, date, TaskSchedule::None, T1).unwrap();
+        assert_eq!(cleared.manual_lane, original.manual_lane);
+        assert!(!cleared.auto_move_do_date);
     }
 
     #[test]

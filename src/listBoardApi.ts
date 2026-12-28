@@ -21,6 +21,7 @@ export type ListBoardTask = {
   timeTakenSeconds: string;
   subtaskTotalCount?: number;
   subtaskCompletedCount?: number;
+  autoMoveDoDate?: boolean;
   scheduledLocalDate: string | null;
   scheduledLocalTime: string | null;
   recurrenceRuleId?: string | null;

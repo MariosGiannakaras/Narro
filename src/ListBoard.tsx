@@ -229,7 +229,7 @@ function safeListAccent(color: string | null): CSSProperties | undefined {
 }
 
 function isManualReorderTask(task: ListBoardTask): boolean {
-  return task.completedAt === null && task.scheduledLocalDate === null && !task.recurrenceRuleId;
+  return task.completedAt === null && (task.scheduledLocalDate === null || task.autoMoveDoDate === false) && !task.recurrenceRuleId;
 }
 
 function taskIndex(tasks: ListBoardTask[], taskId: string): number {

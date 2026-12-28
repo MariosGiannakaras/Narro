@@ -322,7 +322,7 @@ export async function runM7IntegrationRegression(container: HTMLElement) {
           const schedule = task.scheduledLocalDate ? task.scheduledLocalTime
             ? { kind: "local_datetime", local_date: task.scheduledLocalDate, local_time: task.scheduledLocalTime, timezone: "Europe/Athens" }
             : { kind: "date_only", local_date: task.scheduledLocalDate } : { kind: "none" };
-          const base = field === "schedule" ? { schedule, parentTaskId: task.recurrenceParentTaskId ?? null }
+          const base = field === "schedule" ? { schedule, autoMoveDoDate: task.autoMoveDoDate ?? true, parentTaskId: task.recurrenceParentTaskId ?? null }
             : { ruleId: null, updatedAt: null };
           return { taskId: task.id, listId: task.listId, scheduleField: field, savedTitle: JSON.stringify(base), slot };
         }
@@ -340,11 +340,11 @@ export async function runM7IntegrationRegression(container: HTMLElement) {
         const key = JSON.stringify([args.taskId, "schedule", "schedule"]);
         const slot = titleDraftSlots.get(key);
         assert(slot?.revision === args.draftRevision && slot?.draft
-          && JSON.stringify(JSON.parse(slot.draft.text).intent) === JSON.stringify({ kind: "schedule", schedule }),
+          && JSON.stringify(JSON.parse(slot.draft.text).intent) === JSON.stringify({ kind: "schedule", schedule, movement: args.movement }),
           "schedule save did not consume exact staged intent and revision");
         titleDraftSlots.set(key, { revision: String(++titleDraftRevision), draft: null });
         boardTasks = boardTasks.map(item => item.id === args.taskId
-          ? { ...item, scheduledLocalDate: schedule.kind === "none" ? null : schedule.local_date ?? null,
+          ? { ...item, autoMoveDoDate: (args.movement as { enabled: boolean }).enabled, scheduledLocalDate: schedule.kind === "none" ? null : schedule.local_date ?? null,
               scheduledLocalTime: schedule.local_time ?? null } : item);
         return;
       }
@@ -352,6 +352,7 @@ export async function runM7IntegrationRegression(container: HTMLElement) {
         const task = boardTasks.find(task => task.id === args.taskId)!;
         assert(task && task.listId === args.listId && task.scheduledLocalDate, "invalid quick-clear editor identity");
         return { taskId: task.id, listId: task.listId, updatedAt: task.updatedAt,
+          autoMoveDoDate: task.autoMoveDoDate ?? true,
           schedule: { kind: "date_only", local_date: task.scheduledLocalDate },
           recurrenceParentTaskId: task.recurrenceParentTaskId ?? null, recurrence: null,
           deleteExistingEligibleCount: 0, protectedExistingCount: 0 };
@@ -1211,6 +1212,10 @@ export async function runM7IntegrationRegression(container: HTMLElement) {
   const dateKey = JSON.stringify([scheduledTask.id, "schedule", "schedule"]);
   const repeatKey = JSON.stringify([scheduledTask.id, "schedule", "recurrence"]);
   inlineSchedule.querySelector<HTMLButtonElement>('[data-task-schedule-control="time-toggle"]')!.click();
+  await wait(); await wait();
+  const movement = inlineSchedule.querySelector<HTMLInputElement>('[data-task-schedule-control="auto-move"]')!;
+  assert(movement.checked, "D19.2 existing schedules default to automatic movement");
+  movement.click(); await wait(); await wait();
   const selectPreset = (root: HTMLElement, value: string) => {
     const input = root.querySelector<HTMLSelectElement>('[data-task-recurrence-control="preset"]')!;
     input.value = value; input.dispatchEvent(new Event("change", { bubbles: true }));
@@ -1233,6 +1238,8 @@ export async function runM7IntegrationRegression(container: HTMLElement) {
   shell(scheduledTask.id).querySelector<HTMLButtonElement>('[data-task-schedule-control="open"]')!.click();
   await wait(); await wait(); await wait();
   const resumedSchedule = shell(scheduledTask.id).querySelector<HTMLElement>('[data-task-schedule-presentation="inline"]')!;
+  assert(resumedSchedule.querySelector<HTMLInputElement>('[data-task-schedule-control="auto-move"]')?.checked === false,
+    "D19.2 shared draft lost manual placement");
   assert(resumedSchedule.querySelector('[data-task-schedule-control="time"]')
     && resumedSchedule.querySelector<HTMLSelectElement>('[data-task-recurrence-control="preset"]')?.value === "daily",
     "D09.4 resumed Board scheduling lost either field");
@@ -1241,7 +1248,7 @@ export async function runM7IntegrationRegression(container: HTMLElement) {
   const scheduleSave = resumedSchedule.querySelector<HTMLButtonElement>('[data-task-schedule-control="save-schedule"]')!;
   scheduleSave.click(); scheduleSave.click();
   await wait(); await wait(); await wait();
-  assert(scheduleSaveCalls.length === 1 && boardTasks[0].scheduledLocalDate === null && boardTasks[1].id === tasks[1].id,
+  assert(scheduleSaveCalls.length === 1 && boardTasks[0].autoMoveDoDate === false && boardTasks[0].scheduledLocalDate === null && boardTasks[1].id === tasks[1].id,
     "D09.2 schedule mutation was repeated or applied to another task");
   assert(!container.querySelector('[data-task-schedule-presentation="inline"]'), "D09.2 committed editor remained open");
   assert(titleDraftSlots.get(dateKey)?.draft === null

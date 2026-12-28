@@ -105,6 +105,7 @@ function inferPreset(rule: BoardRecurrenceRule): RecurrencePreset {
 }
 
 type ScheduleForm = {
+  autoMoveDoDate: boolean;
   localDate: string; useTime: boolean; localTime: string; timezone: string;
 };
 type RepeatForm = {
@@ -116,7 +117,7 @@ type RepeatForm = {
 function isScheduleForm(value: unknown): value is ScheduleForm {
   if (!value || typeof value !== "object") return false;
   const form = value as Partial<ScheduleForm>;
-  return typeof form.localDate === "string" && typeof form.useTime === "boolean"
+  return typeof form.autoMoveDoDate === "boolean" && typeof form.localDate === "string" && typeof form.useTime === "boolean"
     && typeof form.localTime === "string" && typeof form.timezone === "string";
 }
 function isRepeatForm(value: unknown): value is RepeatForm {
@@ -210,8 +211,9 @@ export function TaskScheduleDialog({
   const scheduleForm = useScheduleFormDraft<ScheduleForm>(
     snapshot ? { taskId, listId, field: "schedule", base: JSON.stringify({
       schedule: snapshot.schedule, parentTaskId: snapshot.recurrenceParentTaskId,
+      autoMoveDoDate: snapshot.autoMoveDoDate ?? true,
     }) } : null,
-    { ...scheduleInitial, timezone: scheduleInitial.timezone || displayTimezone }, isScheduleForm, !inline,
+    { ...scheduleInitial, autoMoveDoDate: snapshot?.autoMoveDoDate ?? true, timezone: scheduleInitial.timezone || displayTimezone }, isScheduleForm, !inline,
   );
   const { localDate: scheduleLocalDate, useTime: scheduleUseTime, localTime: scheduleLocalTime, timezone: scheduleTimezone } = scheduleForm.form;
   const repeatForm = useScheduleFormDraft<RepeatForm>(
@@ -402,12 +404,14 @@ export function TaskScheduleDialog({
     setPending(true);
     setMutationError(null);
     try {
-      const staged = await scheduleForm.prepare({ kind: "schedule", schedule });
+      const movement = { expected: snapshot.autoMoveDoDate ?? true, enabled: scheduleForm.form.autoMoveDoDate };
+      const staged = await scheduleForm.prepare({ kind: "schedule", schedule, movement });
       if (!staged) return;
       await updateTaskSchedule({
         taskId,
         listId,
         expectedSchedule: snapshot.schedule,
+        movement,
         schedule,
         draftRevision: staged.revision,
       });
@@ -751,6 +755,15 @@ export function TaskScheduleDialog({
 
               <div className="task-schedule-dialog__date-summary" data-task-schedule-details="true">
                 <strong>{scheduleDescription}</strong>
+              </div>
+              <div className="task-schedule-dialog__time-row">
+                <label className="task-schedule-dialog__check type-metadata">
+                  <input type="checkbox" data-task-schedule-control="auto-move"
+                    checked={scheduleForm.form.autoMoveDoDate}
+                    disabled={pending || !scheduleLocalDate || committed || draftsBusy || scheduleConflict}
+                    onChange={(event) => scheduleForm.set("autoMoveDoDate", event.target.checked)} />
+                  Move automatically by Do Date
+                </label>
               </div>
               <div className="task-schedule-dialog__time-row">
                 <span className="type-metadata">Add Time</span>

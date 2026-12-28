@@ -39,7 +39,7 @@ for (const [haystack, needle, label] of [
   [api, 'committedBoardMutation<void>("move_list_board_task", request)', "typed committed renderer move command"],
   [board, 'data-board-reorder-enabled={interactionReorderEnabled ? "true" : "false"}', "individual-board interaction gate"],
   [board, "snapshot.target.kind === \"list\"", "aggregate All Lists read-only gate"],
-  [board, "task.scheduledLocalDate === null", "scheduled task drag exclusion"],
+  [board, "task.scheduledLocalDate === null || task.autoMoveDoDate === false", "only automatic schedules lock lane dragging"],
   [board, "draggable={false}", "internal movement excludes competing native/OLE drag"],
   [board, "onPointerDown={reorderable && interactionReorderEnabled", "guarded pointer drag activation"],
   [pointer, "y < bounds.top + bounds.height / 2", "same-lane and cross-lane pointer insertion targeting"],

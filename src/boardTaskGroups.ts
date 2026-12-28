@@ -1,13 +1,13 @@
 import type { ListBoardTask } from "./listBoardApi";
 
-type GroupableTask = Pick<ListBoardTask, "recurrenceRuleId" | "scheduledLocalDate">;
+type GroupableTask = Pick<ListBoardTask, "recurrenceRuleId" | "scheduledLocalDate" | "autoMoveDoDate">;
 export type BoardTaskSubgroup = "ordinary" | "recurring" | "scheduled";
 export type PendingBoardLane = "backlog" | "thisWeek" | "today";
 
 /** Preserve rank order *within* each group; only the Board presentation is regrouped. */
 export function boardTaskSubgroup(task: GroupableTask): BoardTaskSubgroup {
   if (task.recurrenceRuleId) return "recurring";
-  if (task.scheduledLocalDate) return "scheduled";
+  if (task.scheduledLocalDate && task.autoMoveDoDate !== false) return "scheduled";
   return "ordinary";
 }
 

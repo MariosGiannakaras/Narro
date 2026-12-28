@@ -28,3 +28,8 @@ assert.equal(scheduledGroupHeading(4, "thisWeek"), "4 Scheduled tasks this week"
 assert.equal(scheduledGroupHeading(2, "today"), "2 Scheduled tasks today");
 assert.deepEqual(groupedBoardTasks([]), []);
 console.log("Board recurring/scheduled subgroup order and headings: PASS");
+
+const manual = { ...task("manual", null, "2026-09-10"), autoMoveDoDate: false };
+assert.equal(boardTaskSubgroup(manual), "ordinary");
+assert.deepEqual(groupedBoardTasks([manual, task("other")]).map(row => row.id), ["manual", "other"]);
+assert.equal(boardTaskSubgroup({ ...manual, autoMoveDoDate: true }), "scheduled");
