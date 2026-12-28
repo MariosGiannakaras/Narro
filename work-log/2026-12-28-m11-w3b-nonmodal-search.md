@@ -1,0 +1,9 @@
+# 2026-12-28 · M11 W3b nonmodal Search
+
+Owner: ChatGPT implementation agent. Phase 1/5 only. Source branch `feat/m11-w1-completion-duration`, parent 0e841c419f2c1093efcf258e80843d950cead0b3, source head `c354af0b7690f83cfcfc28182d3b056adcb853b9`. Main tracking base `4bf8b300f5d3c777129029dfb67ff558783cb670`. PR #536 remains scoped to W1a; no merge or new PR.
+
+D10.3 source: Main Search now uses explicit nonmodal presentation, transparent non-intercepting outside surface and pointer-interactive panel, no Tab trap, explicit close and opening focus restoration. Main uses a top/end utility panel with existing spacing/visual tokens (Narro-local placement; not a claim of Blitzit parity). Existing modal consumers and historical capture fixtures remain supported. Ctrl+F refocuses the open panel; quick-create uses task ID to navigate to exact row, and a lifetime generation prevents a delayed committed create from redirecting a newer workspace. Nested Search quick-create Escape returns to Search; direct create Escape closes. D10.4 remains partial across other surfaces. The search data still uses the existing local snapshot read; no new storage changes.
+
+Tests added: mounted SearchPalette definition checks nonmodal aria, pointer hit-test CSS, Tab not prevented, workspace focus not stolen, close and opening focus return; static source contract updated for dual presentations and generation guard. Existing exact-task navigation regression definitions remain. All new checks, builds, CI and physical acceptance NOT RUN under phase 1; runtime behavior is unverified. Affected V08. No AppData/install/run changes. No change to protected list editor assets.
+
+Progress: 7/23 implementations · 32/99 substeps · D09 2/5 · D10 1/4. Next: finish shared subtask/remaining drafts D09.4, Settings D10.1–2 and remaining Escape D10.4, D12.1–3; independent P0a remains available.
