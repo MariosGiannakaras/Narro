@@ -102,3 +102,53 @@ impl ShortSessionUndo {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::domain::{lists::NewListInput, model::PlanningLane, tasks::NewTaskInput};
+    use crate::persistence::{lists::create_list, run_migrations, sessions::{open_focus_work_session, close_session, edit_closed_session_if_expected}, tasks::create_task};
+    const START: &str = "2026-09-05T12:00:00Z";
+    const END: &str = "2026-09-05T12:00:01Z";
+
+    fn fixture() -> (Connection, SessionRecord) {
+        let mut conn = Connection::open_in_memory().unwrap();
+        run_migrations(&mut conn).unwrap();
+        let list = create_list(&mut conn, NewListInput { title: "Work".into(), color: None, icon_asset: None }, START).unwrap();
+        let task = create_task(&mut conn, NewTaskInput { list_id: list.id, title: "Short".into(), manual_lane: PlanningLane::Today, est_seconds: None }, START).unwrap();
+        let opened = open_focus_work_session(&mut conn, task.id, START).unwrap();
+        let closed = close_session(&mut conn, opened.id, 1, END).unwrap();
+        (conn, closed)
+    }
+
+    #[test]
+    fn deadline_is_checked_after_writer_admission_and_restart_has_no_receipt() {
+        use std::cell::Cell;
+        let (mut conn, session) = fixture();
+        let start = Instant::now();
+        let mut registry = ShortSessionUndo::default();
+        registry.record(session.clone(), start);
+        assert_eq!(registry.notices(start)[0].remaining_ms, 5000);
+        let calls = Cell::new(0);
+        assert!(matches!(registry.undo(&mut conn, session.id, || {
+            calls.set(calls.get() + 1);
+            if calls.get() == 1 { start } else { start + WINDOW }
+        }, END), Err(ShortUndoError::Expired)));
+        assert_eq!(get_session(&conn, session.id).unwrap(), session);
+        assert!(registry.notices(start + WINDOW).is_empty());
+        let mut restarted = ShortSessionUndo::default();
+        assert!(matches!(restarted.undo(&mut conn, session.id, || start, END), Err(ShortUndoError::Expired)));
+    }
+
+    #[test]
+    fn changed_session_is_not_deleted_by_old_receipt() {
+        let (mut conn, session) = fixture();
+        let start = Instant::now();
+        let mut registry = ShortSessionUndo::default();
+        registry.record(session.clone(), start);
+        let edited = edit_closed_session_if_expected(&mut conn, session.id, &session.updated_at,
+            START, "2026-09-05T12:00:02Z", 2, "2026-09-05T12:00:02Z").unwrap();
+        assert!(matches!(registry.undo(&mut conn, session.id, || start, END), Err(ShortUndoError::Changed)));
+        assert_eq!(get_session(&conn, session.id).unwrap(), edited);
+    }
+}

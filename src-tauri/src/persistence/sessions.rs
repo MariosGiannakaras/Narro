@@ -405,6 +405,7 @@ pub fn recent_closed_focus_breaks(
          LEFT JOIN tasks t ON t.id = s.task_id
          WHERE s.kind = 'break'
            AND s.ended_at IS NOT NULL
+           AND s.duration_seconds > 0
            AND julianday(s.ended_at) >= julianday(?1)
            AND julianday(s.ended_at) < julianday(?2)
            AND (?3 IS NULL OR t.list_id = ?3)

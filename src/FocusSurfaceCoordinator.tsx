@@ -4,6 +4,7 @@ import { flushSync } from "react-dom";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FloatingTimerFoundation } from "./FloatingTimerFoundation";
 import { ShortSessionNotice, useShortSessionNotice } from "./ShortSessionNotice";
+import { listenForBoardInvalidation } from "./boardInvalidation";
 import { FocusCompletionSuccess, type FocusCompletionSuccessState } from "./FocusCompletionSuccess";
 import { FocusPanel } from "./FocusPanel";
 import { SearchPalette } from "./SearchPalette";
@@ -78,6 +79,13 @@ export function FocusSurfaceCoordinator() {
   const [focusTarget, setFocusTarget] = useState<ListBoardRequestTarget>({ kind: "all" });
   const [panelRefreshKey, setPanelRefreshKey] = useState(0);
   const [timerRefreshKey, setTimerRefreshKey] = useState(0);
+  useEffect(() => {
+    let disposed = false;
+    let stop: (() => void) | undefined;
+    void listenForBoardInvalidation(() => setTimerRefreshKey(n => n + 1))
+      .then(unlisten => { if (disposed) unlisten(); else stop = unlisten; }).catch(() => {});
+    return () => { disposed = true; stop?.(); };
+  }, []);
   const [findTimerPulse, setFindTimerPulse] = useState<number | null>(null);
   const [timerResizePending, setTimerResizePending] = useState(false);
   const [timerProjection, setTimerProjection] = useState<TimerSessionPayload | null>(null);

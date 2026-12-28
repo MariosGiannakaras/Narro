@@ -1020,6 +1020,42 @@ mod tests {
     }
 
     #[test]
+    fn short_undo_deletes_only_committed_receipt_and_does_not_undo_done_or_next_task() {
+        let (connection, _, task, next) = fixture();
+        let mut controller = TimerController::recover(connection, 0, T0).unwrap();
+        let started = controller.start_task(task, TimerMode::CountUp, 0, T0).unwrap();
+        let id = started.runtime.open_session_id.unwrap();
+        controller.complete_task(1_000, "2026-09-05T12:00:01Z").unwrap();
+        let next_payload = controller.start_task(next, TimerMode::CountUp, 1_000, "2026-09-05T12:00:01Z").unwrap();
+        assert_eq!(controller.short_session_notices().len(), 1);
+        assert_eq!(controller.short_session_notices()[0].session_id, id);
+        controller.undo_short_session(id, "2026-09-05T12:00:02Z").unwrap();
+        assert!(get_task(&controller.connection, task).unwrap().completed_at.is_some());
+        assert_eq!(task_time_taken_seconds(&controller.connection, task).unwrap(), 0);
+        assert_eq!(controller.snapshot().runtime, next_payload.runtime);
+        assert_eq!(get_open_session(&controller.connection).unwrap().unwrap().id, next_payload.runtime.open_session_id.unwrap());
+        assert!(controller.short_session_notices().is_empty());
+        assert!(matches!(controller.undo_short_session(id, "2026-09-05T12:00:02Z"), Err(ShortUndoError::Expired)));
+    }
+
+    #[test]
+    fn short_undo_admits_only_one_through_fifty_nine_seconds() {
+        for seconds in [0u64, 1, 59, 60] {
+            let (connection, _, task, _) = fixture();
+            let mut controller = TimerController::recover(connection, 0, T0).unwrap();
+            controller.start_task(task, TimerMode::CountUp, 0, T0).unwrap();
+            let end = (chrono::DateTime::parse_from_rfc3339(T0).unwrap()
+                + chrono::Duration::seconds(seconds as i64)).to_rfc3339();
+            controller.skip_task(seconds * 1000, &end).unwrap();
+            let notices = controller.short_session_notices();
+            assert_eq!(notices.len(), usize::from((1..60).contains(&seconds)));
+            if let Some(notice) = notices.first() {
+                assert_eq!(notice.duration_seconds, seconds);
+            }
+        }
+    }
+
+    #[test]
     fn successful_persisted_transitions_increment_revision_after_commit() {
         let (connection, list_id, task_id, _) = fixture();
         let mut controller = TimerController::recover(connection, 0, T0).unwrap();
