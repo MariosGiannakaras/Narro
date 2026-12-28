@@ -691,7 +691,7 @@ Use the [M1-M12 closure route](docs/M1_M12_CLOSURE_MAP.md) and [motion contract]
 The user's pre-existing **40-source-uncertainty review questions** are indexed in `docs/BLITZIT_UNVERIFIED_BEHAVIOR_REGISTER.md`. This is a documentation/review obligation during ordinary pre-M11 implementation, **not** preparation/activation of the live M11 capture campaign. Use the register as an input to the existing authorized M11 scope; preserve the complete corpus-first phase ordering.
 
 
-**Activation satisfied for M11 Windows.** The opt-in procedure below is retained for scope history. Continue with the agreed W1–W4 queue. M12 requires an independent user decision.
+**Activation satisfied for M11 Windows.** The opt-in procedure below is retained for scope history. Complete W1–W3 and P0–P8 before W4. M12 requires an independent user decision.
 
 Original dormant-stage rules before activation:
 - every checkbox below is ignored for required-progress/blocker purposes;
@@ -750,7 +750,7 @@ Do **not** analyze/fix findings opportunistically while the capture campaign is 
 - [x] Index all 119,412 frames by consecutive differences and profile [2,395 change groups](docs/m11-windows/changes.csv). Correlate targeted visual checks with native geometry and packaged CSS.
 - [x] Compile [105 component findings](docs/m11-windows/FINDINGS.md), [style and motion evidence](docs/m11-windows/EVIDENCE.md) and [U01–U41](docs/m11-windows/CROSSWALK.md). Record unknowns explicitly.
 - [x] Decide [D01–D24](docs/m11-windows/README.md) with the user.
-- [x] Freeze [W1–W4 and separate P0–P8](docs/m11-windows/IMPLEMENTATION.md) for the agreed Windows scope. Preserve the existing M10 acceptance.
+- [x] Unify [W1–W3 and P0–P8 before W4](docs/m11-windows/IMPLEMENTATION.md) for the agreed Windows scope. Preserve the existing M10 acceptance.
 
 **Original broader reference checklist.** These entries do not imply missing captures in the agreed Windows set. Keep unobserved evidence limits explicit. Do not recapture or infer hidden behavior.
 
@@ -787,14 +787,7 @@ Do **not** analyze/fix findings opportunistically while the capture campaign is 
   - [x] [W3 first batch](https://github.com/MariosGiannakaras/Narro/commit/a7b5e63368b8a5eafa968260fb736cbf3752439e) source · optional last active list on startup, narrow side columns, two-axis drag scrolling with cancel restoration, applied report filter retention across tabs.
   - [ ] V08 · Search and inline editing, draft identity across Board and Focus, schedule removal, nested Escape, Settings continuity.
   - [ ] Complete remaining V07 and V09 logic, then verify all affected visual and native paths together in W4.
-- [ ] [M11 execution order](docs/m11-windows/IMPLEMENTATION.md#m11-order) · current stage 1/5. See the [single decision tracker](docs/m11-windows/IMPLEMENTATION.md#delivery) for per-decision status and evidence.
-  - [ ] 1. Complete W1–W3 implementation and test definitions.
-  - [ ] 2. Run consolidated local logic and automated tests, reconcile required CI and record gaps.
-  - [ ] 3. Complete deep pre-physical review and prepare the combined Windows checklist.
-  - [ ] 4. Build and identify the reviewed Windows candidate.
-  - [ ] 5. W4 · Batch integrated Windows paths A/B and once-only recurrence V10, evidence and final report.
-
-**Separate product backlog under D13** · [Dependencies and acceptance](docs/m11-windows/IMPLEMENTATION.md). These packages do not expand M11 or activate M12.
+**M11 phase 1 · P0–P8** · [Dependencies and acceptance](docs/m11-windows/IMPLEMENTATION.md). P0 starts from W1. Complete these alongside W3. Keep M12 separate.
 
 - [ ] P0 · D24, D23 foundations. Session history, original estimate, corrections and Undo.
 - [ ] P1 · D19. Do Date, Deadline, reminders and Snooze.
@@ -806,12 +799,19 @@ Do **not** analyze/fix findings opportunistically while the capture campaign is 
 - [ ] P7 · D20, D21, D23. Reports and comparisons.
 - [ ] P8 · D24. Split, Move, Undo and integrated path Γ.
 
-### Phase 6–7 — implementation, revalidation and closure
+- [ ] [M11 execution order](docs/m11-windows/IMPLEMENTATION.md#m11-order) · current stage 1/5. See the [single decision tracker](docs/m11-windows/IMPLEMENTATION.md#delivery) for per-decision status and evidence.
+  - [ ] 1. Complete W1–W3 and P0–P8 implementation plus V01–V22 test definitions.
+  - [ ] 2. Run consolidated local logic and automated tests, reconcile required CI and record gaps.
+  - [ ] 3. Complete deep pre-physical review and prepare the combined Windows checklist.
+  - [ ] 4. Build and identify the reviewed Windows candidate.
+  - [ ] 5. W4 · Batch Windows paths Α/Β/Γ and once-only recurrence V10 on the same candidate. Reuse shared actions and reconcile V01–V22 with evidence in one report.
 
-- [ ] Implement only the evidence-backed corrections selected by the frozen remediation plan; preserve Narro's local-only architecture and reproduce observable semantics rather than Blitzit's private cloud architecture.
+### M11 shared requirements across the five stages
+
+- [ ] Implement the approved D01–D12 and D14–D24 scope, including the unified P0–P8 packages, and retain D13/V10 at exit. Preserve Narro's local-only architecture and reproduce observable semantics rather than Blitzit's private cloud architecture.
 - [ ] Apply D12's shared Narro tokens to affected surfaces using the approved semantic mapping. Preserve the approved Spectrum Core Create/Edit List appearance/behavior, image upload, 218 offline icons and user-selected custom list colors; document justified accessibility/Windows exceptions and regression-test both themes.
 - [ ] Add/update regression coverage for material visual/behavior/state-contract findings.
-- [ ] Re-run affected automated/Windows/source-parity/data-integrity gates.
+- [ ] Cover affected automated, source-parity and data-integrity checks in consolidated verification. Use the same W4 campaign for remaining Windows checks.
 - [ ] Publish the final M11 report with Blitzit provenance/version, frozen capture inventory, visual findings, **extracted original palette with per-color evidence/confidence and Narro token mapping**, observable protocol/state findings, unknown backend limits, version-specific differences, accepted deviations, remediation diff and exact resulting Narro SHA, plus a separate dated **announced/unshipped Blitzit feature register** (or evidence-backed none-found/unknown disposition). Its entries are research only, not Narro implementation commitments.
 
 ### Follow-up on the stable Blitzit 2.x Windows release
