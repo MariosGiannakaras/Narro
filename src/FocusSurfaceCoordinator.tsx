@@ -3,6 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import { flushSync } from "react-dom";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FloatingTimerFoundation } from "./FloatingTimerFoundation";
+import { ShortSessionNotice, useShortSessionNotice } from "./ShortSessionNotice";
 import { FocusCompletionSuccess, type FocusCompletionSuccessState } from "./FocusCompletionSuccess";
 import { FocusPanel } from "./FocusPanel";
 import { SearchPalette } from "./SearchPalette";
@@ -66,6 +67,7 @@ function modePresentation(mode: FocusSurfaceMode): FocusSurfacePresentation {
 }
 
 export function FocusSurfaceCoordinator() {
+  const shortSessionNotice = useShortSessionNotice();
   const [presentation, setPresentation] = useState<FocusSurfacePresentation>("panel");
   const [presentationHydrated, setPresentationHydrated] = useState(false);
   const [pendingMode, setPendingMode] = useState<FocusSurfaceMode | null>(null);
@@ -944,6 +946,7 @@ export function FocusSurfaceCoordinator() {
             onPresentationReady={() => markReady("timer")}
             refreshKey={timerRefreshKey}
             onCompletionSuccess={recordCompletionSuccess}
+            shortSessionNotice={timerActive && !transitionPending && !timerResizePending && !completionSuccess && (shortSessionNotice.notice || shortSessionNotice.feedback) ? <ShortSessionNotice state={shortSessionNotice} compact /> : null}
           />
         </section>
       ) : null}
@@ -959,6 +962,9 @@ export function FocusSurfaceCoordinator() {
         />
       ) : null}
 
+      {presentationHydrated && !transitionPending && (panelActive || completionSuccess) && (
+        <div className="focus-short-session-notice"><ShortSessionNotice state={shortSessionNotice} /></div>
+      )}
       <SearchPalette
         open={quickTaskOpen}
         initialMode="task-create"

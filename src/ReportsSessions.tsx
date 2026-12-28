@@ -1,3 +1,4 @@
+import { listenForBoardInvalidation } from "./boardInvalidation";
 import { formatExactDuration } from "./taskDuration";
 import { invoke } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -160,6 +161,16 @@ export function ReportsSessions({ filters, onBack, onOpenOverview }: ReportsSess
   const [initialReadAttempt, setInitialReadAttempt] = useState(0);
   const [refreshError, setRefreshError] = useState<string | null>(null);
   const [sessionsReadAttempt, setSessionsReadAttempt] = useState(0);
+  const [detailReadAttempt, setDetailReadAttempt] = useState(0);
+  useEffect(() => {
+    let disposed = false;
+    let stop: (() => void) | undefined;
+    void listenForBoardInvalidation(() => {
+      setSessionsReadAttempt(n => n + 1);
+      setDetailReadAttempt(n => n + 1);
+    }).then(unlisten => { if (disposed) unlisten(); else stop = unlisten; }).catch(() => {});
+    return () => { disposed = true; stop?.(); };
+  }, []);
   const [detailTaskId, setDetailTaskId] = useState<string | null>(null);
   const detailOpenerRef = useRef<HTMLElement | null>(null);
   const [detail, setDetail] = useState<ReportTaskSessionsDetail | null>(null);
@@ -339,7 +350,7 @@ export function ReportsSessions({ filters, onBack, onOpenOverview }: ReportsSess
         }
       });
     return () => { disposed = true; };
-  }, [detailTaskId]);
+  }, [detailTaskId, detailReadAttempt]);
 
   useEffect(() => {
     if (!feedback) return;

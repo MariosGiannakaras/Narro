@@ -1,6 +1,6 @@
 import { setTimerResting } from "./focusSurfaceModeApi";
 import { ActionIcon } from "./ActionIcon";
-import { type CSSProperties, useEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { formatInvokeError } from "./diagnosticApi";
 import { FocusLiveActions } from "./FocusLiveActions";
@@ -54,6 +54,7 @@ export type FloatingTimerFoundationProps = {
   fixtureExpanded?: boolean;
   fixtureSubtasks?: BoardSubtaskSnapshot | null;
   onCompletionSuccess?: (state: FocusCompletionSuccessState) => void;
+  shortSessionNotice?: ReactNode;
 };
 
 const FLOATING_TIMER_GEOMETRY_MOTION_MS = 270;
@@ -99,6 +100,7 @@ export function FloatingTimerFoundation({
   fixtureExpanded = false,
   fixtureSubtasks = null,
   onCompletionSuccess,
+  shortSessionNotice,
 }: FloatingTimerFoundationProps) {
   const fixtureMode = fixtureBoard !== undefined;
   const [board, setBoard] = useState<ListBoardSnapshot | null>(fixtureBoard ?? null);
@@ -501,6 +503,13 @@ export function FloatingTimerFoundation({
           tabIndex={!expanded && liveTask && timer ? 0 : undefined}
           aria-label={!expanded && liveTask && timer ? "Show Floating Timer actions" : undefined}
         >
+          {shortSessionNotice ? (
+            <div className="floating-timer-foundation__title-with-receipt">
+              <strong className="floating-timer-foundation__title" data-floating-task-title="true"
+                data-tauri-drag-region="true" title={liveTask?.title}>{title}</strong>
+              {shortSessionNotice}
+            </div>
+          ) : (
           <strong
             className="floating-timer-foundation__title"
             data-floating-task-title="true"
@@ -509,6 +518,7 @@ export function FloatingTimerFoundation({
           >
             {title}
           </strong>
+          )}
           <span className="floating-timer-foundation__timer-stack" data-tauri-drag-region="true">
           <span
             className="floating-timer-foundation__timer timer-numerals"

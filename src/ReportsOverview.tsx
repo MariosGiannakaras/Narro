@@ -1,3 +1,4 @@
+import { listenForBoardInvalidation } from "./boardInvalidation";
 import { ActionIcon } from "./ActionIcon";
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -149,6 +150,14 @@ export function ReportsOverview({ filters, onBack, onOpenSessions }: ReportsOver
   const [reportError, setReportError] = useState<string | null>(null);
   const [reportErrorKey, setReportErrorKey] = useState<string | null>(null);
   const [reportReadAttempt, setReportReadAttempt] = useState(0);
+  useEffect(() => {
+    let disposed = false;
+    let stop: (() => void) | undefined;
+    void listenForBoardInvalidation(() => setReportReadAttempt(n => n + 1))
+      .then(unlisten => { if (disposed) unlisten(); else stop = unlisten; })
+      .catch(() => {});
+    return () => { disposed = true; stop?.(); };
+  }, []);
   const [exportPending, setExportPending] = useState(false);
   const [exportTimeZone, setExportTimeZone] = useState<string | null>(null);
   // A single Export can create a distinct PDF and temporarily lock body interaction.

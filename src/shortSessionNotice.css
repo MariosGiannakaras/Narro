@@ -1,0 +1,87 @@
+.short-session-notice-main {
+  position: fixed;
+  inset: auto var(--space-4) var(--space-4) auto;
+  z-index: 125;
+  pointer-events: none;
+  max-width: min(320px, calc(100vw - 32px));
+}
+.short-session-notice {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+  color: var(--color-text-primary);
+  font-size: var(--font-size-metadata);
+  pointer-events: none;
+}
+.short-session-notice__receipt,
+.short-session-notice__feedback {
+  min-width: 0;
+  padding: var(--space-1) var(--space-2);
+  background: var(--color-surface-raised);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-control);
+  box-shadow: var(--elevation-overlay);
+}
+.short-session-notice__receipt {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.short-session-notice__receipt > span,
+.short-session-notice__feedback {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.short-session-notice button {
+  flex: 0 0 auto;
+  min-height: 28px;
+  padding: 2px var(--space-2);
+  font: inherit;
+  color: var(--color-text-primary);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-control);
+  background: var(--color-surface-interactive);
+  pointer-events: auto;
+  cursor: pointer;
+}
+.short-session-notice button:focus-visible { outline: 2px solid var(--color-accent-solid); }
+.short-session-notice button:disabled { cursor: default; opacity: .65; }
+.focus-short-session-notice {
+  position: absolute;
+  z-index: 121;
+  top: calc(var(--focus-visible-height) - 48px);
+  inset-inline: var(--space-2);
+  pointer-events: none;
+}
+/* Compact: borrow the title column only while the receipt is visible.
+   Do not shift the clock, action row, native size, or subtask controls. */
+.floating-timer-foundation__title-with-receipt {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.floating-timer-foundation__title-with-receipt .floating-timer-foundation__title {
+  flex: 1 1 0;
+}
+.short-session-notice[data-short-session-compact="true"] {
+  flex: 0 1 auto;
+  max-width: 100%;
+  display: flex;
+}
+.short-session-notice[data-short-session-compact="true"] .short-session-notice__receipt,
+.short-session-notice[data-short-session-compact="true"] .short-session-notice__feedback {
+  border: 0;
+  box-shadow: none;
+  padding: 0;
+  gap: var(--space-1);
+}
+.short-session-notice[data-short-session-compact="true"] button {
+  min-height: 24px;
+  padding-inline: var(--space-1);
+}
+.short-session-notice[data-short-session-compact="true"] .short-session-notice__feedback {
+  max-width: 80px;
+}
