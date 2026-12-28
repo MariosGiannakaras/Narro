@@ -135,6 +135,7 @@ export type UpdateListBoardTaskTitleRequest = {
 };
 
 export type UpdateListBoardTaskEstimateRequest = {
+  draftRevision?: string | null;
   taskId: string;
   listId: string;
   expectedEstSeconds: number | null;
@@ -142,6 +143,7 @@ export type UpdateListBoardTaskEstimateRequest = {
 };
 
 export type UpdateListBoardTaskTimeTakenRequest = {
+  draftRevision?: string | null;
   taskId: string;
   listId: string;
   expectedTotalSeconds: string;
@@ -271,6 +273,16 @@ export function createListBoardTask(request: CreateListBoardTaskRequest): Promis
 
 export function getSharedTitleDraft(taskId: string, listId: string): Promise<SharedTitleDraftSnapshot> {
   return invoke<SharedTitleDraftSnapshot>("get_title_draft", { taskId, listId });
+}
+
+export type SharedMetricField = "estimate" | "time_taken";
+
+export function getSharedMetricDraft(taskId: string, listId: string, metric: SharedMetricField): Promise<SharedTitleDraftSnapshot & { metric: SharedMetricField }> {
+  return invoke("get_metric_draft", { taskId, listId, metric });
+}
+
+export function replaceSharedMetricDraft(taskId: string, listId: string, metric: SharedMetricField, expectedRevision: string | null, draft: SharedTitleDraft | null): Promise<SharedTitleDraftSlot> {
+  return invoke("replace_metric_draft", { taskId, listId, metric, expectedRevision, draft });
 }
 
 export function getSharedSubtaskTitleDraft(taskId: string, listId: string, subtaskId: string | null): Promise<SharedTitleDraftSnapshot & { subtaskId: string | null }> {

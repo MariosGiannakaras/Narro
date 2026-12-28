@@ -1,10 +1,10 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { formatInvokeError } from "./diagnosticApi";
-import { getSharedTitleDraft, replaceSharedTitleDraft, getSharedSubtaskTitleDraft, replaceSharedSubtaskTitleDraft, type SharedTitleDraft, type UpdateListBoardTaskTitleRequest } from "./listBoardApi";
+import { getSharedTitleDraft, replaceSharedTitleDraft, getSharedSubtaskTitleDraft, replaceSharedSubtaskTitleDraft, getSharedMetricDraft, replaceSharedMetricDraft, type SharedMetricField, type SharedTitleDraft, type UpdateListBoardTaskTitleRequest } from "./listBoardApi";
 import { createSharedDraftWriter } from "./noteDraft";
 
-type Binding = { taskId: string; listId: string; saved: string; subtaskId?: string | null };
-const recoveryKey = (binding: Binding) => JSON.stringify([binding.taskId, binding.subtaskId === undefined ? ["task"] : ["subtask", binding.subtaskId]]);
+type Binding = { taskId: string; listId: string; saved: string; subtaskId?: string | null; metric?: SharedMetricField };
+const recoveryKey = (binding: Binding) => JSON.stringify([binding.taskId, binding.metric !== undefined ? ["metric", binding.metric] : binding.subtaskId === undefined ? ["task"] : ["subtask", binding.subtaskId]]);
 type View = { key: string; text: string; saved: string; base: string; conflict: boolean; ready: boolean; error: string | null };
 type Session = {
   identity: Binding;
@@ -52,12 +52,14 @@ export function useSharedTitleDraft(binding: Binding | null) {
     try {
       await session.writer?.settled();
       await pendingStages.get(recoveryKey(session.identity))?.catch(() => undefined);
-      const { taskId, listId, subtaskId } = session.identity;
-      const result = subtaskId === undefined
+      const { taskId, listId, subtaskId, metric } = session.identity;
+      const result = metric !== undefined ? await getSharedMetricDraft(taskId, listId, metric)
+        : subtaskId === undefined
         ? await getSharedTitleDraft(taskId, listId)
         : await getSharedSubtaskTitleDraft(taskId, listId, subtaskId);
       if (current.current !== session || generation !== session.generation || session.busy) return;
       if (result.taskId !== taskId || result.listId !== listId
+        || (metric !== undefined && (!("metric" in result) || result.metric !== metric))
         || (subtaskId !== undefined && (!("subtaskId" in result) || result.subtaskId !== subtaskId))) {
         throw new Error("Mismatched title draft identity");
       }
@@ -65,7 +67,8 @@ export function useSharedTitleDraft(binding: Binding | null) {
       const remote = result.slot.draft;
       const selected = local ?? remote;
       session.divergent = Boolean(local && (!remote || !same(local, remote)));
-      session.writer = createSharedDraftWriter(result.slot, (revision, value) => subtaskId === undefined
+      session.writer = createSharedDraftWriter(result.slot, (revision, value) => metric !== undefined ? replaceSharedMetricDraft(taskId, listId, metric, revision, value)
+        : subtaskId === undefined
         ? replaceSharedTitleDraft(taskId, revision, value)
         : replaceSharedSubtaskTitleDraft(taskId, listId, subtaskId, revision, value));
       if (local && remote && same(local, remote)) retire(session, local);

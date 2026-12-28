@@ -33,6 +33,12 @@ impl<K> Default for TextDraftRegistry<K> {
 pub type TitleDraftRegistry = TextDraftRegistry<TaskId>;
 pub type SubtaskDraftRegistry = TextDraftRegistry<(TaskId, Option<SubtaskId>)>;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MetricField { Estimate, TimeTaken }
+
+pub type MetricDraftRegistry = TextDraftRegistry<(TaskId, MetricField)>;
+
 fn stale() -> CommandError {
     CommandError::new("TITLE_DRAFT_STALE", "The title draft changed in another editor.")
 }
@@ -79,10 +85,20 @@ impl<K: Eq + Hash + Copy> TextDraftRegistry<K> {
         title: &str,
         operation: impl FnOnce() -> CommandResult<T>,
     ) -> CommandResult<T> {
+        self.commit_matching(id, revision, |draft| draft.base == base && draft.text.trim() == title.trim(), operation)
+    }
+
+    pub fn commit_matching<T>(
+        &self,
+        id: K,
+        revision: Option<&str>,
+        matches: impl FnOnce(&TitleDraft) -> bool,
+        operation: impl FnOnce() -> CommandResult<T>,
+    ) -> CommandResult<T> {
         let mut slots = self.slots.lock().map_err(|_| stale())?;
         match slots.get(&id) {
             Some(slot) if slot.revision.as_deref() == revision => {
-                if !slot.draft.as_ref().is_some_and(|d| d.base == base && d.text.trim() == title.trim()) {
+                if !slot.draft.as_ref().is_some_and(matches) {
                     return Err(stale());
                 }
             }

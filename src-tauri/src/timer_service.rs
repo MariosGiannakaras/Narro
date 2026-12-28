@@ -1481,11 +1481,13 @@ pub fn timer_switch_task(
 #[tauri::command(rename_all = "camelCase")]
 pub fn timer_set_estimate(
     timer_service: State<'_, TimerService>,
+    drafts: State<'_, crate::title_draft_registry::MetricDraftRegistry>,
     app_handle: tauri::AppHandle,
     task_id: String,
     list_id: String,
     expected_est_seconds: Option<u32>,
     est_seconds: Option<u32>,
+    draft_revision: Option<String>,
 ) -> CommandResult<TimerSessionPayload> {
     let task_id = parse_task_id(&task_id)?;
     let list_id = parse_list_id(&list_id)?;
@@ -1495,31 +1497,41 @@ pub fn timer_set_estimate(
             "must be greater than zero when provided",
         ));
     }
-    timer_service.set_estimate_while_paused(
-        &app_handle,
-        task_id,
-        list_id,
-        expected_est_seconds,
-        est_seconds,
-    )
+    crate::board_task_metrics::commit_metric_draft(&drafts, task_id,
+        crate::title_draft_registry::MetricField::Estimate, draft_revision.as_deref(),
+        expected_est_seconds.map(u64::from), est_seconds, || {
+        timer_service.set_estimate_while_paused(
+            &app_handle,
+            task_id,
+            list_id,
+            expected_est_seconds,
+            est_seconds,
+        )
+        })
 }
 
 #[tauri::command(rename_all = "camelCase")]
 pub fn timer_set_time_taken(
     timer_service: State<'_, TimerService>,
+    drafts: State<'_, crate::title_draft_registry::MetricDraftRegistry>,
     app_handle: tauri::AppHandle,
     task_id: String,
     expected_total_seconds: String,
     total_seconds: u32,
+    draft_revision: Option<String>,
 ) -> CommandResult<TimerSessionPayload> {
     let task_id = parse_task_id(&task_id)?;
     let expected_total_seconds = parse_expected_total_seconds(&expected_total_seconds)?;
-    timer_service.set_time_taken_while_paused(
-        &app_handle,
-        task_id,
-        expected_total_seconds,
-        total_seconds,
-    )
+    crate::board_task_metrics::commit_metric_draft(&drafts, task_id,
+        crate::title_draft_registry::MetricField::TimeTaken, draft_revision.as_deref(),
+        Some(expected_total_seconds), Some(total_seconds), || {
+        timer_service.set_time_taken_while_paused(
+            &app_handle,
+            task_id,
+            expected_total_seconds,
+            total_seconds,
+        )
+        })
 }
 
 pub fn install_background_advance(app_handle: tauri::AppHandle) {
