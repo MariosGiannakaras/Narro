@@ -1,0 +1,178 @@
+import { useLayoutEffect, useRef, useState } from "react";
+import { formatInvokeError } from "./diagnosticApi";
+import { getSharedTitleDraft, replaceSharedTitleDraft, type SharedTitleDraft, type UpdateListBoardTaskTitleRequest } from "./listBoardApi";
+import { createSharedDraftWriter } from "./noteDraft";
+
+type Binding = { taskId: string; listId: string; saved: string };
+type View = { key: string; text: string; saved: string; base: string; conflict: boolean; ready: boolean; error: string | null };
+type Session = {
+  identity: Binding;
+  view: View;
+  writer: ReturnType<typeof createSharedDraftWriter<SharedTitleDraft>> | null;
+  busy: boolean;
+  generation: number;
+  local?: SharedTitleDraft;
+  divergent: boolean;
+};
+
+// Retain unacknowledged edits in this realm. Native memory owns the shared copy.
+const recovery = new Map<string, SharedTitleDraft>();
+const same = (a: SharedTitleDraft, b: SharedTitleDraft) => a.base === b.base && a.text === b.text;
+
+export function useSharedTitleDraft(binding: Binding | null) {
+  const key = binding ? JSON.stringify([binding.taskId, binding.listId]) : "";
+  const current = useRef<Session | null>(null);
+  const [view, setView] = useState<View | null>(null);
+  const [busy, setBusy] = useState(false);
+  const publish = (session: Session, patch: Partial<View>) => {
+    session.view = { ...session.view, ...patch };
+    if (current.current === session) setView(session.view);
+  };
+  const retain = (session: Session, copy: SharedTitleDraft) => {
+    session.local = copy;
+    recovery.set(session.identity.taskId, copy);
+  };
+  const retire = (session: Session, copy = session.local) => {
+    if (copy && recovery.get(session.identity.taskId) === copy) recovery.delete(session.identity.taskId);
+    if (session.local === copy) session.local = undefined;
+  };
+  const reconcile = async (session: Session) => {
+    if (session.busy) return;
+    const generation = ++session.generation;
+    try {
+      await session.writer?.settled();
+      const result = await getSharedTitleDraft(session.identity.taskId, session.identity.listId);
+      if (current.current !== session || generation !== session.generation || session.busy) return;
+      if (result.taskId !== session.identity.taskId || result.listId !== session.identity.listId) throw new Error("Mismatched title draft identity");
+      const local = session.local ?? recovery.get(result.taskId);
+      const remote = result.slot.draft;
+      const selected = local ?? remote;
+      session.divergent = Boolean(local && (!remote || !same(local, remote)));
+      session.writer = createSharedDraftWriter(result.slot, (revision, value) =>
+        replaceSharedTitleDraft(result.taskId, revision, value));
+      if (local && remote && same(local, remote)) retire(session, local);
+      publish(session, {
+        text: selected?.text ?? result.savedTitle,
+        saved: result.savedTitle,
+        base: selected?.base ?? result.savedTitle,
+        conflict: session.divergent || Boolean(selected && selected.base !== result.savedTitle),
+        ready: true,
+        error: null,
+      });
+    } catch (failure) {
+      if (current.current === session && generation === session.generation) publish(session, { error: formatInvokeError(failure) });
+    }
+  };
+
+  useLayoutEffect(() => {
+    if (!binding) {
+      current.current = null;
+      setView(null);
+      setBusy(false);
+      return;
+    }
+    const local = recovery.get(binding.taskId);
+    const session: Session = {
+      identity: binding,
+      view: { key, text: local?.text ?? binding.saved, saved: binding.saved, base: local?.base ?? binding.saved, conflict: false, ready: false, error: null },
+      writer: null,
+      busy: false,
+      generation: 0,
+      local,
+      divergent: false,
+    };
+    current.current = session;
+    setView(session.view);
+    setBusy(false);
+    void reconcile(session);
+    const focus = () => { void reconcile(session); };
+    window.addEventListener("focus", focus);
+    return () => {
+      window.removeEventListener("focus", focus);
+      ++session.generation;
+      if (current.current === session) current.current = null;
+    };
+    // Identity, not incidental board refreshes, owns the editing session.
+  }, [key]);
+
+  useLayoutEffect(() => {
+    const session = current.current;
+    if (session && binding && session.view.key === key && binding.saved !== session.view.saved) {
+      void reconcile(session);
+    }
+  }, [key, binding?.saved]);
+
+  const change = (text: string) => {
+    const session = current.current;
+    if (!session?.writer || session.busy || session.view.key !== key || !session.view.ready) return;
+    ++session.generation;
+    const copy = { base: session.view.base, text };
+    retain(session, copy);
+    publish(session, { text });
+    if (session.view.conflict || session.view.error) return;
+    void session.writer.stage(copy).then(() => retire(session, copy)).catch(failure => {
+      if (session.local === copy) publish(session, { error: formatInvokeError(failure), conflict: true });
+    });
+  };
+
+  const keep = () => {
+    const session = current.current;
+    if (!session?.writer || session.busy || !session.view.ready) return;
+    if (session.view.error) { void reconcile(session); return; }
+    session.divergent = false;
+    publish(session, { base: session.view.saved, conflict: false });
+    change(session.view.text);
+  };
+
+  const discard = async (): Promise<boolean> => {
+    const session = current.current;
+    if (!session || session.busy || session.view.key !== key) return false;
+    // A failed initial read may be closed without deleting unknown shared data.
+    if (!session.writer) return true;
+    if (session.view.error) { void reconcile(session); return false; }
+    session.busy = true;
+    setBusy(true);
+    ++session.generation;
+    try {
+      if (!session.divergent) await session.writer.stage(null);
+      retire(session);
+      return current.current === session;
+    } catch (failure) {
+      publish(session, { error: formatInvokeError(failure), conflict: true });
+      return false;
+    } finally {
+      session.busy = false;
+      if (current.current === session) setBusy(false);
+    }
+  };
+
+  const prepareSave = async (): Promise<{ request: UpdateListBoardTaskTitleRequest; committed: () => void } | null> => {
+    const session = current.current;
+    if (!session?.writer || session.busy || session.view.key !== key || !session.view.ready || session.view.conflict || session.view.error) return null;
+    const copy = { base: session.view.base, text: session.view.text };
+    retain(session, copy);
+    ++session.generation;
+    session.busy = true;
+    setBusy(true);
+    try {
+      const revision = await session.writer.stage(copy);
+      if (current.current !== session) return null;
+      return {
+        request: { taskId: session.identity.taskId, listId: session.identity.listId, expectedTitle: copy.base, title: copy.text.trim(), draftRevision: revision },
+        committed: () => retire(session, copy),
+      };
+    } catch (failure) {
+      publish(session, { error: formatInvokeError(failure), conflict: true });
+      return null;
+    } finally {
+      session.busy = false;
+      if (current.current === session) setBusy(false);
+    }
+  };
+
+  return {
+    ...(view?.key === key ? view : { key, text: binding?.saved ?? "", saved: binding?.saved ?? "", base: binding?.saved ?? "", ready: false, conflict: false, error: null }),
+    busy, change, keep, discard, prepareSave,
+    refresh: () => { if (current.current) void reconcile(current.current); },
+  };
+}
