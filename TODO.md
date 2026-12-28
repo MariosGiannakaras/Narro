@@ -788,7 +788,7 @@ Do **not** analyze/fix findings opportunistically while the capture campaign is 
   - [ ] W3b · Shared editor, draft identity, Search, Settings, typography and color roles. Start alongside P0a.
   - [ ] W3c · Finish keyboard, focus, motion and theme integration after P5b and P8.
 
-**M11 phase 1 · shared work** · Use the [dependency table](docs/m11-windows/IMPLEMENTATION.md#dependencies) for scheduling and [code integration notes](docs/m11-windows/RECONCILIATION.md#integration) for the affected consumers. Parallel work can start when its inputs are available. M12 stays separate.
+**M11 phase 1 · shared work** · Apply [error handling, edge cases and QA](docs/m11-windows/QUALITY.md) before crediting each new substep. Use the [dependency table](docs/m11-windows/IMPLEMENTATION.md#dependencies) for scheduling and [code integration notes](docs/m11-windows/RECONCILIATION.md#integration) for the affected consumers. Parallel work can start when its inputs are available. M12 stays separate.
 
 - [ ] P0a · Time segments, original estimate, provenance, short sessions and signed adjustments. Preserve migrations through 0012.
 - [ ] P0b · Shared history editor, transaction checks and Undo on W3b and P0a.
@@ -804,8 +804,10 @@ Do **not** analyze/fix findings opportunistically while the capture campaign is 
 - [ ] P8 · Split, Move and cross-view reconciliation. Save path Γ for W4.
 
 - [ ] [M11 execution order](docs/m11-windows/IMPLEMENTATION.md#m11-order) · current stage 1/5. See the [single decision tracker](docs/m11-windows/IMPLEMENTATION.md#delivery) for per-decision status and evidence.
-  - [ ] 1. Complete W1–W3 and P0–P8 implementation plus V01–V22 test definitions.
-  - [ ] 2. Run consolidated local logic and automated tests, reconcile required CI and record gaps.
+  - [ ] 1. Complete W1–W3 and P0–P8 implementation plus V01–V22 test definitions. Include the relevant recovery and cross-window cases in each package.
+    - [x] [Timer source and regression definitions](docs/m11-windows/QUALITY.md#chains) · 0482e15a and 491bedb4. No additional feature credit.
+    - [ ] Incorporate paused editor identity in P0b and atomic Next eligibility in P1. Cover V02 and V03 with the respective changes.
+  - [ ] 2. Run consolidated local logic and automated tests, including the new Timer identity, alert, rollback and stale result cases. Reconcile required CI and record gaps.
   - [ ] 3. Complete deep pre-physical review and prepare the combined Windows checklist.
   - [ ] 4. Build and identify the reviewed Windows candidate.
   - [ ] 5. W4 · Batch Windows paths Α/Β/Γ and once-only recurrence V10 on the same candidate. Reuse shared actions and reconcile V01–V22 with evidence in one report.
