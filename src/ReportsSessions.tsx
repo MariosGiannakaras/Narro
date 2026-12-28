@@ -200,6 +200,7 @@ export function ReportsSessions({ filters, onBack, onOpenOverview, historyReques
   // Shared synchronous owner for Add, Edit and Delete. React pending state alone
   // cannot exclude a second keyboard/pointer event or a competing write.
   const sessionMutationInFlightRef = useRef(false);
+  const sharedHistoryOwner = useRef<string | null>(null);
   const [mutationError, setMutationError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [exportPending, setExportPending] = useState(false);
@@ -441,6 +442,15 @@ export function ReportsSessions({ filters, onBack, onOpenOverview, historyReques
     }
     setRefreshError(null);
     setFeedback(message);
+  };
+
+  const beginSharedHistory = (id: string) => {
+    if (sessionMutationInFlightRef.current) return false;
+    sessionMutationInFlightRef.current = true; sharedHistoryOwner.current = id;
+    setMutationPendingId(id); setMutationError(null); return true;
+  };
+  const sharedHistoryPending = (id: string, pending: boolean) => {
+    if (!pending && sharedHistoryOwner.current === id) { sharedHistoryOwner.current = null; sessionMutationInFlightRef.current = false; setMutationPendingId(null); }
   };
 
   const commitEndTime = async (row: ReportsSessionViewRow, endTime: string): Promise<boolean> => {
@@ -690,6 +700,8 @@ export function ReportsSessions({ filters, onBack, onOpenOverview, historyReques
         onCancelDateRange={cancelDateRange}
         onApplyDateRange={applyDateRange}
         onCommitEndTime={commitEndTime}
+          onHistoryBegin={beginSharedHistory} onHistoryPending={sharedHistoryPending}
+          onHistoryCommitted={saved => void afterMutation("Session updated.", saved.taskId)}
         onOpenDetail={(taskId, opener) => {
           detailOpenerRef.current = opener;
           setDetailTaskId(taskId);
@@ -706,6 +718,8 @@ export function ReportsSessions({ filters, onBack, onOpenOverview, historyReques
           onClose={() => setDetailTaskId(null)}
           onAddSession={(taskId, opener) => openAddSession(taskId, opener)}
           onCommitEndTime={commitEndTime}
+          onHistoryBegin={beginSharedHistory} onHistoryPending={sharedHistoryPending}
+          onHistoryCommitted={saved => void afterMutation("Session updated.", saved.taskId)}
           onDelete={(row) => void deleteSession(row)}
         />
       ) : null}
@@ -715,6 +729,8 @@ export function ReportsSessions({ filters, onBack, onOpenOverview, historyReques
           returnFocusTarget={addOpenerRef.current}
           tasks={searchData?.tasks ?? []}
           draft={addDraftView}
+          sharedTimeZone={timeZone} onHistoryBegin={beginSharedHistory} onHistoryPending={sharedHistoryPending}
+          onHistoryCommitted={saved => { setAddOpen(false); void afterMutation("Session added.", saved.taskId); }}
           pending={mutationPendingId === "add"}
           error={mutationError}
           onDraftChange={({ durationLabel: _durationLabel, ...next }) => setAddDraft(next)}

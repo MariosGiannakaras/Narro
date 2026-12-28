@@ -39,13 +39,14 @@ function InstantField({ label, value, options, onChange, disabled }: {
 
 /** Same edit form and native write route for Board, Focus and Reports.
  * The captured record/version is immutable for the life of this editor. */
-export function SessionIntervalEditor({ taskId, history, timeZone, onCancel, onCommitted, onPendingChange }: {
+export function SessionIntervalEditor({ taskId, history, timeZone, onCancel, onCommitted, onPendingChange, onBegin }: {
   taskId: string | null;
   history?: SessionHistoryRow;
   timeZone: string;
   onCancel: () => void;
   onCommitted: (saved: ReportSessionMutation) => void;
   onPendingChange?: (pending: boolean) => void;
+  onBegin?: () => boolean;
 }) {
   const captured = useRef(history);
   const initialEnd = useRef(new Date(Math.floor(Date.now() / 1000) * 1000).toISOString());
@@ -79,6 +80,7 @@ export function SessionIntervalEditor({ taskId, history, timeZone, onCancel, onC
   };
   async function save() {
     if (!canSave || durationDraft || pendingRef.current || !startedAt || !endedAt || duration === null) return;
+    if (onBegin && !onBegin()) return;
     pendingRef.current = true;
     setPending(true); onPendingChange?.(true); setError(null);
     let saved: ReportSessionMutation;
@@ -93,7 +95,8 @@ export function SessionIntervalEditor({ taskId, history, timeZone, onCancel, onC
       return;
     } finally {
       pendingRef.current = false;
-      if (mounted.current) { setPending(false); onPendingChange?.(false); }
+      if (mounted.current) setPending(false);
+      onPendingChange?.(false);
     }
     // A projection refresh error is not a retryable session mutation.
     if (mounted.current) onCommitted(saved);

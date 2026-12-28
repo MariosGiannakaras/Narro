@@ -1,6 +1,6 @@
 import { ActionIcon } from "./ActionIcon";
 import { SessionIntervalEditor } from "./SessionIntervalEditor";
-import { getSessionHistory, type SessionHistoryRow } from "./reportsApi";
+import { getSessionHistory, type SessionHistoryRow, type ReportSessionMutation } from "./reportsApi";
 import { formatInvokeError } from "./diagnosticApi";
 import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ReportListBadges } from "./ReportListBadges";
@@ -175,6 +175,7 @@ function SessionRow({
   row,
   pending,
   onCommitEndTime,
+  onHistoryBegin, onHistoryPending, onHistoryCommitted,
   onOpenDetail,
   onDelete,
   showDetailAction = true,
@@ -182,6 +183,9 @@ function SessionRow({
   row: ReportsSessionViewRow;
   pending: boolean;
   onCommitEndTime: (row: ReportsSessionViewRow, endTime: string) => Promise<boolean>;
+  onHistoryBegin?: (id: string) => boolean;
+  onHistoryPending?: (id: string, pending: boolean) => void;
+  onHistoryCommitted?: (saved: ReportSessionMutation) => void;
   onOpenDetail: (taskId: string, opener: HTMLButtonElement) => void;
   onDelete: (row: ReportsSessionViewRow) => void;
   showDetailAction?: boolean;
@@ -304,8 +308,9 @@ function SessionRow({
       </Menu>
       {fullEdit && row.historyTimeZone && (fullHistory ? (
         <SessionIntervalEditor key={fullEdit.id + fullEdit.version} taskId={row.taskId} history={fullHistory}
-          timeZone={row.historyTimeZone} onPendingChange={setHistoryPending}
-          onCancel={closeFullHistory} onCommitted={() => closeFullHistory()} />
+          timeZone={row.historyTimeZone} onBegin={onHistoryBegin ? () => onHistoryBegin(row.id) : undefined}
+           onPendingChange={value => { setHistoryPending(value); onHistoryPending?.(row.id, value); }}
+          onCancel={closeFullHistory} onCommitted={saved => { closeFullHistory(); onHistoryCommitted?.(saved); }} />
       ) : <div className="session-history-editor-load">
         <span role={historyError ? "alert" : "status"}>{historyError ?? "Loading session history…"}</span>
         <button type="button" onClick={closeFullHistory}>Cancel</button>
@@ -322,6 +327,7 @@ export function ReportTaskSessionsDialog({
   onClose,
   onAddSession,
   onCommitEndTime,
+  onHistoryBegin, onHistoryPending, onHistoryCommitted,
   onDelete,
 }: {
   detail: ReportsTaskDetailView;
@@ -331,6 +337,9 @@ export function ReportTaskSessionsDialog({
   onClose: () => void;
   onAddSession: (taskId: string, opener?: HTMLElement) => void;
   onCommitEndTime: (row: ReportsSessionViewRow, endTime: string) => Promise<boolean>;
+  onHistoryBegin?: (id: string) => boolean;
+  onHistoryPending?: (id: string, pending: boolean) => void;
+  onHistoryCommitted?: (saved: ReportSessionMutation) => void;
   onDelete: (row: ReportsSessionViewRow) => void;
 }) {
   const dialogRef = useRef<HTMLElement>(null);
@@ -426,6 +435,7 @@ export function ReportTaskSessionsDialog({
               row={row}
               pending={pendingSessionId === row.id}
               onCommitEndTime={onCommitEndTime}
+               onHistoryBegin={onHistoryBegin} onHistoryPending={onHistoryPending} onHistoryCommitted={onHistoryCommitted}
               onOpenDetail={() => undefined}
               onDelete={onDelete}
               showDetailAction={false}
@@ -461,7 +471,12 @@ export function ReportAddSessionDialog({
   onDraftChange,
   onClose,
   onCommit,
+  sharedTimeZone, onHistoryBegin, onHistoryPending, onHistoryCommitted,
 }: {
+  sharedTimeZone?: string;
+  onHistoryBegin?: (id: string) => boolean;
+  onHistoryPending?: (id: string, pending: boolean) => void;
+  onHistoryCommitted?: (saved: ReportSessionMutation) => void;
   returnFocusTarget?: HTMLElement | null;
   tasks: SearchPaletteTaskResult[];
   draft: ReportsAddSessionDraft;
@@ -712,6 +727,10 @@ export function ReportAddSessionDialog({
               <strong title={selected.title}>{selected.title}</strong>
               <span title={selected.listTitle}>{selected.listTitle}</span>
             </p>
+            {sharedTimeZone ? <SessionIntervalEditor key={draft.taskId} taskId={draft.taskId} timeZone={sharedTimeZone}
+              onBegin={onHistoryBegin ? () => onHistoryBegin("add") : undefined}
+              onPendingChange={value => onHistoryPending?.("add", value)}
+              onCancel={requestClose} onCommitted={saved => onHistoryCommitted?.(saved)} /> : <>
             <label className="reports-sessions__field">
               <span>Date</span>
               <input
@@ -740,11 +759,12 @@ export function ReportAddSessionDialog({
               />
             </label>
             <p className="reports-sessions__computed-duration">Duration <strong>{draft.durationLabel}</strong></p>
+            </>}
           </div>
         ) : null}
 
         {error ? <p className="reports-sessions__error" role="alert">{error}</p> : null}
-        <footer>
+        {!sharedTimeZone || !selected ? <footer>
           <button type="button" disabled={pending} onClick={requestClose}>Cancel</button>
           <button
             type="button"
@@ -754,7 +774,7 @@ export function ReportAddSessionDialog({
           >
             {pending ? "Adding…" : "Add Session"}
           </button>
-        </footer>
+        </footer> : null}
       </section>
     </div>
   );
@@ -790,6 +810,9 @@ export type ReportsSessionsViewProps = {
   onCancelDateRange: () => void;
   onApplyDateRange: () => void;
   onCommitEndTime: (row: ReportsSessionViewRow, endTime: string) => Promise<boolean>;
+  onHistoryBegin?: (id: string) => boolean;
+  onHistoryPending?: (id: string, pending: boolean) => void;
+  onHistoryCommitted?: (saved: ReportSessionMutation) => void;
   onOpenDetail: (taskId: string, opener: HTMLButtonElement) => void;
   onDelete: (row: ReportsSessionViewRow) => void;
 };
@@ -824,6 +847,7 @@ export function ReportsSessionsView({
   onCancelDateRange,
   onApplyDateRange,
   onCommitEndTime,
+  onHistoryBegin, onHistoryPending, onHistoryCommitted,
   onOpenDetail,
   onDelete,
 }: ReportsSessionsViewProps) {
@@ -990,6 +1014,7 @@ export function ReportsSessionsView({
                 row={row}
                 pending={pendingSessionId === row.id}
                 onCommitEndTime={onCommitEndTime}
+               onHistoryBegin={onHistoryBegin} onHistoryPending={onHistoryPending} onHistoryCommitted={onHistoryCommitted}
                 onOpenDetail={onOpenDetail}
                 onDelete={onDelete}
               />

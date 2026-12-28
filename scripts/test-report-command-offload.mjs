@@ -11,6 +11,8 @@ const readCommands = [
   "get_focus_done_breaks",
   "get_report_sessions",
   "get_report_task_sessions",
+  "get_task_time_history",
+  "get_session_history",
   "export_report_sessions_csv",
   "export_report_overview_pdf",
 ];
@@ -33,7 +35,7 @@ for (const name of readCommands) {
   const body = commandBody(name);
   assert.match(body, /crate::blocking_read::read\("[^"]+", move \|\| \{/,
     name + " must move blocking work to the existing bounded worker");
-  assert.match(body, /\n    \.await\??;?|\n    \.await\b/,
+  assert.match(body, /\}\)\s*\.await\b/,
     name + " must await the read result");
   const worker = body.indexOf("move || {");
   const database = body.indexOf("app_database(&app_handle)");
@@ -56,7 +58,8 @@ for (const name of writeCommands) {
 const edit = commandBody("edit_report_session");
 const remove = commandBody("delete_report_session");
 for (const body of [edit, remove]) {
-  assert(body.indexOf("invalidate_live_time_taken(&app_handle)") > body.indexOf(".map_err(map_session_error)?"),
+  const mapped = body.indexOf(body === edit ? ".map_err(map_history_mutation_error)?" : ".map_err(map_session_error)?");
+  assert(mapped >= 0 && body.indexOf("invalidate_live_time_taken(&app_handle)") > mapped,
     "post-commit invalidation must remain after a successful versioned mutation");
   assert.match(body, /expected_updated_at/, "CAS version must remain in command path");
 }
