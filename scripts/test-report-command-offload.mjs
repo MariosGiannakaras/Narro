@@ -65,7 +65,9 @@ for (const body of [edit, remove]) {
   assert.match(body, /expected_updated_at/, "CAS version must remain in command path");
 }
 const undo = commandBody("undo_history_mutation");
-assert.match(undo, /entry.notice.token == token/, "stale Undo must never consume the newer receipt");
+assert.match(undo, /history_undo_for_token\(&slot, &token\)/, "stale Undo must never consume the newer receipt");
+assert.match(rust, /entry.notice.token == token/, "latest token owner must compare exact identity");
+assert.match(rust, /latest_history_token_rejects_old_window_and_retains_new_receipt/, "native latest token regression must remain");
 assert.match(undo, /entry.receipt.undo\(/, "Undo must reach the transaction owner");
 assert(undo.indexOf("invalidate_live_time_taken(&app_handle)") > undo.indexOf("entry.receipt.undo("),
   "Undo invalidation must follow the guarded inverse");

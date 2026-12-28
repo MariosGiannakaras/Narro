@@ -1078,7 +1078,12 @@ pub(crate) fn with_adjustment_undo<T>(
     operation: impl FnOnce() -> CommandResult<(T, Option<HistoryUndoReceipt>)>,
 ) -> CommandResult<T> {
     let registry = app.state::<HistoryUndoRegistry>();
-    let mut slot = lock_history_undo(&registry)?;
+    // These existing metric commands run synchronously. Do not make them
+    // wait on a Reports worker holding the registry across SQLite admission.
+    let mut slot = registry.0.try_lock().map_err(|error| match error {
+        std::sync::TryLockError::WouldBlock => CommandError::new("HISTORY_UNDO_BUSY", "A history write is in progress. Try again."),
+        std::sync::TryLockError::Poisoned(_) => CommandError::new("HISTORY_UNDO_UNAVAILABLE", "History Undo is unavailable."),
+    })?;
     let (result, receipt) = operation()?;
     if let Some(receipt) = receipt {
         publish_history_undo(&mut slot, receipt, "adjustment");
@@ -1094,6 +1099,12 @@ fn map_history_undo_error(error: HistoryUndoError) -> CommandError {
         HistoryUndoError::Changed => CommandError::new("HISTORY_UNDO_STALE", error.to_string()),
         HistoryUndoError::UnsafeRestore => CommandError::new("HISTORY_UNDO_CONFLICT", error.to_string()),
     }
+}
+
+fn history_undo_for_token<'a>(slot: &'a Option<PublishedHistoryUndo>, token: &str)
+    -> CommandResult<&'a PublishedHistoryUndo> {
+    slot.as_ref().filter(|entry| entry.notice.token == token)
+        .ok_or_else(|| CommandError::new("HISTORY_UNDO_STALE", "This is no longer the latest history mutation."))
 }
 
 fn history_undo_conflict(error: &HistoryUndoError) -> bool {
@@ -1118,8 +1129,7 @@ pub async fn undo_history_mutation(app_handle: tauri::AppHandle, token: String) 
     run_manual_session_write(move || {
         let registry = app_handle.state::<HistoryUndoRegistry>();
         let mut slot = lock_history_undo(&registry)?;
-        let entry = slot.as_ref().filter(|entry| entry.notice.token == token)
-            .ok_or_else(|| CommandError::new("HISTORY_UNDO_STALE", "This is no longer the latest history mutation."))?;
+        let entry = history_undo_for_token(&slot, &token)?;
         let mut connection = app_database(&app_handle)?;
         let result = entry.receipt.undo(&mut connection, &chrono::Utc::now().to_rfc3339());
         match result {
@@ -1256,6 +1266,38 @@ fn invalidate_live_time_taken(app: &tauri::AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn latest_history_token_rejects_old_window_and_retains_new_receipt() {
+        use crate::domain::{lists::NewListInput, model::PlanningLane, tasks::NewTaskInput};
+        use crate::persistence::{lists::create_list, tasks::create_task, run_migrations};
+        use crate::persistence::task_time_taken_edit::set_non_live_task_time_taken_with_undo;
+        let t0 = "2026-09-04T10:00:00Z";
+        let t1 = "2026-09-04T10:01:00Z";
+        let t2 = "2026-09-04T10:02:00Z";
+        let t3 = "2026-09-04T10:03:00Z";
+        let mut conn = Connection::open_in_memory().unwrap();
+        run_migrations(&mut conn).unwrap();
+        let list = create_list(&mut conn, NewListInput { title: "History".into(), color: None, icon_asset: None }, t0).unwrap();
+        let task = create_task(&mut conn, NewTaskInput {
+            list_id: list.id, title: "Task".into(), manual_lane: PlanningLane::Today, est_seconds: None,
+        }, t0).unwrap();
+        let (session, receipt) = create_with_undo(&mut conn, task.id, t0, t1, 60, t1).unwrap();
+        let mut slot = None;
+        publish_history_undo(&mut slot, receipt, "add");
+        let old = slot.as_ref().unwrap().notice.token.clone();
+        let (_, _, receipt) = set_non_live_task_time_taken_with_undo(&mut conn, task.id, list.id, 60, 75, t2).unwrap();
+        publish_history_undo(&mut slot, receipt.unwrap(), "adjustment");
+        let latest = slot.as_ref().unwrap().notice.token.clone();
+        assert_ne!(old, latest);
+        assert!(matches!(history_undo_for_token(&slot, &old), Err(error) if error.code == "HISTORY_UNDO_STALE"));
+        assert_eq!(slot.as_ref().unwrap().notice.token, latest);
+        history_undo_for_token(&slot, &latest).unwrap().receipt.undo(&mut conn, t3).unwrap();
+        slot = None;
+        assert!(history_undo_for_token(&slot, &latest).is_err());
+        assert_eq!(crate::persistence::sessions::get_session(&conn, session.id).unwrap(), session);
+        assert_eq!(crate::persistence::task_metadata::task_time_taken_seconds(&conn, task.id).unwrap(), 60);
+    }
 
     #[test]
     fn locked_manual_write_yields_and_commits_once_before_returning() {

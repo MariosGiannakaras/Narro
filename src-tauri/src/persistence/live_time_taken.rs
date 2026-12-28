@@ -243,6 +243,33 @@ mod tests {
     }
 
     #[test]
+    fn paused_adjustment_undo_preserves_runtime_and_rejects_new_checkpoint() {
+        use crate::persistence::{history_undo::HistoryUndoError, time_adjustments::adjustments_for_task};
+        let (mut conn,task) = fixture();
+        let mut runtime = TimerRuntime::new();
+        runtime.start_task(&mut conn,task,TimerMode::CountUp,0,T0).unwrap();
+        runtime.pause(&mut conn,60_000,T1).unwrap();
+        let before = load_runtime_checkpoint(&conn).unwrap();
+        let session = get_open_session(&conn).unwrap().unwrap();
+        let chain = adjustments_for_task(&conn,task).unwrap();
+        let edited = runtime.set_time_taken_while_paused(&mut conn,task,60,
+            SetTaskTimeTakenInput { total_seconds: 10 },60_000,T1).unwrap();
+        edited.history_undo.unwrap().undo(&mut conn,T15).unwrap();
+        assert_eq!(task_time_taken_seconds(&conn,task).unwrap(),60);
+        assert_eq!(adjustments_for_task(&conn,task).unwrap(),chain);
+        assert_eq!(load_runtime_checkpoint(&conn).unwrap(),before);
+        assert_eq!(get_open_session(&conn).unwrap().unwrap(),session);
+        assert_eq!(runtime.snapshot(60_000).unwrap().timer.state,TimerStateKind::Paused);
+        let edited = runtime.set_time_taken_while_paused(&mut conn,task,60,
+            SetTaskTimeTakenInput { total_seconds: 20 },60_000,T20).unwrap();
+        runtime.resume(&mut conn,60_000,T25).unwrap();
+        runtime.pause(&mut conn,60_000,T30).unwrap();
+        assert!(matches!(edited.history_undo.unwrap().undo(&mut conn,T35),Err(HistoryUndoError::Changed)));
+        assert_eq!(task_time_taken_seconds(&conn,task).unwrap(),20);
+        assert_eq!(runtime.open_session_id(),Some(session.id));
+    }
+
+    #[test]
     fn live_time_taken_edit_requires_paused_runtime() {
         let (mut conn, task_id) = fixture();
         let mut runtime = TimerRuntime::new();

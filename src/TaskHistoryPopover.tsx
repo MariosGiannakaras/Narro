@@ -34,6 +34,7 @@ export function TaskHistoryPopover({ taskId, value, timeZone, surface, disabled 
   const [edit, setEdit] = useState<Edit | null>(null);
   const [pending, setPending] = useState(false);
   const [readAttempt, setReadAttempt] = useState(0);
+  const [undoReadVersion, setUndoReadVersion] = useState(0);
   const [position, setPosition] = useState({ left: 8, top: 8, width: 320, maxHeight: 360 });
   useLayoutEffect(() => { alive.current = true; return () => { alive.current = false; ++revision.current; }; }, []);
   const close = (restore = true) => {
@@ -96,7 +97,7 @@ export function TaskHistoryPopover({ taskId, value, timeZone, surface, disabled 
     document.addEventListener("pointerdown", outside, true);
     return () => document.removeEventListener("pointerdown", outside, true);
   }, [open]);
-  const committed = () => { if (alive.current) { setEdit(null); setFeedback("History saved."); setReadAttempt(n => n + 1); } };
+  const committed = () => { if (alive.current) { setEdit(null); setFeedback("History saved."); setReadAttempt(n => n + 1); setUndoReadVersion(n => n + 1); } };
   const remove = async (row: SessionHistoryRow) => {
     if (busy.current) return;
     setBusy(true); setError(null);
@@ -132,7 +133,7 @@ export function TaskHistoryPopover({ taskId, value, timeZone, surface, disabled 
         {onAdjustTotal && <button type="button" disabled={pending || !!edit} onClick={() => { close(); onAdjustTotal(); }}>Adjust total</button>}
         <button type="button" disabled={pending || !!edit} onClick={() => void navigate()}>View in Reports</button>
       </div>
-      <HistoryUndoControl taskId={taskId} disabled={pending || !!edit}
+      <HistoryUndoControl taskId={taskId} disabled={pending || !!edit} refreshKey={undoReadVersion}
         onBegin={() => { if (busy.current) return false; setBusy(true); return true; }}
         onPendingChange={value => { if (alive.current) setBusy(value); else busy.current = value; }}
         onCommitted={() => { if (alive.current) { setFeedback("History restored."); setReadAttempt(n => n + 1); } }} />

@@ -13,12 +13,13 @@ type HistoryUndoNotice = {
 const labels = { add: "Undo added session", edit: "Undo session edit", delete: "Undo session deletion", adjustment: "Undo Time Taken adjustment" };
 
 /** A native, one-use receipt rather than one client-side inverse per window. */
-export function HistoryUndoControl({ taskId, disabled = false, onBegin, onPendingChange, onCommitted }: {
+export function HistoryUndoControl({ taskId, disabled = false, refreshKey, onBegin, onPendingChange, onCommitted }: {
   taskId?: string;
   disabled?: boolean;
+  refreshKey?: string | number;
   onBegin?: () => boolean;
   onPendingChange?: (pending: boolean) => void;
-  onCommitted?: (taskId: string | null) => void;
+  onCommitted?: (taskId: string | null) => void | Promise<void>;
 }) {
   const [notice, setNotice] = useState<HistoryUndoNotice | null>(null);
   const [pending, setPending] = useState(false);
@@ -27,6 +28,7 @@ export function HistoryUndoControl({ taskId, disabled = false, onBegin, onPendin
   const revision = useRef(0);
   const inFlight = useRef(false);
   const refresh = useRef<() => void>(() => {});
+  const lastRefreshKey = useRef(refreshKey);
 
   useEffect(() => {
     alive.current = true;
@@ -54,21 +56,31 @@ export function HistoryUndoControl({ taskId, disabled = false, onBegin, onPendin
     };
   }, []);
 
+  useEffect(() => {
+    if (lastRefreshKey.current !== refreshKey) {
+      lastRefreshKey.current = refreshKey;
+      refresh.current();
+    }
+  }, [refreshKey]);
+  useEffect(() => { setError(null); }, [taskId]);
+
   const available = notice && (taskId === undefined || notice.taskId === taskId) ? notice : null;
   async function undo() {
     if (!available || disabled || inFlight.current || (onBegin && !onBegin())) return;
     const receipt = available;
     inFlight.current = true; setPending(true); setError(null);
     onPendingChange?.(true);
+    let committed = false;
     try {
       await invoke<void>("undo_history_mutation", { token: receipt.token });
+      committed = true;
       if (alive.current) {
         ++revision.current;
         setNotice(previous => previous?.token === receipt.token ? null : previous);
-        onCommitted?.(receipt.taskId);
+        await onCommitted?.(receipt.taskId);
       }
     } catch (failure) {
-      if (alive.current) setError(formatInvokeError(failure));
+      if (alive.current) setError((committed ? "History restored; refresh failed: " : "") + formatInvokeError(failure));
     } finally {
       inFlight.current = false;
       onPendingChange?.(false);
@@ -77,7 +89,7 @@ export function HistoryUndoControl({ taskId, disabled = false, onBegin, onPendin
   }
 
   if (!available && !error) return null;
-  return <div className="history-undo-control">
+  return <div className="history-undo-control" data-history-undo="true">
     {available && <button type="button" className="motion-interactive" disabled={disabled || pending}
       aria-label={labels[available.operation]} onClick={() => void undo()}>
       {pending ? "Undoing…" : labels[available.operation]}

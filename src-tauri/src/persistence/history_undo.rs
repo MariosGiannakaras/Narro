@@ -435,6 +435,72 @@ mod tests {
     }
 
     #[test]
+    fn undo_preserves_observed_paused_gap_and_original_focus_provenance() {
+        use crate::timer::{runtime::TimerRuntime, TimerMode};
+        let (mut conn,a,b) = fixture();
+        let mut runtime = TimerRuntime::new();
+        runtime.start_task(&mut conn,a,TimerMode::CountUp,0,T0).unwrap();
+        runtime.pause(&mut conn,60_000,T1).unwrap();
+        runtime.resume(&mut conn,120_000,T2).unwrap();
+        let original = runtime.complete_task(&mut conn,180_000,T3).unwrap().closed_session;
+        let prior = interval_history(&conn,&original).unwrap();
+        assert_eq!(original.duration_seconds,120);
+        assert_eq!(prior.unallocated_seconds,0);
+        let gap = create_history_session(&mut conn,b,T1,T2,60,T4).unwrap();
+        let (_, receipt) = edit_with_undo(&mut conn,original.id,&original.updated_at,T3,T4,60,true,T5).unwrap();
+        receipt.undo(&mut conn,"2026-09-04T10:06:00Z").unwrap();
+        let restored = get_session(&conn,original.id).unwrap();
+        assert_eq!(restored.duration_seconds,120);
+        assert_eq!(restored.source,original.source);
+        let history = interval_history(&conn,&restored).unwrap();
+        assert_eq!(history.original_source,prior.original_source);
+        assert_eq!(history.unallocated_seconds,0);
+        let shape = |value: &SessionIntervalHistory| value.intervals.iter().map(|span|
+            (span.started_at.clone(),span.ended_at.clone(),span.elapsed_ms,span.credited_seconds,span.observed)
+        ).collect::<Vec<_>>();
+        assert_eq!(shape(&history),shape(&prior));
+        assert_eq!(get_session(&conn,gap.id).unwrap(),gap);
+    }
+
+    #[test]
+    fn repeated_local_hour_uses_distinct_instants() {
+        let (mut conn,a,b) = fixture();
+        let first = create_history_session(&mut conn,a,
+            "2026-10-25T03:10:00+03:00","2026-10-25T03:20:00+03:00",600,"2026-10-25T05:00:00+02:00").unwrap();
+        let second = create_history_session(&mut conn,b,
+            "2026-10-25T03:10:00+02:00","2026-10-25T03:20:00+02:00",600,"2026-10-25T05:01:00+02:00").unwrap();
+        assert!(matches!(create_history_session(&mut conn,b,
+            "2026-10-25T00:15:00Z","2026-10-25T00:16:00Z",60,"2026-10-25T05:02:00+02:00"),
+            Err(HistoryMutationError::Overlap{session_id,..}) if session_id==first.id));
+        let (_, receipt) = delete_with_undo(&mut conn,first.id,&first.updated_at,"2026-10-25T05:02:00+02:00").unwrap();
+        receipt.undo(&mut conn,"2026-10-25T05:03:00+02:00").unwrap();
+        assert_eq!(get_session(&conn,first.id).unwrap().started_at,first.started_at);
+        assert_eq!(get_session(&conn,second.id).unwrap(),second);
+    }
+
+    #[test]
+    fn undo_deleted_break_restores_decision_without_replaying_notification() {
+        use crate::persistence::{pomodoro_effects::claim_pending_notifications, sessions::{open_focus_break_session,close_session}};
+        for claimed in [None, Some(T1)] {
+            let (mut conn,a,_) = fixture();
+            let opened = open_focus_break_session(&mut conn,None,T0).unwrap();
+            let closed = close_session(&mut conn,opened.id,60,T1).unwrap();
+            let next = create_history_session(&mut conn,a,T1,T2,60,T2).unwrap();
+            conn.execute("INSERT INTO pomodoro_boundary_effects
+                (session_id,effect_kind,decided_at,notification_claimed_at) VALUES (?1,'break_finished',?2,?3)",
+                params![closed.id.to_string(),T1,claimed]).unwrap();
+            let (_, receipt) = delete_with_undo(&mut conn,closed.id,&closed.updated_at,T3).unwrap();
+            receipt.undo(&mut conn,T4).unwrap();
+            let restored = SessionSnapshot::read(&conn,closed.id).unwrap().unwrap();
+            assert_eq!(restored.record.kind,closed.kind);
+            assert_eq!(restored.record.duration_seconds,60);
+            assert_eq!(restored.boundary_effect,Some(("break_finished".to_owned(),T1.to_owned(),Some(claimed.unwrap_or(T4).to_owned()))));
+            assert!(claim_pending_notifications(&mut conn,T5).unwrap().is_empty());
+            assert_eq!(get_session(&conn,next.id).unwrap(),next);
+        }
+    }
+
+    #[test]
     fn undo_restores_exact_floor_chain_and_rejects_new_adjustment() {
         let (mut conn,a,_) = fixture();
         let original = create_history_session(&mut conn,a,T0,T2,120,T2).unwrap();

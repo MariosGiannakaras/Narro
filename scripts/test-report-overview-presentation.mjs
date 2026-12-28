@@ -8,6 +8,9 @@ import {
   reportPresetRange,
   reportRangeRequestBounds,
   zonedReportDateStartIso,
+  historyDateTimeCandidates,
+  historyTimestampInput,
+  reportSessionDurationSeconds,
 } from "../src/reportOverviewPresentation.ts";
 import { reportListAccent } from "../src/reportListAccent.ts";
 import { reportChartSeriesPreset } from "../src/reportChartSeriesPreset.ts";
@@ -113,4 +116,14 @@ invariant(reportListAccent("malformed-list", accents) === null,
 invariant(reportListAccent("empty-list", accents) === null,
   "lists without color preserve the neutral rendering fallback");
 
+const missing = historyDateTimeCandidates("2026-03-29","03:15:05","Europe/Athens");
+invariant(missing.length === 0, "history must reject nonexistent spring local time");
+const repeated = historyDateTimeCandidates("2026-10-25","03:15:05","Europe/Athens");
+invariant(repeated.length === 2, "history must request a repeated-hour UTC offset");
+invariant(repeated[0].offset === "UTC+03:00" && repeated[1].offset === "UTC+02:00",
+  "repeated hour must expose both exact offsets");
+invariant(reportSessionDurationSeconds(repeated[0].iso,repeated[1].iso) === 3600,
+  "identical local clock text can delimit an hour of actual work");
+invariant(repeated.every(value => historyTimestampInput(value.iso,"Europe/Athens") === "2026-10-25T03:15:05"),
+  "history must preserve second precision and round-trip both instants");
 console.log("Report Overview presentation/date contracts: PASS");

@@ -51,3 +51,9 @@
 .task-history-popover h4,.task-history-popover p { margin: 0; }
 .task-history-popover small { color: var(--color-text-secondary); }
 .session-history-trigger { background: none; border: none; font: inherit; color: inherit; cursor: pointer; }
+
+/* Shared Undo is inline, independent of the short-session receipt. */
+.history-undo-control { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); min-width: 0; }
+.history-undo-control button { border: 1px solid var(--color-border-subtle); border-radius: var(--radius-control); background: var(--color-surface-interactive); color: var(--color-text-primary); font: inherit; padding: 4px 8px; min-height: 28px; cursor: pointer; }
+.history-undo-control button:disabled { opacity: .6; cursor: default; }
+.history-undo-control [role="alert"] { color: var(--color-danger); font-size: var(--font-size-metadata); overflow-wrap: anywhere; max-width: 20rem; }
