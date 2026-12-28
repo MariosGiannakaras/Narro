@@ -39,6 +39,12 @@ pub enum MetricField { Estimate, TimeTaken }
 
 pub type MetricDraftRegistry = TextDraftRegistry<(TaskId, MetricField)>;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ScheduleField { Schedule, Recurrence }
+
+pub type ScheduleDraftRegistry = TextDraftRegistry<(TaskId, ScheduleField)>;
+
 fn stale() -> CommandError {
     CommandError::new("TITLE_DRAFT_STALE", "The title draft changed in another editor.")
 }

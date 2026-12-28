@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { emitBoardInvalidated } from "./boardInvalidation";
-import { systemDisplayTimezone } from "./listBoardApi";
+import { systemDisplayTimezone, type SharedTitleDraft, type SharedTitleDraftSlot, type SharedTitleDraftSnapshot } from "./listBoardApi";
 
 export type TaskSchedule =
   | { kind: "none" }
@@ -68,6 +68,17 @@ export type RecurrenceRemovalResult = {
   preservedExistingCount: number;
 };
 
+export type SharedScheduleField = "schedule" | "recurrence";
+
+export function getSharedScheduleDraft(taskId: string, listId: string, scheduleField: SharedScheduleField): Promise<SharedTitleDraftSnapshot & { scheduleField: SharedScheduleField }> {
+  return invoke("get_schedule_draft", { taskId, listId, scheduleField });
+}
+
+export function replaceSharedScheduleDraft(taskId: string, listId: string, scheduleField: SharedScheduleField,
+  expectedRevision: string | null, draft: SharedTitleDraft | null): Promise<SharedTitleDraftSlot> {
+  return invoke("replace_schedule_draft", { taskId, listId, scheduleField, expectedRevision, draft });
+}
+
 export function getTaskScheduleEditor(taskId: string, listId: string): Promise<TaskScheduleEditorSnapshot> {
   return invoke<TaskScheduleEditorSnapshot>("get_list_board_task_schedule_editor", { taskId, listId });
 }
@@ -90,6 +101,7 @@ async function committedScheduleMutation<T>(
 }
 
 export function updateTaskSchedule(request: {
+  draftRevision?: string | null;
   taskId: string;
   listId: string;
   expectedSchedule: TaskSchedule;
@@ -111,6 +123,7 @@ export function quickClearTaskSchedule(request: {
 }
 
 export function saveTaskRecurrence(request: {
+  draftRevision?: string | null;
   taskId: string;
   listId: string;
   expectedRuleId: string | null;
@@ -121,6 +134,7 @@ export function saveTaskRecurrence(request: {
 }
 
 export function removeTaskRecurrence(request: {
+  draftRevision?: string | null;
   taskId: string;
   listId: string;
   expectedRuleId: string;

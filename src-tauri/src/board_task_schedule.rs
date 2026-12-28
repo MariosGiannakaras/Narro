@@ -5,6 +5,8 @@ use crate::domain::recurrence::{
 };
 use crate::domain::tasks::{TaskRecord, TaskSchedule};
 use crate::error::{CommandError, CommandResult};
+use crate::title_draft_registry::{ScheduleDraftRegistry, ScheduleField, TitleDraft, TitleDraftSlot};
+use serde_json::{json, Value};
 use crate::persistence;
 use crate::persistence::lists::get_list;
 use crate::persistence::recurrence::{
@@ -81,7 +83,7 @@ pub struct BoardTaskScheduleEditorSnapshot {
     pub protected_existing_count: usize,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BoardRecurrenceDraft {
     pub interval_count: u32,
@@ -399,6 +401,76 @@ fn local_now(timezone: &str) -> CommandResult<NaiveDateTime> {
     Ok(date.and_time(time))
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ScheduleDraftSnapshot {
+    task_id: String,
+    list_id: String,
+    schedule_field: ScheduleField,
+    saved_title: String,
+    slot: TitleDraftSlot,
+}
+
+fn saved_schedule_base(connection: &Connection, task_id: TaskId, list_id: ListId,
+    field: ScheduleField) -> CommandResult<String> {
+    let task = validate_task_binding(connection, task_id, list_id)?;
+    let parent = task.recurrence_parent_task_id.map(|id| id.to_string());
+    let base = match field {
+        ScheduleField::Schedule => json!({ "schedule": task_schedule(&task)?, "parentTaskId": parent }),
+        ScheduleField::Recurrence => {
+            if parent.is_some() {
+                return Err(CommandError::new("TASK_RECURRENCE_NOT_ALLOWED", "Generated occurrences cannot own repeat rules."));
+            }
+            let rule = task.recurrence_rule_id.map(|id| get_recurrence_rule(connection, id))
+                .transpose().map_err(map_recurrence_error)?;
+            json!({ "ruleId": rule.as_ref().map(|r| r.id.to_string()),
+                "updatedAt": rule.as_ref().map(|r| &r.updated_at) })
+        }
+    };
+    Ok(base.to_string())
+}
+
+#[tauri::command(rename_all = "camelCase")]
+pub fn get_schedule_draft(app_handle: tauri::AppHandle, drafts: tauri::State<'_, ScheduleDraftRegistry>,
+    task_id: String, list_id: String, schedule_field: ScheduleField) -> CommandResult<ScheduleDraftSnapshot> {
+    let task_id = parse_task_id("taskId", &task_id)?;
+    let list_id = parse_list_id("listId", &list_id)?;
+    let connection = app_database(&app_handle)?;
+    drafts.read_with((task_id, schedule_field), |slot| {
+        let saved_title = saved_schedule_base(&connection, task_id, list_id, schedule_field)?;
+        Ok(ScheduleDraftSnapshot { task_id: task_id.to_string(), list_id: list_id.to_string(), schedule_field, saved_title, slot })
+    })
+}
+
+#[tauri::command(rename_all = "camelCase")]
+pub fn replace_schedule_draft(app_handle: tauri::AppHandle, drafts: tauri::State<'_, ScheduleDraftRegistry>,
+    task_id: String, list_id: String, schedule_field: ScheduleField, expected_revision: Option<String>,
+    draft: Option<TitleDraft>) -> CommandResult<TitleDraftSlot> {
+    let task_id = parse_task_id("taskId", &task_id)?;
+    let list_id = parse_list_id("listId", &list_id)?;
+    let connection = app_database(&app_handle)?;
+    saved_schedule_base(&connection, task_id, list_id, schedule_field)?;
+    if let Some(value) = draft.as_ref() {
+        let valid = serde_json::from_str::<Value>(&value.text).ok()
+            .is_some_and(|v| v.get("form").is_some_and(Value::is_object));
+        if !valid { return Err(CommandError::invalid_argument("draft", "must contain a schedule form")); }
+    }
+    drafts.replace((task_id, schedule_field), expected_revision.as_deref(), draft)
+}
+
+// The exact field revision and submitted intent must agree. Legacy quick
+// actions may operate only when no editor owns an unsaved draft.
+fn commit_schedule_draft<T>(drafts: &ScheduleDraftRegistry, task_id: TaskId, field: ScheduleField,
+    revision: Option<&str>, base: &str, intent: &Value, operation: impl FnOnce() -> CommandResult<T>) -> CommandResult<T> {
+    if revision.is_none() {
+        return drafts.delete_saved((task_id, field), operation);
+    }
+    drafts.commit_matching((task_id, field), revision, |draft| {
+        draft.base == base && serde_json::from_str::<Value>(&draft.text).ok()
+            .and_then(|value| value.get("intent").cloned()).as_ref() == Some(intent)
+    }, operation)
+}
+
 #[tauri::command(rename_all = "camelCase")]
 pub fn get_list_board_task_schedule_editor(
     app_handle: tauri::AppHandle,
@@ -449,24 +521,23 @@ pub fn resolve_list_board_schedule_shortcut(
 #[tauri::command(rename_all = "camelCase")]
 pub fn update_list_board_task_schedule(
     app_handle: tauri::AppHandle,
+    drafts: tauri::State<'_, ScheduleDraftRegistry>,
     task_id: String,
     list_id: String,
     expected_schedule: TaskSchedule,
     schedule: TaskSchedule,
+    draft_revision: Option<String>,
 ) -> CommandResult<()> {
     let task_id = parse_task_id("taskId", &task_id)?;
     let list_id = parse_list_id("listId", &list_id)?;
     let mut connection = app_database(&app_handle)?;
-    update_task_schedule_if_expected(
-        &mut connection,
-        task_id,
-        list_id,
-        expected_schedule,
-        schedule,
-        &Utc::now().to_rfc3339(),
-    )
-    .map(|_| ())
-    .map_err(map_schedule_error)
+    let base = saved_schedule_base(&connection, task_id, list_id, ScheduleField::Schedule)?;
+    let intent = json!({ "kind": "schedule", "schedule": &schedule });
+    commit_schedule_draft(&drafts, task_id, ScheduleField::Schedule, draft_revision.as_deref(), &base, &intent, || {
+        update_task_schedule_if_expected(
+            &mut connection, task_id, list_id, expected_schedule, schedule, &Utc::now().to_rfc3339(),
+        ).map(|_| ()).map_err(map_schedule_error)
+    })
 }
 
 #[tauri::command(rename_all = "camelCase")]
@@ -476,9 +547,12 @@ pub async fn quick_clear_list_board_task_schedule(
 ) -> CommandResult<()> {
     tauri::async_runtime::spawn_blocking(move || {
         let mut connection = app_database(&app_handle)?;
-        quick_clear_task_schedule_if_expected(&mut connection, request, &Utc::now().to_rfc3339())
-            .map(|_| ())
-            .map_err(map_schedule_error)
+        let drafts = app_handle.state::<ScheduleDraftRegistry>();
+        drafts.delete_saved((request.task_id, ScheduleField::Schedule), || {
+            quick_clear_task_schedule_if_expected(&mut connection, request, &Utc::now().to_rfc3339())
+                .map(|_| ())
+                .map_err(map_schedule_error)
+        })
     })
     .await
     .map_err(|error| {
@@ -492,16 +566,21 @@ pub async fn quick_clear_list_board_task_schedule(
 #[tauri::command(rename_all = "camelCase")]
 pub fn save_list_board_task_recurrence(
     app_handle: tauri::AppHandle,
+    drafts: tauri::State<'_, ScheduleDraftRegistry>,
     task_id: String,
     list_id: String,
     expected_rule_id: Option<String>,
     expected_rule_updated_at: Option<String>,
     recurrence: BoardRecurrenceDraft,
+    draft_revision: Option<String>,
 ) -> CommandResult<BoardRecurrenceMutationResult> {
     let task_id = parse_task_id("taskId", &task_id)?;
     let list_id = parse_list_id("listId", &list_id)?;
     validate_recurrence_timezone(&recurrence)?;
     let mut connection = app_database(&app_handle)?;
+    let base = saved_schedule_base(&connection, task_id, list_id, ScheduleField::Recurrence)?;
+    let intent = json!({ "kind": "recurrence", "recurrence": &recurrence });
+    commit_schedule_draft(&drafts, task_id, ScheduleField::Recurrence, draft_revision.as_deref(), &base, &intent, || {
     let task = validate_task_binding(&connection, task_id, list_id)?;
 
     if task.recurrence_parent_task_id.is_some() {
@@ -581,21 +660,27 @@ pub fn save_list_board_task_recurrence(
     Ok(BoardRecurrenceMutationResult {
         materialization_warning: warning,
     })
+    })
 }
 
 #[tauri::command(rename_all = "camelCase")]
 pub fn remove_list_board_task_recurrence(
     app_handle: tauri::AppHandle,
+    drafts: tauri::State<'_, ScheduleDraftRegistry>,
     task_id: String,
     list_id: String,
     expected_rule_id: String,
     expected_rule_updated_at: String,
     delete_existing_tasks: bool,
+    draft_revision: Option<String>,
 ) -> CommandResult<BoardRecurrenceRemovalResult> {
     let task_id = parse_task_id("taskId", &task_id)?;
     let list_id = parse_list_id("listId", &list_id)?;
     let rule_id = parse_rule_id("expectedRuleId", &expected_rule_id)?;
     let mut connection = app_database(&app_handle)?;
+    let base = saved_schedule_base(&connection, task_id, list_id, ScheduleField::Recurrence)?;
+    let intent = json!({ "kind": "remove", "deleteExistingTasks": delete_existing_tasks });
+    commit_schedule_draft(&drafts, task_id, ScheduleField::Recurrence, draft_revision.as_deref(), &base, &intent, || {
     let task = validate_task_binding(&connection, task_id, list_id)?;
     if task.recurrence_rule_id != Some(rule_id) {
         return Err(CommandError::new(
@@ -623,6 +708,7 @@ pub fn remove_list_board_task_recurrence(
         preserved_existing_count: report.detached_child_ids.len(),
     })
     .map_err(map_replace_existing_error)
+    })
 }
 
 #[cfg(test)]
@@ -662,6 +748,29 @@ mod tests {
         )
         .unwrap();
         (conn, list.id, task.id)
+    }
+
+    #[test]
+    fn schedule_and_recurrence_drafts_are_independent_and_guard_intent() {
+        let drafts = ScheduleDraftRegistry::default();
+        let task = TaskId::generate();
+        let base = "{}";
+        let intent = json!({"kind":"schedule","schedule":{"kind":"none"}});
+        let staged = drafts.replace((task, ScheduleField::Schedule), None, Some(TitleDraft {
+            base: base.into(), text: json!({"form":{},"intent":intent}).to_string(),
+        })).unwrap();
+        let repeat = drafts.replace((task, ScheduleField::Recurrence), None, Some(TitleDraft {
+            base: base.into(), text: json!({"form":{"preset":"weekly"}}).to_string(),
+        })).unwrap();
+        assert!(commit_schedule_draft(&drafts, task, ScheduleField::Schedule, None, base, &intent,
+            || -> CommandResult<()> { panic!("quick clear must not bypass draft") }).is_err());
+        assert!(commit_schedule_draft(&drafts, task, ScheduleField::Schedule, staged.revision.as_deref(), "new base", &intent,
+            || -> CommandResult<()> { panic!("stale base") }).is_err());
+        assert!(commit_schedule_draft(&drafts, task, ScheduleField::Schedule, staged.revision.as_deref(), base,
+            &json!({"kind":"remove","deleteExistingTasks":true}), || -> CommandResult<()> { panic!("wrong intent") }).is_err());
+        commit_schedule_draft(&drafts, task, ScheduleField::Schedule, staged.revision.as_deref(), base, &intent, || Ok(())).unwrap();
+        assert!(drafts.read((task, ScheduleField::Schedule)).unwrap().draft.is_none());
+        assert_eq!(drafts.read((task, ScheduleField::Recurrence)).unwrap(), repeat);
     }
 
     #[test]

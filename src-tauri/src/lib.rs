@@ -3399,6 +3399,7 @@ pub fn run() {
         .manage(title_draft_registry::TitleDraftRegistry::default())
         .manage(title_draft_registry::SubtaskDraftRegistry::default())
         .manage(title_draft_registry::MetricDraftRegistry::default())
+        .manage(title_draft_registry::ScheduleDraftRegistry::default())
         .invoke_handler({
             let handler: fn(tauri::ipc::Invoke<tauri::Wry>) -> bool = tauri::generate_handler![
                 get_state,
@@ -3415,6 +3416,8 @@ pub fn run() {
                 board_task_metrics::update_list_board_task_estimate,
                 board_task_metrics::update_list_board_task_time_taken,
                 board_task_schedule::get_list_board_task_schedule_editor,
+                board_task_schedule::get_schedule_draft,
+                board_task_schedule::replace_schedule_draft,
                 board_task_schedule::resolve_list_board_schedule_shortcut,
                 board_task_schedule::update_list_board_task_schedule,
                 board_task_schedule::quick_clear_list_board_task_schedule,

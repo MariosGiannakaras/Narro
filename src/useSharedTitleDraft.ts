@@ -2,9 +2,10 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { formatInvokeError } from "./diagnosticApi";
 import { getSharedTitleDraft, replaceSharedTitleDraft, getSharedSubtaskTitleDraft, replaceSharedSubtaskTitleDraft, getSharedMetricDraft, replaceSharedMetricDraft, type SharedMetricField, type SharedTitleDraft, type UpdateListBoardTaskTitleRequest } from "./listBoardApi";
 import { createSharedDraftWriter } from "./noteDraft";
+import { getSharedScheduleDraft, replaceSharedScheduleDraft, type SharedScheduleField } from "./taskScheduleApi";
 
-type Binding = { taskId: string; listId: string; saved: string; subtaskId?: string | null; metric?: SharedMetricField };
-const recoveryKey = (binding: Binding) => JSON.stringify([binding.taskId, binding.metric !== undefined ? ["metric", binding.metric] : binding.subtaskId === undefined ? ["task"] : ["subtask", binding.subtaskId]]);
+type Binding = { taskId: string; listId: string; saved: string; subtaskId?: string | null; metric?: SharedMetricField; scheduleField?: SharedScheduleField };
+const recoveryKey = (binding: Binding) => JSON.stringify([binding.taskId, binding.scheduleField !== undefined ? ["schedule", binding.scheduleField] : binding.metric !== undefined ? ["metric", binding.metric] : binding.subtaskId === undefined ? ["task"] : ["subtask", binding.subtaskId]]);
 type View = { key: string; text: string; saved: string; base: string; conflict: boolean; ready: boolean; error: string | null };
 type Session = {
   identity: Binding;
@@ -52,13 +53,15 @@ export function useSharedTitleDraft(binding: Binding | null) {
     try {
       await session.writer?.settled();
       await pendingStages.get(recoveryKey(session.identity))?.catch(() => undefined);
-      const { taskId, listId, subtaskId, metric } = session.identity;
-      const result = metric !== undefined ? await getSharedMetricDraft(taskId, listId, metric)
+      const { taskId, listId, subtaskId, metric, scheduleField } = session.identity;
+      const result = scheduleField !== undefined ? await getSharedScheduleDraft(taskId, listId, scheduleField)
+        : metric !== undefined ? await getSharedMetricDraft(taskId, listId, metric)
         : subtaskId === undefined
         ? await getSharedTitleDraft(taskId, listId)
         : await getSharedSubtaskTitleDraft(taskId, listId, subtaskId);
       if (current.current !== session || generation !== session.generation || session.busy) return;
       if (result.taskId !== taskId || result.listId !== listId
+        || (scheduleField !== undefined && (!("scheduleField" in result) || result.scheduleField !== scheduleField))
         || (metric !== undefined && (!("metric" in result) || result.metric !== metric))
         || (subtaskId !== undefined && (!("subtaskId" in result) || result.subtaskId !== subtaskId))) {
         throw new Error("Mismatched title draft identity");
@@ -67,7 +70,8 @@ export function useSharedTitleDraft(binding: Binding | null) {
       const remote = result.slot.draft;
       const selected = local ?? remote;
       session.divergent = Boolean(local && (!remote || !same(local, remote)));
-      session.writer = createSharedDraftWriter(result.slot, (revision, value) => metric !== undefined ? replaceSharedMetricDraft(taskId, listId, metric, revision, value)
+      session.writer = createSharedDraftWriter(result.slot, (revision, value) => scheduleField !== undefined ? replaceSharedScheduleDraft(taskId, listId, scheduleField, revision, value)
+        : metric !== undefined ? replaceSharedMetricDraft(taskId, listId, metric, revision, value)
         : subtaskId === undefined
         ? replaceSharedTitleDraft(taskId, revision, value)
         : replaceSharedSubtaskTitleDraft(taskId, listId, subtaskId, revision, value));
@@ -171,10 +175,10 @@ export function useSharedTitleDraft(binding: Binding | null) {
     }
   };
 
-  const prepareSave = async (): Promise<{ request: UpdateListBoardTaskTitleRequest; committed: () => void } | null> => {
+  const prepareSave = async (submittedText?: string): Promise<{ request: UpdateListBoardTaskTitleRequest; committed: () => void } | null> => {
     const session = current.current;
     if (!session?.writer || session.busy || session.view.key !== key || !session.view.ready || session.view.conflict || session.view.error) return null;
-    const copy = { base: session.view.base, text: session.view.text };
+    const copy = { base: session.view.base, text: submittedText ?? session.view.text };
     retain(session, copy);
     ++session.generation;
     session.busy = true;
