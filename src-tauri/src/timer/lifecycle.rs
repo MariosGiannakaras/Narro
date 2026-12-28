@@ -127,21 +127,21 @@ mod tests {
     }
 
     #[test]
-    fn done_from_time_up_preserves_exact_est_work_without_decision_delay() {
+    fn done_after_est_includes_the_whole_active_interval() {
         let mut engine = TimerEngine::new();
         engine
             .start_task(task(2), TimerMode::EstCountdown { est_ms: 5_000 }, 0)
             .unwrap();
 
         let exit = engine.finish_task(9_000).unwrap();
-        assert_eq!(exit.final_state, TimerStateKind::TimeUp);
-        assert_eq!(exit.work_elapsed_ms, 5_000);
+        assert_eq!(exit.final_state, TimerStateKind::OvertimeRunning);
+        assert_eq!(exit.work_elapsed_ms, 9_000);
         assert_eq!(exit.ended_at_ms, 9_000);
         assert_eq!(engine.snapshot(9_000).unwrap().state, TimerStateKind::Idle);
     }
 
     #[test]
-    fn switch_from_time_up_preserves_previous_summary_and_starts_clean_target_runtime() {
+    fn switch_from_overtime_preserves_previous_summary_and_starts_clean_target_runtime() {
         let mut engine = TimerEngine::new();
         engine
             .start_task(task(3), TimerMode::EstCountdown { est_ms: 3_000 }, 0)
@@ -152,8 +152,11 @@ mod tests {
             .unwrap();
         assert_eq!(switched.previous.reason, TaskExitReason::Switch);
         assert_eq!(switched.previous.task_id, task(3));
-        assert_eq!(switched.previous.final_state, TimerStateKind::TimeUp);
-        assert_eq!(switched.previous.work_elapsed_ms, 3_000);
+        assert_eq!(
+            switched.previous.final_state,
+            TimerStateKind::OvertimeRunning
+        );
+        assert_eq!(switched.previous.work_elapsed_ms, 5_000);
         assert_eq!(switched.current.state, TimerStateKind::Running);
         assert_eq!(switched.current.task_id, Some(task(4)));
         assert_eq!(switched.current.work_elapsed_ms, 0);
@@ -212,17 +215,33 @@ mod tests {
     }
 
     #[test]
+    fn skip_after_overtime_and_manual_break_excludes_only_break_time() {
+        let mut engine = TimerEngine::new();
+        engine
+            .start_task(task(10), TimerMode::EstCountdown { est_ms: 60_000 }, 0)
+            .unwrap();
+        engine.start_manual_break(20_000, 72_000).unwrap();
+        let resumed = engine.advance(95_000).unwrap();
+        assert_eq!(resumed.state, TimerStateKind::OvertimeRunning);
+        assert_eq!(resumed.overtime_ms, 15_000);
+        let exit = engine.skip_task(95_000).unwrap();
+        assert_eq!(exit.reason, TaskExitReason::Skip);
+        assert_eq!(exit.work_elapsed_ms, 75_000);
+        assert_eq!(exit.total_break_ms, 20_000);
+    }
+
+    #[test]
     fn finish_after_overtime_captures_same_task_total() {
         let mut engine = TimerEngine::new();
         engine
             .start_task(task(10), TimerMode::EstCountdown { est_ms: 2_000 }, 0)
             .unwrap();
         engine.advance(2_500).unwrap();
-        engine.extend(3_000).unwrap();
+        assert!(engine.extend(3_000).is_err());
 
         let exit = engine.finish_task(4_500).unwrap();
         assert_eq!(exit.final_state, TimerStateKind::OvertimeRunning);
-        assert_eq!(exit.work_elapsed_ms, 3_500);
+        assert_eq!(exit.work_elapsed_ms, 4_500);
         assert_eq!(exit.mode, TimerMode::EstCountdown { est_ms: 2_000 });
     }
 }

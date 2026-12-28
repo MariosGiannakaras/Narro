@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { formatOvertimeClock, focusTimerPresentation } from "../src/focusTimerPresentation.ts";
 
 function ok(value, reason) {
-  if (!value) throw new Error("B67 overtime contract: " + reason);
+  if (!value) throw new Error("D04 overtime contract: " + reason);
 }
 const base = {
   state: "overtime_running",
@@ -16,12 +16,12 @@ const base = {
   break_remaining_ms: null,
 };
 for (const [ms, expected] of [
-  [0, "-00:00:00"], [61_000, "-00:01:01"], [62_999, "-00:01:02"],
-  [3_600_000, "-01:00:00"], [36_061_000, "-10:01:01"],
+  [12_000, "+00:00:12"], [0, "+00:00:00"], [61_000, "+00:01:01"], [62_999, "+00:01:02"],
+  [3_600_000, "+01:00:00"], [36_061_000, "+10:01:01"],
 ]) ok(formatOvertimeClock(ms) === expected, ms + " renders " + expected);
 for (const state of ["overtime_running", "overtime_paused"]) {
   const value = focusTimerPresentation({ ...base, state });
-  ok(value.text === "-00:01:01", "signed " + state);
+  ok(value.text === "+00:01:01", "signed " + state);
   ok(value.label.includes(value.text), "accessible " + state + " label");
 }
 focusTimerPresentation(base);
@@ -33,8 +33,8 @@ ok(focusTimerPresentation({ ...base, state: "paused", countdown_remaining_ms: 60
 ok(focusTimerPresentation({ ...base, state: "break", break_remaining_ms: 60_000 }).text === "01:00", "break clock unaffected");
 ok(focusTimerPresentation({ ...base, state: "running", mode: { kind: "count_up" } }).text === "02:01", "count-up unaffected");
 const overtimeVisualValidator = readFileSync(new URL("./validate-focus-visual-state-captures.mjs", import.meta.url), "utf8");
-ok(overtimeVisualValidator.includes('aria-label="Overtime: -00:07:00"'), "Windows overtime capture expects new accessible HH:MM:SS");
-ok(overtimeVisualValidator.includes(">-00:07:00<"), "Windows overtime capture expects new visible HH:MM:SS");
+ok(overtimeVisualValidator.includes('aria-label="Overtime: +00:07:00"'), "Windows overtime capture expects new accessible HH:MM:SS");
+ok(overtimeVisualValidator.includes(">+00:07:00<"), "Windows overtime capture expects new visible HH:MM:SS");
 ok(!overtimeVisualValidator.includes('aria-label="Overtime: +07:00"'), "legacy positive two-field overtime label is not accepted");
 ok(!overtimeVisualValidator.includes(">+07:00<"), "legacy positive two-field overtime display is not accepted");
-console.log("B67 signed overtime presentation and Windows visual validator contracts passed.");
+console.log("D04 signed overtime presentation and Windows visual validator contracts passed.");

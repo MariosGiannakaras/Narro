@@ -28,7 +28,7 @@ export function formatOvertimeClock(milliseconds: number): string {
   const hours = fields.length === 2 ? "00" : fields[0].padStart(2, "0");
   const minutes = fields.length === 2 ? fields[0] : fields[1];
   const seconds = fields.length === 2 ? fields[1] : fields[2];
-  return `-${hours}:${minutes}:${seconds}`;
+  return `+${hours}:${minutes}:${seconds}`;
 }
 
 export function focusTimerStateLabel(timer: TimerSnapshot): string {

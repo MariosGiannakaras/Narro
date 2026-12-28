@@ -358,7 +358,7 @@ mod tests {
     }
 
     #[test]
-    fn done_from_time_up_keeps_decision_delay_out_of_time_taken() {
+    fn done_after_est_includes_overtime_in_time_taken() {
         let (mut conn, task_id) = fixture();
         let mut runtime = TimerRuntime::new();
         runtime
@@ -372,10 +372,10 @@ mod tests {
             .unwrap();
 
         let completed = runtime.complete_task(&mut conn, 5_000, T5).unwrap();
-        assert_eq!(completed.timer.final_state, TimerStateKind::TimeUp);
-        assert_eq!(completed.timer.work_elapsed_ms, 2_000);
-        assert_eq!(completed.closed_session.duration_seconds, 2);
-        assert_eq!(task_time_taken_seconds(&conn, task_id).unwrap(), 2);
+        assert_eq!(completed.timer.final_state, TimerStateKind::OvertimeRunning);
+        assert_eq!(completed.timer.work_elapsed_ms, 5_000);
+        assert_eq!(completed.closed_session.duration_seconds, 5);
+        assert_eq!(task_time_taken_seconds(&conn, task_id).unwrap(), 5);
     }
 
     #[test]

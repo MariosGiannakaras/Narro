@@ -565,6 +565,37 @@ mod tests {
     }
 
     #[test]
+    fn late_est_boundary_is_published_once_and_done_credits_only_active_time() {
+        let (conn, _, task, _) = fixture();
+        let mut c = TimerController::recover(conn, 0, T0).unwrap();
+        let started = c
+            .start_task(task, TimerMode::EstCountdown { est_ms: 60_000 }, 0, T0)
+            .unwrap();
+        let late = c.advance(72_000, "2026-09-05T12:01:12Z").unwrap().unwrap();
+        assert!(matches!(
+            late.change,
+            Some(TimerSessionChange::AutomaticBoundary {
+                previous_state: TimerStateKind::Running,
+                current_state: TimerStateKind::OvertimeRunning,
+                closed_session_id: None,
+                opened_session_id: None,
+            })
+        ));
+        assert_eq!(
+            late.runtime.open_session_id,
+            started.runtime.open_session_id
+        );
+        assert_eq!(late.runtime.timer.overtime_ms, 12_000);
+        assert!(c.advance(72_000, "2026-09-05T12:01:12Z").unwrap().is_none());
+        c.pause(72_000, "2026-09-05T12:01:12Z").unwrap();
+        c.resume(102_000, "2026-09-05T12:01:42Z").unwrap();
+        c.complete_task(105_000, "2026-09-05T12:01:45Z").unwrap();
+        assert!(c.complete_task(105_000, "2026-09-05T12:01:45Z").is_err());
+        assert_eq!(task_time_taken_seconds(&c.connection, task).unwrap(), 75);
+        assert!(get_open_session(&c.connection).unwrap().is_none());
+    }
+
+    #[test]
     fn live_taken_advances_without_adding_checkpoints_twice_or_losing_history() {
         let (mut conn, _, task, _) = fixture();
         crate::persistence::sessions::create_manual_work_session(
@@ -706,7 +737,7 @@ mod tests {
         assert_eq!(displayed_taken(&c), "0");
         c.advance(3200, T1).unwrap();
         assert_eq!(displayed_taken(&c), "2");
-        c.extend(3200, T1).unwrap();
+        assert!(c.extend(3200, T1).is_err());
         c.advance(4200, T1).unwrap();
         assert_eq!(displayed_taken(&c), "3");
         c.pause(4200, T1).unwrap();

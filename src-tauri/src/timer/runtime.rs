@@ -528,9 +528,9 @@ impl TimerRuntime {
                         .checked_mul(1_000)
                         .ok_or(TimerError::DurationOverflow)?;
                     work.mode = TimerMode::EstCountdown { est_ms };
+                    work.interval_work_ms = work.total_work_ms;
                     if work.interval_work_ms >= est_ms {
-                        work.interval_work_ms = est_ms;
-                        work.phase = WorkPhase::TimeUp;
+                        work.phase = WorkPhase::OvertimePaused;
                     } else {
                         work.phase = WorkPhase::Paused;
                     }
@@ -926,6 +926,14 @@ fn restore_engine(
             validate_mode(mode)?;
             let phase = recover_work_phase(phase)?;
             validate_work_checkpoint(mode, phase, total_work_ms, interval_work_ms)?;
+            // v1 could clip the interval on an EST edit while retaining full
+            // credit. Validate the original fields before restoring that credit.
+            let (phase, interval_work_ms) = match mode {
+                TimerMode::EstCountdown { est_ms } if total_work_ms >= est_ms => {
+                    (WorkPhase::OvertimePaused, total_work_ms)
+                }
+                _ => (phase, interval_work_ms),
+            };
             RuntimeState::Work(WorkRuntime {
                 task_id,
                 mode,
@@ -1117,7 +1125,6 @@ mod live_estimate_tests {
     const T1: &str = "2026-09-09T12:01:00Z";
     const T5: &str = "2026-09-09T12:05:00Z";
     const T10: &str = "2026-09-09T12:10:00Z";
-    const T15: &str = "2026-09-09T12:15:00Z";
 
     fn fixture(est_seconds: Option<u32>) -> (Connection, ListId, TaskId) {
         let mut conn = Connection::open_in_memory().expect("open database");
@@ -1219,38 +1226,85 @@ mod live_estimate_tests {
     }
 
     #[test]
-    fn estimate_below_elapsed_enters_time_up_without_losing_work() {
-        let (mut conn, list_id, task_id) = fixture(None);
+    fn paused_estimate_round_trip_preserves_work_and_session_across_recovery() {
+        let (mut conn, list_id, task_id) = fixture(Some(90));
         let mut runtime = TimerRuntime::new();
-        runtime
-            .start_task(&mut conn, task_id, TimerMode::CountUp, 0, T0)
-            .unwrap();
-        runtime.pause(&mut conn, 900_000, T15).unwrap();
-
-        let edited = runtime
-            .set_estimate_while_paused(
+        let started = runtime
+            .start_task(
                 &mut conn,
-                LiveEstimateEditInput {
-                    expected_task_id: task_id,
-                    expected_list_id: list_id,
-                    expected_est_seconds: None,
-                    est_seconds: Some(600),
-                },
-                900_000,
-                T15,
+                task_id,
+                TimerMode::EstCountdown { est_ms: 90_000 },
+                0,
+                T0,
             )
             .unwrap();
-        assert_eq!(edited.runtime.timer.state, TimerStateKind::TimeUp);
-        assert_eq!(edited.runtime.timer.work_elapsed_ms, 900_000);
-        assert_eq!(edited.runtime.timer.countdown_remaining_ms, Some(0));
-        assert_eq!(edited.runtime.timer.overtime_ms, 300_000);
-        assert_eq!(get_task(&conn, task_id).unwrap().est_seconds, Some(600));
+        runtime
+            .pause(&mut conn, 72_000, "2026-09-09T12:01:12Z")
+            .unwrap();
+        for (old, new, state, remaining, overtime, wall) in [
+            (90, 60, TimerStateKind::OvertimePaused, 0, 12_000, T5),
+            (60, 90, TimerStateKind::Paused, 18_000, 0, T10),
+        ] {
+            let edited = runtime
+                .set_estimate_while_paused(
+                    &mut conn,
+                    LiveEstimateEditInput {
+                        expected_task_id: task_id,
+                        expected_list_id: list_id,
+                        expected_est_seconds: Some(old),
+                        est_seconds: Some(new),
+                    },
+                    72_000,
+                    wall,
+                )
+                .unwrap();
+            assert_eq!(edited.runtime.timer.state, state);
+            assert_eq!(edited.runtime.timer.work_elapsed_ms, 72_000);
+            assert_eq!(edited.runtime.timer.countdown_remaining_ms, Some(remaining));
+            assert_eq!(edited.runtime.timer.overtime_ms, overtime);
+            assert_eq!(edited.runtime.open_session_id, started.open_session_id);
+            assert_eq!(get_task(&conn, task_id).unwrap().est_seconds, Some(new));
+            runtime = TimerRuntime::recover(&mut conn, 0, wall).unwrap();
+            assert_eq!(runtime.snapshot(72_000).unwrap(), edited.runtime);
+        }
+    }
 
-        let recovered = TimerRuntime::recover(&mut conn, 900_000, T15).unwrap();
-        let snapshot = recovered.snapshot(900_000).unwrap();
-        assert_eq!(snapshot.timer.state, TimerStateKind::TimeUp);
-        assert_eq!(snapshot.timer.work_elapsed_ms, 900_000);
-        assert_eq!(snapshot.timer.overtime_ms, 300_000);
+    #[test]
+    fn legacy_time_up_validates_the_old_limit_then_recovers_paused_at_saved_credit() {
+        let (_, _, task_id) = fixture(None);
+        for (saved, interval) in [(60_000, 60_000), (72_000, 60_000), (72_000, 59_999)] {
+            let checkpoint = DurableTimerCheckpoint {
+                version: 1,
+                closed_work_seconds: 0,
+                closed_break_seconds: 0,
+                committed_break_ms: 0,
+                state: DurableTimerState::Work {
+                    task_id,
+                    mode: TimerMode::EstCountdown { est_ms: 60_000 },
+                    phase: TimerStateKind::TimeUp,
+                    total_work_ms: saved,
+                    interval_work_ms: interval,
+                },
+            };
+            let restored = restore_engine(checkpoint, 0);
+            if interval != 60_000 {
+                assert!(matches!(
+                    restored,
+                    Err(TimerRuntimeError::InvalidRecoveryState)
+                ));
+                continue;
+            }
+            let (mut engine, _, _) = restored.unwrap();
+            let paused = engine.snapshot(90_000).unwrap();
+            assert_eq!(paused.state, TimerStateKind::OvertimePaused);
+            assert_eq!(paused.work_elapsed_ms, saved);
+            assert_eq!(paused.overtime_ms, saved - 60_000);
+            engine.resume(90_000).unwrap();
+            assert_eq!(
+                engine.advance(91_000).unwrap().work_elapsed_ms,
+                saved + 1_000
+            );
+        }
     }
 
     #[test]

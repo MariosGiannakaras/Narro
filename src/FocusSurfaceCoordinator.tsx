@@ -843,6 +843,13 @@ export function FocusSurfaceCoordinator() {
       data-focus-geometry-motion-phase={geometryMotion?.phase ?? ""}
       aria-busy={!presentationHydrated || transitionPending || timerResizePending}
     >
+      <span className="sr-only" role="status" aria-atomic="true">
+        {timerProjection?.change?.type === "automatic_boundary"
+          && timerProjection.change.previous_state === "running"
+          && timerProjection.change.current_state === "overtime_running"
+          ? "Estimate reached. Overtime started."
+          : ""}
+      </span>
       {renderPanel ? (
         <section
           className="focus-surface-coordinator__presentation"

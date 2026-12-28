@@ -236,7 +236,8 @@ export function FocusLiveActions({
 
   useEffect(() => {
     const previousTimerState = previousTimerStateRef.current;
-    if (timerState === "time_up" && previousTimerState !== "time_up") {
+    if ((timerState === "time_up" && previousTimerState !== "time_up")
+      || (timerState === "overtime_running" && previousTimerState === "running")) {
       setStatus(null);
     }
     previousTimerStateRef.current = timerState;

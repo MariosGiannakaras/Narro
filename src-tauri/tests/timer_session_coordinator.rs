@@ -349,7 +349,7 @@ fn already_paused_checkpoint_recovers_paused_and_does_not_advance() {
 }
 
 #[test]
-fn time_up_and_overtime_running_recover_to_safe_non_running_states() {
+fn exact_boundary_and_late_overtime_recover_paused() {
     let (mut conn, list_id) = fixture();
     let task_id = task(&mut conn, list_id, "Recover overtime");
     let mut runtime = TimerRuntime::new();
@@ -363,15 +363,18 @@ fn time_up_and_overtime_running_recover_to_safe_non_running_states() {
         )
         .unwrap();
 
-    let time_up = runtime.advance(&mut conn, 2_000, T2).unwrap();
-    assert_eq!(time_up.timer.state, TimerStateKind::TimeUp);
+    let boundary = runtime.advance(&mut conn, 2_000, T2).unwrap();
+    assert_eq!(boundary.timer.state, TimerStateKind::OvertimeRunning);
 
     let mut recovered = TimerRuntime::recover(&mut conn, 0, T3).unwrap();
-    let recovered_time_up = recovered.snapshot(0).unwrap();
-    assert_eq!(recovered_time_up.timer.state, TimerStateKind::TimeUp);
-    assert_eq!(recovered_time_up.timer.work_elapsed_ms, 2_000);
+    let recovered_boundary = recovered.snapshot(0).unwrap();
+    assert_eq!(
+        recovered_boundary.timer.state,
+        TimerStateKind::OvertimePaused
+    );
+    assert_eq!(recovered_boundary.timer.work_elapsed_ms, 2_000);
 
-    let overtime = recovered.extend(&mut conn, 0, T4_2).unwrap();
+    let overtime = recovered.resume(&mut conn, 0, T4_2).unwrap();
     assert_eq!(overtime.timer.state, TimerStateKind::OvertimeRunning);
     recovered
         .checkpoint(&mut conn, 1_500, T5)

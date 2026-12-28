@@ -826,6 +826,13 @@ fn effect_error(error: impl Display) -> CommandError {
 
 fn automatic_boundary_ms(snapshot: &TimerSnapshot, observed_ms: u64) -> CommandResult<Option<u64>> {
     let remaining_ms = match snapshot.state {
+        // EST continues in the same session. Advance directly to the sample
+        // so the single boundary event and checkpoint include any excess.
+        TimerStateKind::Running
+            if matches!(snapshot.mode, Some(TimerMode::EstCountdown { .. })) =>
+        {
+            None
+        }
         TimerStateKind::Running => snapshot.countdown_remaining_ms,
         TimerStateKind::Break => snapshot.break_remaining_ms,
         TimerStateKind::Idle
@@ -1644,18 +1651,31 @@ mod tests {
         .unwrap();
         assert_eq!(
             controller.snapshot().runtime.timer.state,
-            TimerStateKind::TimeUp
+            TimerStateKind::OvertimeRunning
         );
-        assert_eq!(controller.snapshot().runtime.timer.work_elapsed_ms, 2_000);
+        assert_eq!(controller.snapshot().runtime.timer.work_elapsed_ms, 9_480);
         assert_eq!(
             get_open_session(&effects)
                 .unwrap()
                 .unwrap()
                 .duration_seconds,
-            2
+            9
         );
-        assert!(!changes.is_empty());
+        assert_eq!(changes.len(), 1);
+        assert_eq!(changes[0].runtime.timer.work_elapsed_ms, 9_480);
+        assert_eq!(changes[0].runtime.timer.overtime_ms, 7_480);
         drop(controller);
+        let recovered =
+            TimerController::recover(Connection::open(&path).unwrap(), 0, "2026-09-05T13:00:00Z")
+                .unwrap();
+        let snapshot = recovered.snapshot();
+        assert_eq!(
+            snapshot.runtime.open_session_id,
+            changes[0].runtime.open_session_id
+        );
+        assert_eq!(snapshot.runtime.timer.state, TimerStateKind::OvertimePaused);
+        assert_eq!(snapshot.runtime.timer.work_elapsed_ms, 9_480);
+        drop(recovered);
         drop(effects);
         fs::remove_file(path).unwrap();
     }
@@ -1924,6 +1944,43 @@ mod tests {
         controller
             .checkpoint(resume_now, "2026-09-05T12:01:05Z")
             .unwrap();
+    }
+
+    #[test]
+    fn est_crosses_during_sleep_only_when_the_existing_policy_counts_it() {
+        for (policy, state, elapsed) in [
+            (
+                SleepAccountingPolicy::Count,
+                TimerStateKind::OvertimeRunning,
+                65_000,
+            ),
+            (
+                SleepAccountingPolicy::Exclude,
+                TimerStateKind::Running,
+                5_000,
+            ),
+        ] {
+            let (mut controller, mut effects, task_id, path) = fixture();
+            controller
+                .start_task(task_id, TimerMode::EstCountdown { est_ms: 60_000 }, 0, T0)
+                .unwrap();
+            let mut clock = TimerLogicalClock::new(0);
+            let mut observed_ms = 0;
+            simulate_sleep(
+                &mut controller,
+                &mut effects,
+                &mut clock,
+                &mut observed_ms,
+                policy,
+            );
+            let timer = controller.snapshot().runtime.timer;
+            assert_eq!(timer.state, state);
+            assert_eq!(timer.work_elapsed_ms, elapsed);
+            assert_eq!(timer.overtime_ms, elapsed.saturating_sub(60_000));
+            drop(controller);
+            drop(effects);
+            fs::remove_file(path).unwrap();
+        }
     }
 
     #[test]

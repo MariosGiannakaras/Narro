@@ -580,8 +580,9 @@ impl TimerEngine {
                 if active_delta < remaining {
                     return Ok(None);
                 }
-                work.checkpoint_delta(remaining)?;
-                work.phase = WorkPhase::TimeUp;
+                // Keep the active segment intact. Its original start accounts for
+                // both sides of the boundary, even when the first tick is late.
+                work.phase = WorkPhase::OvertimeRunning;
                 Ok(None)
             }
             TimerMode::Pomodoro { work_ms, break_ms } => {
@@ -755,36 +756,29 @@ mod tests {
     }
 
     #[test]
-    fn est_countdown_enters_time_up_exactly_and_extend_exposes_overtime() {
+    fn est_crossing_keeps_the_same_credit_with_or_without_intermediate_ticks() {
         let mut engine = TimerEngine::new();
         engine
-            .start_task(task(2), TimerMode::EstCountdown { est_ms: 10_000 }, 0)
+            .start_task(task(2), TimerMode::EstCountdown { est_ms: 60_000 }, 0)
             .unwrap();
-        let before = engine.advance(9_000).unwrap();
+        let mut delayed = engine.clone();
+        let before = engine.advance(59_999).unwrap();
         assert_eq!(before.state, TimerStateKind::Running);
-        assert_eq!(before.countdown_remaining_ms, Some(1_000));
-
-        let time_up = engine.advance(12_000).unwrap();
-        assert_eq!(time_up.state, TimerStateKind::TimeUp);
-        assert_eq!(time_up.work_elapsed_ms, 10_000);
-        assert_eq!(time_up.countdown_remaining_ms, Some(0));
-        assert_eq!(engine.advance(20_000).unwrap().work_elapsed_ms, 10_000);
-
-        let extended = engine.extend(20_000).unwrap();
-        assert_eq!(extended.state, TimerStateKind::OvertimeRunning);
-        let overtime = engine.advance(23_500).unwrap();
-        assert_eq!(overtime.work_elapsed_ms, 13_500);
-        assert_eq!(overtime.overtime_ms, 3_500);
-        assert_eq!(overtime.countdown_remaining_ms, Some(0));
-
-        let paused_overtime = engine.pause(24_000).unwrap();
-        assert_eq!(paused_overtime.state, TimerStateKind::OvertimePaused);
-        assert_eq!(paused_overtime.work_elapsed_ms, 14_000);
-        assert_eq!(engine.advance(30_000).unwrap().work_elapsed_ms, 14_000);
-
-        let resumed_overtime = engine.resume(30_000).unwrap();
-        assert_eq!(resumed_overtime.state, TimerStateKind::OvertimeRunning);
-        assert_eq!(engine.advance(31_000).unwrap().work_elapsed_ms, 15_000);
+        assert_eq!(before.countdown_remaining_ms, Some(1));
+        let boundary = engine.advance(60_000).unwrap();
+        assert_eq!(boundary.state, TimerStateKind::OvertimeRunning);
+        assert_eq!(boundary.overtime_ms, 0);
+        let late = delayed.advance(72_000).unwrap();
+        assert_eq!(late, engine.advance(72_000).unwrap());
+        assert_eq!(late.work_elapsed_ms, 72_000);
+        assert_eq!(late.overtime_ms, 12_000);
+        assert_eq!(late.countdown_remaining_ms, Some(0));
+        assert_eq!(
+            engine.pause(72_000).unwrap().state,
+            TimerStateKind::OvertimePaused
+        );
+        assert_eq!(engine.resume(102_000).unwrap().work_elapsed_ms, 72_000);
+        assert_eq!(engine.advance(105_000).unwrap().work_elapsed_ms, 75_000);
     }
 
     #[test]
@@ -910,8 +904,9 @@ mod tests {
             .unwrap();
 
         let projected = engine.snapshot(12_000).unwrap();
-        assert_eq!(projected.state, TimerStateKind::TimeUp);
-        assert_eq!(projected.work_elapsed_ms, 10_000);
+        assert_eq!(projected.state, TimerStateKind::OvertimeRunning);
+        assert_eq!(projected.work_elapsed_ms, 12_000);
+        assert_eq!(projected.overtime_ms, 2_000);
         assert_eq!(projected.countdown_remaining_ms, Some(0));
 
         let committed = engine.advance(12_000).unwrap();
