@@ -3,9 +3,9 @@ use crate::domain::sessions::{SessionKind, SessionRecord, SessionSource};
 use crate::error::{CommandError, CommandResult};
 use crate::persistence;
 use crate::persistence::sessions::{
-    create_manual_work_session, delete_closed_session_if_expected, edit_closed_session_if_expected,
-    recent_closed_focus_breaks, SessionStoreError,
+    delete_closed_session_if_expected, recent_closed_focus_breaks, SessionStoreError,
 };
+use crate::persistence::history_mutations::{create_history_session, edit_history_session, HistoryMutationError};
 use crate::reporting::{
     report_history_snapshot, report_overview, ReportCompletedTaskRow, ReportCompletionTiming,
     ReportCompletionTimingKind, ReportDailySeriesPoint, ReportDoneTaskInsight,
@@ -737,6 +737,16 @@ fn map_session_error(error: SessionStoreError) -> CommandError {
     }
 }
 
+fn map_history_mutation_error(error: HistoryMutationError) -> CommandError {
+    match error {
+        HistoryMutationError::Store(error) => map_session_error(error),
+        HistoryMutationError::InvalidDuration => CommandError::invalid_argument("durationSeconds", error.to_string()),
+        HistoryMutationError::Overlap { uncertain: true, .. } => CommandError::new("HISTORY_UNCERTAIN_OVERLAP", error.to_string()),
+        HistoryMutationError::Overlap { uncertain: false, .. } => CommandError::new("HISTORY_OVERLAP", error.to_string()),
+        HistoryMutationError::ReplaceUncertain(_) => CommandError::new("HISTORY_REPLACE_UNCERTAIN", error.to_string()),
+    }
+}
+
 #[tauri::command(rename_all = "camelCase")]
 pub async fn get_report_history(
     app_handle: tauri::AppHandle,
@@ -956,7 +966,7 @@ pub async fn create_manual_report_session(
     let task_id = parse_task_id(&task_id)?;
     run_manual_session_write(move || {
         let mut connection = app_database(&app_handle)?;
-        let session = create_manual_work_session(
+        let session = create_history_session(
             &mut connection,
             task_id,
             &started_at,
@@ -964,7 +974,7 @@ pub async fn create_manual_report_session(
             u64::from(duration_seconds),
             &chrono::Utc::now().to_rfc3339(),
         )
-        .map_err(map_session_error)?;
+        .map_err(map_history_mutation_error)?;
         invalidate_live_time_taken(&app_handle);
         Ok(session.into())
     })
@@ -996,20 +1006,22 @@ pub async fn edit_report_session(
     started_at: String,
     ended_at: String,
     duration_seconds: u32,
+    replace_uncertain: Option<bool>,
 ) -> CommandResult<ReportSessionMutationPayload> {
     let session_id = parse_session_id(&session_id)?;
     run_manual_session_write(move || {
         let mut connection = app_database(&app_handle)?;
-        let session = edit_closed_session_if_expected(
+        let session = edit_history_session(
             &mut connection,
             session_id,
             &expected_updated_at,
             &started_at,
             &ended_at,
             u64::from(duration_seconds),
+            replace_uncertain.unwrap_or(false),
             &chrono::Utc::now().to_rfc3339(),
         )
-        .map_err(map_session_error)?;
+        .map_err(map_history_mutation_error)?;
         invalidate_live_time_taken(&app_handle);
         Ok(session.into())
     })

@@ -204,6 +204,8 @@ export type CreateManualReportSessionRequest = {
 };
 
 export type EditReportSessionRequest = {
+  /** Explicit review and replacement of a non-contiguous/uncertain session. */
+  replaceUncertain?: boolean;
   sessionId: string;
   expectedUpdatedAt: string;
   startedAt: string;

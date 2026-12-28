@@ -100,7 +100,7 @@ pub(crate) fn record_runtime_interval(conn: &Connection, session: &SessionRecord
 pub(crate) fn record_explicit_interval(conn: &Connection, session: &SessionRecord) -> rusqlite::Result<()> {
     let Some(end) = session.ended_at.as_deref() else { return Ok(()); };
     let elapsed = wall_elapsed_ms(&session.started_at, end);
-    let observed = elapsed.filter(|ms| *ms > 0 && *ms % 1000 == 0 && *ms / 1000 == session.duration_seconds)
+    let observed = elapsed.filter(|ms| *ms > 0 && *ms / 1000 == session.duration_seconds)
         .map(|_| (session.started_at.as_str(), end));
     insert_interval(conn, session.id, session.duration_seconds, elapsed.filter(|_| observed.is_some()), observed)
 }

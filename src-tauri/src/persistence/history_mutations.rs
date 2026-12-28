@@ -1,0 +1,139 @@
+//! Admission for user-authored history writes. All validation happens in the
+//! same immediate transaction as the existing session and adjustment writers.
+use crate::domain::ids::{SessionId, TaskId};
+use crate::domain::sessions::SessionRecord;
+use crate::persistence::session_intervals::{interval_history, SessionIntervalHistory};
+use crate::persistence::sessions::{create_manual_work_session_in_transaction, edit_closed_session_in_transaction, get_session, SessionStoreError};
+use chrono::{DateTime, FixedOffset};
+use rusqlite::{Connection, TransactionBehavior};
+
+#[derive(Debug)]
+pub enum HistoryMutationError {
+    Store(SessionStoreError),
+    InvalidDuration,
+    Overlap { session_id: SessionId, uncertain: bool },
+    ReplaceUncertain(SessionId),
+}
+impl std::fmt::Display for HistoryMutationError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Store(error) => write!(f, "{error}"),
+            Self::InvalidDuration => f.write_str("Enter a positive duration matching the start and end instants."),
+            Self::Overlap { session_id, uncertain: true } => write!(f, "The interval intersects uncertain or active history ({session_id}). Review the existing session first."),
+            Self::Overlap { session_id, uncertain: false } => write!(f, "The interval overlaps recorded work or break ({session_id})."),
+            Self::ReplaceUncertain(id) => write!(f, "Session {id} has uncertain historical allocation. Explicitly confirm replacing it with one continuous interval."),
+        }
+    }
+}
+impl std::error::Error for HistoryMutationError {}
+impl From<SessionStoreError> for HistoryMutationError {
+    fn from(error: SessionStoreError) -> Self { Self::Store(error) }
+}
+impl From<rusqlite::Error> for HistoryMutationError {
+    fn from(error: rusqlite::Error) -> Self { Self::Store(SessionStoreError::Sqlite(error)) }
+}
+
+type Instant = DateTime<FixedOffset>;
+
+fn input_bounds(start: &str, end: &str, seconds: u64) -> Result<(Instant, Instant), HistoryMutationError> {
+    let start = DateTime::parse_from_rfc3339(start).map_err(|_| SessionStoreError::InvalidSessionTimestamp("started_at"))?;
+    let end = DateTime::parse_from_rfc3339(end).map_err(|_| SessionStoreError::InvalidSessionTimestamp("ended_at"))?;
+    if end <= start || seconds == 0 || u64::try_from((end - start).num_seconds()).ok() != Some(seconds) {
+        return Err(HistoryMutationError::InvalidDuration);
+    }
+    Ok((start, end))
+}
+fn stored(value: &str) -> Result<Instant, HistoryMutationError> {
+    DateTime::parse_from_rfc3339(value).map_err(|_| SessionStoreError::CorruptStoredTimestamp(value.to_owned()).into())
+}
+fn overlaps(a: Instant, b: Instant, c: Instant, d: Instant) -> bool {
+    a < d && c < b
+}
+pub(crate) fn uncertain_allocation(history: &SessionIntervalHistory) -> bool {
+    history.unallocated_seconds > 0 || history.intervals.iter().any(|span|
+        !span.observed && (span.credited_seconds > 0 || span.elapsed_ms.unwrap_or(0) > 0))
+}
+
+/// Match real instants, not lexical RFC3339 strings or floating Julian dates.
+/// A known paused session's empty gap is available. Unlocated legacy credit
+/// cannot prove a gap is available, so block conservatively inside its envelope.
+pub(crate) fn ensure_no_overlap(
+    conn: &Connection, start: Instant, end: Instant, exclude: Option<SessionId>,
+) -> Result<(), HistoryMutationError> {
+    let mut statement = conn.prepare(
+        "SELECT id, started_at, ended_at FROM sessions
+         WHERE ended_at IS NULL OR duration_seconds > 0"
+    )?;
+    let rows = statement.query_map([], |row| Ok((
+        row.get::<_, String>(0)?, row.get::<_, String>(1)?, row.get::<_, Option<String>>(2)?
+    )))?;
+    for row in rows {
+        let (raw_id, raw_start, raw_end) = row?;
+        let id = SessionId::parse_str(&raw_id).map_err(|_| SessionStoreError::CorruptIdentity { field: "session.id", value: raw_id })?;
+        if exclude == Some(id) { continue; }
+        let other_start = stored(&raw_start)?;
+        let Some(raw_end) = raw_end else {
+            // An open binding may continue to accrue until its committed close.
+            if end > other_start { return Err(HistoryMutationError::Overlap { session_id: id, uncertain: true }); }
+            continue;
+        };
+        let other_end = stored(&raw_end)?;
+        // Some old imports have nonzero credit with equal endpoints. A point
+        // inside the proposed interval remains uncertain, never invented as a span.
+        if !(overlaps(start, end, other_start, other_end)
+            || (other_start == other_end && start <= other_start && other_start < end)) { continue; }
+        let session = get_session(conn, id)?;
+        let history = interval_history(conn, &session)?;
+        for span in history.intervals.iter().filter(|span| span.observed) {
+            if let (Some(a), Some(b)) = (&span.started_at, &span.ended_at) {
+                if overlaps(start, end, stored(a)?, stored(b)?) {
+                    return Err(HistoryMutationError::Overlap { session_id: id, uncertain: false });
+                }
+            }
+        }
+        if uncertain_allocation(&history) {
+            return Err(HistoryMutationError::Overlap { session_id: id, uncertain: true });
+        }
+    }
+    Ok(())
+}
+
+pub fn create_history_session(conn: &mut Connection, task_id: TaskId,
+    started_at: &str, ended_at: &str, duration_seconds: u64, now: &str)
+    -> Result<SessionRecord, HistoryMutationError> {
+    let (start, end) = input_bounds(started_at, ended_at, duration_seconds)?;
+    let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    ensure_no_overlap(&tx, start, end, None)?;
+    let created = create_manual_work_session_in_transaction(&tx, task_id, started_at, ended_at, duration_seconds, now)?;
+    tx.commit()?;
+    Ok(created)
+}
+
+pub fn edit_history_session(conn: &mut Connection, id: SessionId, expected_updated_at: &str,
+    started_at: &str, ended_at: &str, duration_seconds: u64, replace_uncertain: bool, now: &str)
+    -> Result<SessionRecord, HistoryMutationError> {
+    let (start, end) = input_bounds(started_at, ended_at, duration_seconds)?;
+    let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let current = get_session(&tx, id)?;
+    if current.is_open() { return Err(SessionStoreError::OpenSessionMutation(id).into()); }
+    if current.updated_at != expected_updated_at {
+        return Err(SessionStoreError::StaleVersion { expected: expected_updated_at.into(), actual: current.updated_at }.into());
+    }
+    let history = interval_history(&tx, &current)?;
+    // Editing a paused multi-segment session replaces all old credited spans
+    // with an explicit interval. Do not silently flatten even a known gap.
+    let observed_ms: u64 = history.intervals.iter().filter(|span| span.observed)
+        .try_fold(0u64, |total, span| total.checked_add(span.elapsed_ms.unwrap_or(0)))
+        .ok_or(SessionStoreError::DurationOverflow)?;
+    let previous_start = stored(&current.started_at)?;
+    let envelope_ms = current.ended_at.as_deref().map(stored).transpose()?
+        .and_then(|end| u64::try_from((end - previous_start).num_milliseconds()).ok());
+    if !replace_uncertain && (uncertain_allocation(&history) || envelope_ms != Some(observed_ms)) {
+        return Err(HistoryMutationError::ReplaceUncertain(id));
+    }
+    ensure_no_overlap(&tx, start, end, Some(id))?;
+    let updated = edit_closed_session_in_transaction(&tx, id, expected_updated_at,
+        started_at, ended_at, duration_seconds, now)?;
+    tx.commit()?;
+    Ok(updated)
+}

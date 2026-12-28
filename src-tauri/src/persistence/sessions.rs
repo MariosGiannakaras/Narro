@@ -565,10 +565,23 @@ pub fn create_manual_work_session(
     duration_seconds: u64,
     now: &str,
 ) -> Result<SessionRecord, SessionStoreError> {
+    let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let created = create_manual_work_session_in_transaction(&tx, task_id, started_at, ended_at, duration_seconds, now)?;
+    tx.commit()?;
+    Ok(created)
+}
+
+pub(crate) fn create_manual_work_session_in_transaction(
+    tx: &Connection,
+    task_id: TaskId,
+    started_at: &str,
+    ended_at: &str,
+    duration_seconds: u64,
+    now: &str,
+) -> Result<SessionRecord, SessionStoreError> {
     validate_mutation_timestamp(now)?;
     let duration_sql = validate_closed_session_input(started_at, ended_at, duration_seconds)?;
-    let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    ensure_task_exists(&tx, task_id)?;
+    ensure_task_exists(tx, task_id)?;
 
     let id = SessionId::generate();
     tx.execute(
@@ -586,9 +599,8 @@ pub fn create_manual_work_session(
         ],
     )?;
 
-    let created = load_session(&tx, id)?;
-    crate::persistence::session_intervals::record_explicit_interval(&tx, &created)?;
-    tx.commit()?;
+    let created = load_session(tx, id)?;
+    crate::persistence::session_intervals::record_explicit_interval(tx, &created)?;
     Ok(created)
 }
 
@@ -650,10 +662,24 @@ pub fn edit_closed_session_if_expected(
     duration_seconds: u64,
     now: &str,
 ) -> Result<SessionRecord, SessionStoreError> {
+    let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let updated = edit_closed_session_in_transaction(&tx, id, expected_updated_at, started_at, ended_at, duration_seconds, now)?;
+    tx.commit()?;
+    Ok(updated)
+}
+
+pub(crate) fn edit_closed_session_in_transaction(
+    tx: &Connection,
+    id: SessionId,
+    expected_updated_at: &str,
+    started_at: &str,
+    ended_at: &str,
+    duration_seconds: u64,
+    now: &str,
+) -> Result<SessionRecord, SessionStoreError> {
     validate_mutation_timestamp(now)?;
     let duration_sql = validate_closed_session_input(started_at, ended_at, duration_seconds)?;
-    let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    let current = load_session(&tx, id)?;
+    let current = load_session(tx, id)?;
     if current.is_open() {
         return Err(SessionStoreError::OpenSessionMutation(id));
     }
@@ -686,10 +712,9 @@ pub fn edit_closed_session_if_expected(
         });
     }
 
-    preserve_nonnegative_time_taken_after_history_mutation(&tx, &current, now)?;
-    let updated = load_session(&tx, id)?;
-    crate::persistence::session_intervals::record_explicit_interval(&tx, &updated)?;
-    tx.commit()?;
+    preserve_nonnegative_time_taken_after_history_mutation(tx, &current, now)?;
+    let updated = load_session(tx, id)?;
+    crate::persistence::session_intervals::record_explicit_interval(tx, &updated)?;
     Ok(updated)
 }
 
