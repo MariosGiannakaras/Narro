@@ -796,6 +796,8 @@ Do **not** analyze/fix findings opportunistically while the capture campaign is 
 **M11 phase 1 · shared work** · Apply [error handling, edge cases and QA](docs/m11-windows/QUALITY.md) before crediting each new substep. Use the [dependency table](docs/m11-windows/IMPLEMENTATION.md#dependencies) for scheduling and [code integration notes](docs/m11-windows/RECONCILIATION.md#integration) for the affected consumers. Parallel work can start when its inputs are available. M12 stays separate.
 
 - [ ] P0a · Time segments, original estimate, provenance, short sessions and signed adjustments. Preserve migrations through 0012.
+  - [x] D23.1, D24.1, D24.5 source: [P0a original estimate, interval and adjustment basis](work-log/2026-12-28-m11-p0a-time-history-basis.md) · c9f1e115. Migrations 0013–0015; verified-copy startup guard defined, legacy unknown credit retained; canonical task/report history, regression definitions NOT RUN.
+  - [ ] D24.4 partial: 0/1/59/60 s definitions and zero-credit omission added. Exact closed-session ID Undo for 5 seconds and renderer lifecycle remain pending. Do not undo Done or stop the next task. P7 must switch period totals/exports to time_basis together.
 - [ ] P0b · Shared history editor, transaction checks and Undo on W3b and P0a.
 - [ ] P1 · Board and Focus scheduling, manual lane recovery, Do Date, Deadline, reminders and Snooze.
 - [ ] P2a · Tags, quick entry and selection. P5a can proceed independently.
