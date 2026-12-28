@@ -128,35 +128,47 @@ pub(crate) fn ensure_no_overlap(
 pub fn create_history_session(conn: &mut Connection, task_id: TaskId,
     started_at: &str, ended_at: &str, duration_seconds: u64, now: &str)
     -> Result<SessionRecord, HistoryMutationError> {
-    let (start, end) = input_bounds(started_at, ended_at, duration_seconds)?;
     let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    ensure_no_overlap(&tx, start, end, None)?;
-    let created = create_manual_work_session_in_transaction(&tx, task_id, started_at, ended_at, duration_seconds, now)?;
+    let created = create_history_session_in_transaction(&tx, task_id, started_at, ended_at, duration_seconds, now)?;
     tx.commit()?;
     Ok(created)
+}
+
+pub(super) fn create_history_session_in_transaction(conn: &Connection, task_id: TaskId,
+    started_at: &str, ended_at: &str, duration_seconds: u64, now: &str)
+    -> Result<SessionRecord, HistoryMutationError> {
+    let (start, end) = input_bounds(started_at, ended_at, duration_seconds)?;
+    ensure_no_overlap(conn, start, end, None)?;
+    Ok(create_manual_work_session_in_transaction(conn, task_id, started_at, ended_at, duration_seconds, now)?)
 }
 
 pub fn edit_history_session(conn: &mut Connection, id: SessionId, expected_updated_at: &str,
     started_at: &str, ended_at: &str, duration_seconds: u64, replace_uncertain: bool, now: &str)
     -> Result<SessionRecord, HistoryMutationError> {
-    let (start, end) = input_bounds(started_at, ended_at, duration_seconds)?;
     let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    let current = get_session(&tx, id)?;
+    let updated = edit_history_session_in_transaction(&tx, id, expected_updated_at, started_at, ended_at, duration_seconds, replace_uncertain, now)?;
+    tx.commit()?;
+    Ok(updated)
+}
+
+pub(super) fn edit_history_session_in_transaction(conn: &Connection, id: SessionId, expected_updated_at: &str,
+    started_at: &str, ended_at: &str, duration_seconds: u64, replace_uncertain: bool, now: &str)
+    -> Result<SessionRecord, HistoryMutationError> {
+    let (start, end) = input_bounds(started_at, ended_at, duration_seconds)?;
+    let current = get_session(conn, id)?;
     if current.is_open() { return Err(SessionStoreError::OpenSessionMutation(id).into()); }
     if current.updated_at != expected_updated_at {
         return Err(SessionStoreError::StaleVersion { expected: expected_updated_at.into(), actual: current.updated_at }.into());
     }
-    let history = interval_history(&tx, &current)?;
+    let history = interval_history(conn, &current)?;
     // Editing a paused multi-segment session replaces all old credited spans
     // with an explicit interval. Do not silently flatten even a known gap.
     if !replace_uncertain && requires_continuous_replacement(&current, &history)? {
         return Err(HistoryMutationError::ReplaceUncertain(id));
     }
-    ensure_no_overlap(&tx, start, end, Some(id))?;
-    let updated = edit_closed_session_in_transaction(&tx, id, expected_updated_at,
-        started_at, ended_at, duration_seconds, now)?;
-    tx.commit()?;
-    Ok(updated)
+    ensure_no_overlap(conn, start, end, Some(id))?;
+    Ok(edit_closed_session_in_transaction(conn, id, expected_updated_at,
+        started_at, ended_at, duration_seconds, now)?)
 }
 
 #[cfg(test)]

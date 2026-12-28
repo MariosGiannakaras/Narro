@@ -15,6 +15,7 @@ pub mod schedule_reminder_effects;
 pub mod sessions;
 pub mod session_intervals;
 pub mod history_mutations;
+pub mod history_undo;
 pub mod short_session_undo;
 pub mod sleep_accounting;
 pub mod subtask_board;
