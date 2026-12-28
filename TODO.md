@@ -803,7 +803,7 @@ Do **not** analyze/fix findings opportunistically while the capture campaign is 
   - [x] D24.6 source: [D24.6 source and regression definitions](https://github.com/MariosGiannakaras/Narro/commit/947833e4db7b6540e8502e9c069aa9e4e51a8ba2) · one native latest token for Add/Edit/Delete and manual Time Taken, exact closed session/provenance/interval and adjustment-chain restore, writer/CAS/checkpoint guards, no obsolete Break notification replay, Board/Focus/Reports refresh. Native and mounted regression definitions NOT RUN; D24.4 short-session receipt remains separate, D24.7 belongs to P8.
 - [ ] P1 · Board and Focus scheduling, manual lane recovery, Do Date, Deadline, reminders and Snooze.
   - [x] D09.5 source: [P1 checkpoint](work-log/2026-12-28-m11-p1-scheduling-admission.md) · 2b0091aa preserves saved manual lane/rank on removing Do Date, including quick clear. Native regression definitions NOT RUN.
-  - [ ] D08.5 partial: 2b0091aa, aee5ed2e, 1eb75e91 · shared native eligibility and exact atomic scoped Blitz/Next/Skip/Make Live admission; open-view clock-boundary refresh remains. Native and renderer regression definitions NOT RUN.
+  - [x] D08.5 source: 2b0091aa, aee5ed2e, 1eb75e91 · shared native eligibility and exact atomic scoped Blitz/Next/Skip/Make Live admission; [open-view clock refresh](work-log/2026-12-29-m11-p1-planning.md) · 8dd3e13b. Native and renderer regression definitions NOT RUN.
   - [ ] D19.2 partial: shared local day/week, Do Date and readiness projection; default-on/disable automatic Do Date movement persistence and editor control remain. D19.1, D19.3–5 pending.
 - [ ] P2a · Tags, quick entry and selection. P5a can proceed independently.
 - [ ] P5a · List and folder form, hierarchy and Home.
@@ -819,7 +819,7 @@ Do **not** analyze/fix findings opportunistically while the capture campaign is 
   - [ ] 1. Complete W1–W3 and P0–P8 implementation plus V01–V22 test definitions. Include the relevant recovery and cross-window cases in each package.
     - [x] [Timer source and regression definitions](docs/m11-windows/QUALITY.md#chains) · 0482e15a and 491bedb4. No additional feature credit.
     - [x] Paused editor session identity source in P0b, a3286b5c; V02 regression definition NOT RUN.
-    - [x] Atomic Next eligibility in P1, V03: aee5ed2e + 1eb75e91 source and regression definitions (NOT RUN); stale proposal does not start another task. Open-view clock transition refresh remains in D08.5.
+    - [x] Atomic Next eligibility in P1, V03: aee5ed2e + 1eb75e91 source and regression definitions (NOT RUN); stale proposal does not start another task. D08.5 includes open-view clock transitions.
   - [ ] 2. Run consolidated local logic and automated tests, including the new Timer identity, alert, rollback and stale result cases. Reconcile required CI and record gaps.
   - [ ] 3. Complete deep pre-physical review and prepare the combined Windows checklist.
   - [ ] 4. Build and identify the reviewed Windows candidate.
