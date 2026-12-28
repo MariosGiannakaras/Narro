@@ -49,6 +49,8 @@ type ReportsSessionsProps = {
   filters: ReportFilters;
   onBack?: () => void;
   onOpenOverview: () => void;
+  historyRequest?: { taskId: string; sequence: number } | null;
+  onHistoryRequestConsumed?: () => void;
 };
 
 type DraftRangeState = {
@@ -141,7 +143,7 @@ function makeAddDraft(timeZone: string, taskId = ""): AddDraftState {
   };
 }
 
-export function ReportsSessions({ filters, onBack, onOpenOverview }: ReportsSessionsProps) {
+export function ReportsSessions({ filters, onBack, onOpenOverview, historyRequest, onHistoryRequestConsumed }: ReportsSessionsProps) {
   const locale = resolvedLocale();
   const preferences = usePreferenceSettingsProjection();
   const timeZone = preferences.snapshot?.general.timezone || resolvedSystemTimeZone();
@@ -172,7 +174,14 @@ export function ReportsSessions({ filters, onBack, onOpenOverview }: ReportsSess
     }).then(unlisten => { if (disposed) unlisten(); else stop = unlisten; }).catch(() => {});
     return () => { disposed = true; stop?.(); };
   }, []);
-  const [detailTaskId, setDetailTaskId] = useState<string | null>(null);
+  const [detailTaskId, setDetailTaskId] = useState<string | null>(historyRequest?.taskId ?? null);
+  const consumedHistoryRequest = useRef<typeof historyRequest>(null);
+  useEffect(() => {
+    if (!historyRequest || consumedHistoryRequest.current === historyRequest) return;
+    consumedHistoryRequest.current = historyRequest;
+    setDetailTaskId(historyRequest.taskId);
+    onHistoryRequestConsumed?.();
+  }, [historyRequest, onHistoryRequestConsumed]);
   const detailOpenerRef = useRef<HTMLElement | null>(null);
   const [detail, setDetail] = useState<ReportTaskSessionsDetail | null>(null);
   const [detailError, setDetailError] = useState<string | null>(null);

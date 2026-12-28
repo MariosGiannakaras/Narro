@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ReportsOverview } from "./ReportsOverview";
 import { ReportsSessions } from "./ReportsSessions";
 import type { ReportDateRange } from "./reportOverviewPresentation";
@@ -21,14 +21,18 @@ export type ReportFilters = ReturnType<typeof useReportFilters>;
 
 type ReportsWorkspaceProps = {
   onBack?: () => void;
+  historyRequest?: { taskId: string; sequence: number } | null;
+  onHistoryRequestConsumed?: () => void;
 };
 
-export function ReportsWorkspace({ onBack }: ReportsWorkspaceProps) {
-  const [tab, setTab] = useState<"overview" | "sessions">("overview");
+export function ReportsWorkspace({ onBack, historyRequest, onHistoryRequestConsumed }: ReportsWorkspaceProps) {
+  const [tab, setTab] = useState<"overview" | "sessions">(historyRequest ? "sessions" : "overview");
+  useEffect(() => { if (historyRequest) setTab("sessions"); }, [historyRequest]);
 
   const filters = useReportFilters();
   return tab === "sessions" ? (
-    <ReportsSessions filters={filters} onBack={onBack} onOpenOverview={() => setTab("overview")} />
+    <ReportsSessions filters={filters} onBack={onBack} onOpenOverview={() => setTab("overview")}
+      historyRequest={historyRequest} onHistoryRequestConsumed={onHistoryRequestConsumed} />
   ) : (
     <ReportsOverview filters={filters} onBack={onBack} onOpenSessions={() => setTab("sessions")} />
   );

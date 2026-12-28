@@ -1,7 +1,8 @@
 import narroLogoDark from "../assets/branding/narro-logo-horizontal-dark.svg";
 import narroLogoLight from "../assets/branding/narro-logo-horizontal-light.svg";
 import narroSymbol from "../assets/branding/narro-symbol.svg";
-import { emitTo } from "@tauri-apps/api/event";
+import { emitTo, listen } from "@tauri-apps/api/event";
+import { TASK_HISTORY_REPORT_EVENT } from "./taskHistoryNavigation";
 import { invoke } from "@tauri-apps/api/core";
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ArchivePanel } from "./ArchivePanel";
@@ -126,6 +127,7 @@ function NavButton({
 
 export function AppShell({ children, fixtureMode = false, homeContent }: AppShellProps) {
   const [activeDestination, setActiveDestination] = useState<AppDestination>("home");
+  const [historyReportRequest, setHistoryReportRequest] = useState<{ taskId: string; sequence: number } | null>(null);
   const [boardTarget, setBoardTarget] = useState<ListBoardRequestTarget | null>(null);
   const [boardTaskFocus, setBoardTaskFocus] = useState<BoardTaskFocusRequest | null>(null);
   const [editorState, setEditorState] = useState<ListEditorState | null>(null);
@@ -161,6 +163,25 @@ export function AppShell({ children, fixtureMode = false, homeContent }: AppShel
       setActiveDestination("all-lists");
     }
   }, []);
+
+  useEffect(() => {
+    if (fixtureMode) return;
+    let disposed = false;
+    let stop: (() => void) | undefined;
+    void listen<{ taskId: string }>(TASK_HISTORY_REPORT_EVENT, event => {
+      if (disposed || typeof event.payload?.taskId !== "string" || !event.payload.taskId) return;
+      if (editorState || archivePendingId || duplicatePendingId || hasActiveModalShortcutBoundary()) {
+        setShortcutFeedback("Finish the current operation before opening history in Reports.");
+        return;
+      }
+      startupPending.current = false;
+      setSearchOpen(false); setPreferencesOpen(false);
+      setBoardTarget(null); setBoardTaskFocus(null);
+      setHistoryReportRequest(previous => ({ taskId: event.payload.taskId, sequence: (previous?.sequence ?? 0) + 1 }));
+      setActiveDestination("reports");
+    }).then(unlisten => { if (disposed) unlisten(); else stop = unlisten; }).catch(() => {});
+    return () => { disposed = true; stop?.(); };
+  }, [fixtureMode, editorState, archivePendingId, duplicatePendingId]);
 
   useEffect(() => {
     // A slow first snapshot must never steal a user's navigation or editor.
@@ -442,7 +463,8 @@ export function AppShell({ children, fixtureMode = false, homeContent }: AppShel
             ) : activeDestination === "home" ? (
               runtimeHome
             ) : activeDestination === "reports" ? (
-              <ReportsWorkspace onBack={() => setActiveDestination("home")} />
+              <ReportsWorkspace historyRequest={historyReportRequest} onHistoryRequestConsumed={() => setHistoryReportRequest(null)}
+                onBack={() => setActiveDestination("home")} />
             ) : activeDestination === "archived-lists" ? (
               <ArchivePanel />
             ) : (
