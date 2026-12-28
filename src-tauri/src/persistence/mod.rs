@@ -13,6 +13,7 @@ pub mod recurrence_replace;
 pub mod reminders;
 pub mod schedule_reminder_effects;
 pub mod sessions;
+pub mod session_intervals;
 pub mod sleep_accounting;
 pub mod subtask_board;
 pub mod subtasks;
@@ -102,6 +103,7 @@ fn migrations() -> Migrations<'static> {
         )),
         M::up(include_str!("../../migrations/0013_original_estimate.sql")),
         M::up(include_str!("../../migrations/0014_time_adjustments.sql")),
+        M::up(include_str!("../../migrations/0015_session_intervals.sql")),
     ])
 }
 
