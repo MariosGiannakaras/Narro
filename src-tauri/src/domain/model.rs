@@ -54,14 +54,22 @@ macro_rules! string_enum {
             }
         }
 
-        impl TryFrom<&str> for $name {
-            type Error = DomainValueError;
+        impl std::str::FromStr for $name {
+            type Err = DomainValueError;
 
-            fn try_from(value: &str) -> Result<Self, Self::Error> {
+            fn from_str(value: &str) -> Result<Self, Self::Err> {
                 match value {
                     $($value => Ok(Self::$variant)),+,
                     _ => Err(DomainValueError::new(stringify!($name), value)),
                 }
+            }
+        }
+
+        impl TryFrom<&str> for $name {
+            type Error = DomainValueError;
+
+            fn try_from(value: &str) -> Result<Self, Self::Error> {
+                value.parse()
             }
         }
 
@@ -80,7 +88,7 @@ macro_rules! string_enum {
                 D: Deserializer<'de>,
             {
                 let value = String::deserialize(deserializer)?;
-                Self::try_from(value.as_str()).map_err(serde::de::Error::custom)
+                value.parse().map_err(serde::de::Error::custom)
             }
         }
     };
@@ -141,6 +149,10 @@ mod tests {
             PlanningLane::try_from("this_week"),
             Ok(PlanningLane::ThisWeek)
         );
+        assert_eq!(
+            "this_week".parse::<PlanningLane>(),
+            Ok(PlanningLane::ThisWeek)
+        );
         assert_eq!(ScheduleKind::LocalDateTime.as_str(), "local_datetime");
         assert_eq!(RecurrenceUnit::Month.to_string(), "month");
         assert_eq!(SessionKind::try_from("break"), Ok(SessionKind::Break));
@@ -150,6 +162,7 @@ mod tests {
     #[test]
     fn unknown_db_value_is_rejected() {
         let error = PlanningLane::try_from("later").expect_err("unsupported lane must fail");
+        assert_eq!("later".parse::<PlanningLane>(), Err(error.clone()));
         assert_eq!(error.type_name, "PlanningLane");
         assert_eq!(error.value, "later");
     }
