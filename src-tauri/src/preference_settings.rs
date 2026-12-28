@@ -23,6 +23,7 @@ pub struct GeneralSettingsSnapshot {
     pub remember_timer_position_on_restart: bool,
     pub open_on_login: bool,
     pub autostart_enabled: bool,
+    pub reopen_last_list: bool,
     pub hide_task_times: bool,
     pub auto_parse_est_from_title: bool,
     pub timezone: Option<String>,
@@ -82,6 +83,7 @@ pub struct PreferenceSettingsPatch {
     pub focus_panel_side: Option<String>,
     pub remember_timer_position_on_restart: Option<bool>,
     pub open_on_login: Option<bool>,
+    pub reopen_last_list: Option<bool>,
     pub hide_task_times: Option<bool>,
     pub auto_parse_est_from_title: Option<bool>,
     pub timezone: Option<String>,
@@ -231,6 +233,12 @@ fn apply_patch(payload: &mut PreferencesPayload, prepared: &PreparedPatch) {
     if let Some(value) = patch.open_on_login {
         payload.general.open_on_login = value;
     }
+    if let Some(value) = patch.reopen_last_list {
+        payload.general.reopen_last_list = value;
+        if !value {
+            payload.general.last_list_id = None;
+        }
+    }
     if let Some(value) = patch.hide_task_times {
         payload.general.hide_task_times = value;
     }
@@ -320,6 +328,7 @@ fn snapshot(
             remember_timer_position_on_restart: payload.general.remember_timer_position_on_restart,
             open_on_login: payload.general.open_on_login,
             autostart_enabled,
+            reopen_last_list: payload.general.reopen_last_list,
             hide_task_times: payload.general.hide_task_times,
             auto_parse_est_from_title: payload.general.auto_parse_est_from_title,
             timezone: payload.general.timezone,
@@ -392,6 +401,50 @@ fn restore_autostart(app_handle: &tauri::AppHandle, enabled: bool) -> CommandRes
         autostart::disable(app_handle)?;
     }
     Ok(())
+}
+
+// Navigation is private bookkeeping. Do not reapply native settings or
+// broadcast preference changes for each board selection.
+pub(crate) fn remember_list(
+    conn: &mut rusqlite::Connection,
+    id: crate::domain::ids::ListId,
+) -> CommandResult<()> {
+    let Some(record) = persistence::preferences::get_preferences(conn)
+        .map_err(|error| preference_error(error.to_string()))?
+    else {
+        return Ok(());
+    };
+    let general = record.payload.general;
+    if !general.reopen_last_list || general.last_list_id == Some(id) {
+        return Ok(());
+    }
+    let list = persistence::lists::get_list(conn, id)
+        .map_err(|error| preference_error(error.to_string()))?;
+    if list.archived_at.is_some() {
+        return Ok(());
+    }
+    mutate_preferences(conn, &chrono::Utc::now().to_rfc3339(), |payload| {
+        if payload.general.reopen_last_list {
+            payload.general.last_list_id = Some(id);
+        }
+    })
+    .map_err(|error| preference_error(error.to_string()))?;
+    Ok(())
+}
+
+#[tauri::command(rename_all = "camelCase")]
+pub async fn remember_open_list(
+    app_handle: tauri::AppHandle,
+    list_id: crate::domain::ids::ListId,
+) -> CommandResult<()> {
+    let app_dir = app_data_dir(&app_handle)?;
+    crate::blocking_read::read("REMEMBER_LIST_FAILED", move || {
+        let _gate = PREFERENCES_GATE
+            .lock()
+            .map_err(|_| preference_error("Preferences mutation lock is poisoned"))?;
+        remember_list(&mut open_database(&app_dir)?, list_id)
+    })
+    .await
 }
 
 #[tauri::command(rename_all = "camelCase")]
@@ -522,6 +575,23 @@ mod tests {
             ..PreferenceSettingsPatch::default()
         })
         .is_err());
+    }
+
+    #[test]
+    fn disabling_reopen_forgets_the_previous_list() {
+        let mut payload = PreferencesPayload::default();
+        payload.general.reopen_last_list = true;
+        payload.general.last_list_id = Some(crate::domain::ids::ListId::generate());
+        for enabled in [false, true] {
+            let prepared = prepare_patch(PreferenceSettingsPatch {
+                reopen_last_list: Some(enabled),
+                ..PreferenceSettingsPatch::default()
+            })
+            .unwrap();
+            apply_patch(&mut payload, &prepared);
+            assert_eq!(payload.general.reopen_last_list, enabled);
+            assert_eq!(payload.general.last_list_id, None);
+        }
     }
 
     #[test]

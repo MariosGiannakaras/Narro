@@ -49,21 +49,40 @@ export function beginBoardTaskPointerDrag(options: {
       target = next; options.onTarget(next);
     }
   };
+  const lanes = source.closest<HTMLElement>(".list-board__lanes");
+  const initialLeft = lanes?.scrollLeft ?? 0;
+  const scrollOrigins = new Map<HTMLElement, number>();
   const scrollAtEdge = () => {
     scrollFrame = null;
     if (closed || !lifted) return;
+    let moved = false;
+    if (lanes && lanes.scrollWidth > lanes.clientWidth) {
+      const bounds = lanes.getBoundingClientRect();
+      if (y >= bounds.top && y <= bounds.bottom && x >= bounds.left && x <= bounds.right) {
+        const previous = lanes.scrollLeft;
+        const delta = x < bounds.left + 28 ? -8 : x > bounds.right - 28 ? 8 : 0;
+        if (delta) lanes.scrollLeft = previous + delta;
+        moved = previous !== lanes.scrollLeft;
+      }
+    }
     let node = document.elementFromPoint(x, y) as HTMLElement | null;
     while (node && node !== document.documentElement) {
       if (node.scrollHeight > node.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(node).overflowY)) break;
       node = node.parentElement;
     }
     if (node === document.documentElement || !node) node = document.scrollingElement as HTMLElement | null;
-    if (!node) return;
-    const bounds = node === document.scrollingElement
-      ? { top: 0, bottom: window.innerHeight } : node.getBoundingClientRect();
-    const direction = y < bounds.top + 28 ? -1 : y > bounds.bottom - 28 ? 1 : 0;
-    if (!direction || (direction < 0 ? node.scrollTop <= 0 : node.scrollTop + node.clientHeight >= node.scrollHeight)) return;
-    node.scrollTop += direction * 8;
+    if (node) {
+      const bounds = node === document.scrollingElement
+        ? { top: 0, bottom: window.innerHeight } : node.getBoundingClientRect();
+      const direction = y < bounds.top + 28 ? -1 : y > bounds.bottom - 28 ? 1 : 0;
+      if (direction) {
+        const previous = node.scrollTop;
+        if (!scrollOrigins.has(node)) scrollOrigins.set(node, previous);
+        node.scrollTop += direction * 8;
+        moved ||= node.scrollTop !== previous;
+      }
+    }
+    if (!moved) return;
     updateTarget();
     scrollFrame = window.requestAnimationFrame(scrollAtEdge);
   };
@@ -86,6 +105,10 @@ export function beginBoardTaskPointerDrag(options: {
     // has settled. Releasing its pixels before IPC returns briefly repaints
     // the stale source lane, even though the move ultimately persists.
     cleanup(Boolean(drop));
+    if (!drop && lifted) {
+      if (lanes) lanes.scrollLeft = initialLeft;
+      for (const [node, top] of scrollOrigins) node.scrollTop = top;
+    }
     if (drop && preview) preview.dataset.boardDropPending = "true";
     try {
       const settled = options.onFinish(drop);

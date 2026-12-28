@@ -25,6 +25,7 @@ export type HomeListCardSnapshot = {
 };
 
 export type HomeSnapshot = {
+  startupListId?: string;
   lists: HomeListCardSnapshot[];
   pendingCount: number;
   aggregateEstSeconds: number;
@@ -38,6 +39,7 @@ export type HomeListCardActions = {
 };
 
 type HomeDashboardProps = {
+  onInitialList?: (listId?: string) => void;
   fixtureSnapshot?: HomeSnapshot;
   fixtureHour?: number;
   fixtureHoverListId?: string;
@@ -192,6 +194,7 @@ function CreateListTile({ onCreate }: { onCreate: () => void }) {
 }
 
 export function HomeDashboard({
+  onInitialList,
   fixtureSnapshot,
   fixtureHour,
   fixtureHoverListId,
@@ -213,11 +216,13 @@ export function HomeDashboard({
       .then((payload) => {
         if (!disposed) {
           setSnapshot(payload);
+          onInitialList?.(payload.startupListId);
           setError(null);
         }
       })
       .catch((failure: unknown) => {
         if (!disposed) {
+          onInitialList?.();
           setSnapshot(null);
           setError(formatInvokeError(failure));
         }
@@ -226,7 +231,7 @@ export function HomeDashboard({
     return () => {
       disposed = true;
     };
-  }, [fixtureSnapshot, refreshKey, retryKey]);
+  }, [fixtureSnapshot, refreshKey, retryKey, onInitialList]);
 
   const greetingHour = fixtureHour ?? new Date().getHours();
   const aggregateCard = useMemo<DisplayCard | null>(() => {

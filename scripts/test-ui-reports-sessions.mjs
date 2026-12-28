@@ -27,7 +27,11 @@ const searchApi = fs.readFileSync("src/searchPaletteApi.ts", "utf8");
 const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
 
 for (const [haystack, needle, label] of [
-  [workspace, '<ReportsSessions', "production Sessions workspace branch"],
+  [workspace, '<ReportsSessions filters={filters}', "Sessions receives workspace filters"],
+  [workspace, '<ReportsOverview filters={filters}', "Overview receives the same filters"],
+  [workspace, 'const [showBreakSessions, setShowBreakSessions]', "retain Break choice across tabs"],
+  [workspace, 'const [selectedListIds, setSelectedListIds]', "retain list selection across tabs"],
+  [workspace, 'const [appliedRange, setAppliedRange]', "retain applied period across tabs"],
   [workspace, '<ReportsOverview', "production Overview workspace branch"],
   [overview, "onOpenSessions={onOpenSessions}", "Overview-to-Sessions tab routing"],
   [shell, '<ReportsWorkspace', "Reports destination workspace routing"],

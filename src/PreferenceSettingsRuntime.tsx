@@ -15,6 +15,7 @@ export type PreferencePendingKey =
   | "side"
   | "timerPositionRestart"
   | "openOnLogin"
+  | "reopenLastList"
   | "hideTaskTimes"
   | "autoParseEst"
   | "timezone"

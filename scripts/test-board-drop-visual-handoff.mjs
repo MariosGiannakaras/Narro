@@ -163,6 +163,10 @@ function pointerHarness() {
     querySelector: () => null,
     querySelectorAll: () => [],
   };
+  let frame;
+  const lanes = { scrollLeft: 20, scrollWidth: 300, clientWidth: 100,
+    getBoundingClientRect: () => ({ top: 0, bottom: 100, left: 0, right: 100 }) };
+  const page = { scrollTop: 10 };
   const boardElement = { contains: node => node === lane };
   class ElementMock {
     constructor() {
@@ -170,7 +174,7 @@ function pointerHarness() {
       this.classList = { add: () => {} }; this.offsetWidth = 120;
       this.captured = false; this.removed = false; this.listeners = new Map();
     }
-    closest(selector) { return selector === ".list-board" ? boardElement : null; }
+    closest(selector) { return selector === ".list-board__lanes" ? lanes : selector === ".list-board" ? boardElement : null; }
     getBoundingClientRect() { return { left: 20, top: 20, width: 120, height: 70 }; }
     cloneNode() { const clone = new ElementMock(); clones.push(clone); return clone; }
     setAttribute() {}
@@ -186,11 +190,11 @@ function pointerHarness() {
   class PointerEventMock {}
   const source = new ElementMock();
   const target = new ElementMock();
-  const doc = { body: { appendChild: () => {} }, elementFromPoint: () => ({ closest: () => lane }) };
+  const doc = { scrollingElement: page, body: { appendChild: () => {} }, elementFromPoint: () => ({ closest: () => lane }) };
   const win = {
     addEventListener: (type, cb) => listeners.set(type, cb),
     removeEventListener: type => listeners.delete(type),
-    requestAnimationFrame: () => 1,
+    innerHeight: 100, requestAnimationFrame: callback => { frame = callback; return 1; },
     cancelAnimationFrame: () => {},
   };
   const begin = vm.runInNewContext(pointerScript, {
@@ -208,16 +212,21 @@ function pointerHarness() {
     pointerId: 41, clientX: 85, clientY: 90, preventDefault: () => {},
   });
   const up = () => listeners.get("pointerup")({ pointerId: 41, clientX: 85, clientY: 90 });
-  return { listeners, clones, drops, lifted, pending, source, move, up, cancel };
+  return { frame: () => frame(), lanes, page, listeners, clones, drops, lifted, pending, source, move, up, cancel };
 }
 
 {
   const h = pointerHarness();
   h.move();
+  h.frame();
+  assert.equal(h.lanes.scrollLeft, 28);
+  assert.equal(h.page.scrollTop, 18);
   assert.deepEqual(h.lifted, [70]);
   assert.equal(h.clones.length, 1);
   assert.equal(h.clones[0].removed, false);
   h.up();
+  assert.equal(h.lanes.scrollLeft, 28);
+  assert.equal(h.page.scrollTop, 18);
   assert.equal(h.drops.length, 1);
   assert.equal(h.drops[0].lane, "thisWeek");
   assert.equal(h.clones[0].dataset.boardDropPending, "true");
@@ -231,7 +240,11 @@ function pointerHarness() {
 {
   const h = pointerHarness();
   h.move();
-  h.cancel();
+  h.frame();
+  h.listeners.get("keydown")({ key: "Escape", preventDefault() {} });
+  h.frame();
+  assert.equal(h.lanes.scrollLeft, 20);
+  assert.equal(h.page.scrollTop, 10);
   assert.deepEqual(h.drops, [null], "cancel/Escape does not invoke any write");
   assert.equal(h.clones[0].removed, true);
   assert.equal(h.listeners.size, 0);

@@ -12,6 +12,7 @@ export type GeneralSettingsSnapshot = {
   rememberTimerPositionOnRestart: boolean;
   openOnLogin: boolean;
   autostartEnabled: boolean;
+  reopenLastList: boolean;
   hideTaskTimes: boolean;
   autoParseEstFromTitle: boolean;
   timezone: string | null;
@@ -63,6 +64,7 @@ export type PreferenceSettingsPatch = Partial<{
   focusPanelSide: FocusPanelSidePreference;
   rememberTimerPositionOnRestart: boolean;
   openOnLogin: boolean;
+  reopenLastList: boolean;
   hideTaskTimes: boolean;
   autoParseEstFromTitle: boolean;
   timezone: string;

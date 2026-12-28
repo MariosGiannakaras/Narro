@@ -68,10 +68,57 @@
 
 .list-board__lanes {
   display: grid;
-  grid-template-columns: repeat(4, minmax(9.5rem, 1fr));
+  --board-column: minmax(14rem, 1fr);
+  grid-template-columns: var(--backlog-width, var(--board-column)) repeat(2, var(--board-column)) var(--done-width, var(--board-column));
+  width: 100%;
+  max-width: calc(1520px + 3 * var(--space-3));
+  justify-self: center;
+  overflow-x: auto;
+  padding-bottom: var(--space-2);
   gap: var(--space-3);
   min-width: 0;
   align-items: start;
+}
+
+.list-board__lanes:has(> [data-board-lane="Backlog"][data-folded]) {
+  --backlog-width: 2.75rem;
+}
+
+.list-board__lanes:has(> [data-board-lane="Done"][data-folded]) {
+  --done-width: 2.75rem;
+}
+
+.list-board-lane__toggle {
+  grid-row: 1;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  min-height: 2rem;
+}
+
+.list-board-lane:has(> .list-board-lane__toggle) {
+  grid-template-rows: auto auto minmax(2rem, auto) minmax(8rem, auto) minmax(0.5rem, auto);
+}
+
+.list-board-lane[data-folded] {
+  display: flex;
+  padding: 0;
+}
+
+.list-board-lane[data-folded] > :not(.list-board-lane__toggle) {
+  display: none;
+}
+
+.list-board-lane[data-folded] .list-board-lane__toggle {
+  writing-mode: vertical-rl;
+  width: 100%;
+  min-height: 11rem;
+  pointer-events: auto;
+}
+
+.list-board-lane[data-folded][data-drop-active="true"] {
+  border-color: var(--color-accent-start);
 }
 
 .list-board-lane {
@@ -259,8 +306,8 @@
   display: grid;
   gap: var(--space-2);
   min-width: 0;
-  min-height: 4.5rem;
-  padding: var(--space-3);
+  min-height: 4rem;
+  padding: var(--space-2) var(--space-3);
   border: 1px solid var(--color-border-subtle);
   border-left: 3px solid var(--list-board-task-accent);
   border-radius: var(--radius-task-card);
@@ -1425,11 +1472,7 @@
 }
 
 @media (max-width: 64rem) {
-  .list-board__lanes {
-    grid-template-columns: repeat(4, minmax(9rem, 1fr));
-    overflow-x: auto;
-    padding-bottom: var(--space-2);
-  }
+
 }
 
 @media (max-width: 48rem) {

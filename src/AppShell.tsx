@@ -2,7 +2,8 @@ import narroLogoDark from "../assets/branding/narro-logo-horizontal-dark.svg";
 import narroLogoLight from "../assets/branding/narro-logo-horizontal-light.svg";
 import narroSymbol from "../assets/branding/narro-symbol.svg";
 import { emitTo } from "@tauri-apps/api/event";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { ArchivePanel } from "./ArchivePanel";
 import { listenForBoardInvalidation } from "./boardInvalidation";
 import { formatInvokeError } from "./diagnosticApi";
@@ -140,6 +141,27 @@ export function AppShell({ children, fixtureMode = false, homeContent }: AppShel
   const [shortcutFeedback, setShortcutFeedback] = useState<string | null>(null);
   const [homeRefreshKey, setHomeRefreshKey] = useState(0);
   const copy = destinationCopy[activeDestination];
+  const startupPending = useRef(!fixtureMode);
+  const listWrite = useRef(Promise.resolve());
+  const restoreInitialList = useCallback((listId?: string) => {
+    if (!startupPending.current) return;
+    startupPending.current = false;
+    if (listId) {
+      setBoardTarget({ kind: "list", id: listId });
+      setActiveDestination("all-lists");
+    }
+  }, []);
+
+  useEffect(() => {
+    // A slow first snapshot must never steal a user's navigation or editor.
+    const cancel = () => { startupPending.current = false; };
+    window.addEventListener("pointerdown", cancel, { capture: true, once: true });
+    window.addEventListener("keydown", cancel, { capture: true, once: true });
+    return () => {
+      window.removeEventListener("pointerdown", cancel, true);
+      window.removeEventListener("keydown", cancel, true);
+    };
+  }, []);
 
   useEffect(() => {
     if (fixtureMode) return;
@@ -255,6 +277,13 @@ export function AppShell({ children, fixtureMode = false, homeContent }: AppShel
   }
 
   function openBoardTarget(target: ListBoardRequestTarget) {
+    startupPending.current = false;
+    if (!fixtureMode && target.kind === "list") {
+      // Serialize fast A -> B selections without delaying navigation.
+      listWrite.current = listWrite.current
+        .then(() => invoke<void>("remember_open_list", { listId: target.id }))
+        .catch((failure: unknown) => setShortcutFeedback(`Could not remember this list. ${formatInvokeError(failure)}`));
+    }
     setSearchOpen(false);
     setBoardTarget(target);
     setActiveDestination("all-lists");
@@ -269,6 +298,7 @@ export function AppShell({ children, fixtureMode = false, homeContent }: AppShel
   }
 
   function handleNavigate(destination: AppDestination) {
+    startupPending.current = false;
     if (destination === "settings") {
       setSearchOpen(false);
       setShortcutsOpen(false);
@@ -315,6 +345,7 @@ export function AppShell({ children, fixtureMode = false, homeContent }: AppShel
 
   const runtimeHome = homeContent ?? (
     <HomeDashboard
+      onInitialList={restoreInitialList}
       refreshKey={homeRefreshKey}
       actionError={homeMutationError}
       onOpenAllLists={openAllListsBoard}

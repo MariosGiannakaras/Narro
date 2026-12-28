@@ -3436,6 +3436,7 @@ pub fn run() {
                 list_settings::permanently_delete_archived_done_task_from_settings,
                 theme_settings::get_theme_preference,
                 theme_settings::set_theme_preference,
+                preference_settings::remember_open_list,
                 preference_settings::get_preference_settings,
                 preference_settings::update_preference_settings,
                 report_commands::get_report_history,

@@ -42,8 +42,10 @@ import {
 } from "./ReportsSessionsView";
 import { getSearchPaletteData, type SearchPaletteData } from "./searchPaletteApi";
 import { usePreferenceSettingsProjection } from "./usePreferenceSettingsProjection";
+import type { ReportFilters } from "./ReportsWorkspace";
 
 type ReportsSessionsProps = {
+  filters: ReportFilters;
   onBack?: () => void;
   onOpenOverview: () => void;
 };
@@ -137,7 +139,7 @@ function makeAddDraft(timeZone: string, taskId = ""): AddDraftState {
   };
 }
 
-export function ReportsSessions({ onBack, onOpenOverview }: ReportsSessionsProps) {
+export function ReportsSessions({ filters, onBack, onOpenOverview }: ReportsSessionsProps) {
   const locale = resolvedLocale();
   const preferences = usePreferenceSettingsProjection();
   const timeZone = preferences.snapshot?.general.timezone || resolvedSystemTimeZone();
@@ -148,11 +150,10 @@ export function ReportsSessions({ onBack, onOpenOverview }: ReportsSessionsProps
   // Render rows only for the request that produced them. A previously accepted
   // filter's rows must not be relabelled as a newly committed filter.
   const [sessionsRequestKey, setSessionsRequestKey] = useState<string | null>(null);
-  const [selectedListIds, setSelectedListIds] = useState<string[]>([]);
-  const [showBreakSessions, setShowBreakSessions] = useState(true);
-  const [appliedRange, setAppliedRange] = useState<ReportDateRange | null>(null);
+  const { selectedListIds, setSelectedListIds, appliedRange, setAppliedRange,
+    showBreakSessions, setShowBreakSessions } = filters;
   const [draftRange, setDraftRange] = useState<DraftRangeState | null>(null);
-  const [calendarAnchor, setCalendarAnchor] = useState<string | null>(null);
+  const [calendarAnchor, setCalendarAnchor] = useState(() => appliedRange ? reportMonthStart(appliedRange.startDateKey) : null);
   const [listFilterOpen, setListFilterOpen] = useState(false);
   const [datePickerOpen, setDatePickerOpen] = useState(false);
   const [readError, setReadError] = useState<string | null>(null);
@@ -211,7 +212,7 @@ export function ReportsSessions({ onBack, onOpenOverview }: ReportsSessionsProps
     setDraftRange({ range: initial, waitingForEnd: false });
     setCalendarAnchor(reportMonthStart(initial.startDateKey));
     setAddDraft(makeAddDraft(timeZone));
-  }, [appliedRange, preferences.error, preferences.settled, timeZone]);
+  }, [appliedRange, setAppliedRange, preferences.error, preferences.settled, timeZone]);
 
   const currentRequest = useCallback(() => {
     if (!appliedRange) return null;

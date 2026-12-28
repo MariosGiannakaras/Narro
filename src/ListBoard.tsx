@@ -361,6 +361,8 @@ function InlineCreateEditor({
 }
 
 function BoardLane({
+  compactSide,
+  protectedTaskId,
   laneKey,
   lane,
   title,
@@ -413,6 +415,8 @@ function BoardLane({
   onRemoveRecurring,
   onCancelEditor,
 }: {
+  compactSide: boolean;
+  protectedTaskId?: string | null;
   laneKey: LaneKey;
   lane: ListBoardLane;
   title: string;
@@ -465,6 +469,7 @@ function BoardLane({
   onRemoveRecurring: (task: ListBoardTask) => void;
   onCancelEditor: () => void;
 }) {
+  const [expanded, setExpanded] = useState(false);
   const headingId = `list-board-${title.replace(/\s+/g, "-").toLowerCase()}`;
   const pendingLane = laneKey === "done" ? null : laneKey;
   const displayedLaneEstimateSeconds = pendingLane !== null
@@ -485,6 +490,10 @@ function BoardLane({
   const createEditor = editorState?.kind === "create" && editorState.lane === pendingLane
     ? editorState
     : null;
+  const editing = createEditor !== null || (compactSide && lane.tasks.some(({ id }) =>
+    (editorState && editorState.kind !== "create" && editorState.taskId === id)
+    || noteControls?.taskId === id || subtaskControls?.panel?.taskId === id || protectedTaskId === id));
+  const folded = compactSide && !expanded && !editing;
   // A Done section is a date-local presentation of immutable completion instants;
   // do not rewrite task ownership, archive history or the authoritative count.
   const doneGroups = pendingLane === null ? groupCompletedBoardTasks(lane.tasks, displayTimezone) : [];
@@ -502,9 +511,21 @@ function BoardLane({
     <section
       className="list-board-lane"
       data-board-lane={title}
+      data-folded={folded || undefined}
       data-drop-active={laneDropTarget ? "true" : "false"}
-      aria-labelledby={headingId}
+      aria-labelledby={folded ? undefined : headingId}
+      aria-label={folded ? title : undefined}
     >
+      {compactSide && (
+        <button type="button" className="list-board-lane__toggle motion-interactive"
+          aria-label={`${folded ? "Expand" : "Collapse"} ${title}`}
+          aria-expanded={!folded}
+          disabled={editing || !!dragState}
+          data-board-drop-lane={folded && interactionReorderEnabled ? pendingLane ?? undefined : undefined}
+          onClick={() => setExpanded(folded)}>
+          {folded ? `${title} · ${lane.count}` : `Collapse ${title}`}
+        </button>
+      )}
       <header className="list-board-lane__header">
         <div>
           <h2 id={headingId} className="type-section-title">
@@ -1116,6 +1137,19 @@ export function ListBoard({
     }
     return options;
   }, [listOptions, snapshot]);
+
+  const lanesRef = useRef<HTMLDivElement>(null);
+  const [compact, setCompact] = useState(false);
+  const boardVisible = !!snapshot && !error;
+  useLayoutEffect(() => {
+    const lanes = lanesRef.current;
+    if (!lanes || !boardVisible) return;
+    const measure = () => setCompact(lanes.clientWidth < 960);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(lanes);
+    return () => observer.disconnect();
+  }, [boardVisible]);
 
   if (error) {
     return (
@@ -2269,10 +2303,12 @@ export function ListBoard({
         </div>
       </header>
 
-      <div className="list-board__lanes" data-board-lane-count={LANES.length}>
+      <div ref={lanesRef} className="list-board__lanes" data-board-lane-count={LANES.length}>
         {LANES.map(({ key, title }) => (
           <BoardLane
             key={key}
+            compactSide={compact && (key === "backlog" || key === "done")}
+            protectedTaskId={scheduleEditorTaskId}
             laneKey={key}
             lane={snapshot[key]}
             title={title}

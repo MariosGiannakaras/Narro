@@ -64,6 +64,7 @@ const preferenceSnapshot: PreferenceSettingsSnapshot = {
     rememberTimerPositionOnRestart: false,
     openOnLogin: true,
     autostartEnabled: true,
+    reopenLastList: false,
     hideTaskTimes: true,
     autoParseEstFromTitle: true,
     timezone: "Europe/Athens",

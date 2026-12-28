@@ -74,6 +74,10 @@ pub struct GeneralPreferences {
     #[serde(default)]
     pub remember_timer_position_on_restart: bool,
     pub open_on_login: bool,
+    #[serde(default)]
+    pub reopen_last_list: bool,
+    #[serde(default)]
+    pub last_list_id: Option<crate::domain::ids::ListId>,
     pub hide_task_times: bool,
     pub auto_parse_est_from_title: bool,
     pub theme: ThemePreference,
@@ -158,6 +162,8 @@ impl Default for PreferencesPayload {
                 focus_panel_side: FocusPanelSide::Right,
                 remember_timer_position_on_restart: false,
                 open_on_login: false,
+                reopen_last_list: false,
+                last_list_id: None,
                 hide_task_times: false,
                 auto_parse_est_from_title: false,
                 theme: ThemePreference::System,

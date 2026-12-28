@@ -12,7 +12,6 @@ import {
 import {
   ReportsOverviewView,
   type ReportsChartSeries,
-  type ReportsChartVisibility,
   type ReportsDoneTask,
   type ReportsListOption,
   type ReportsListTime,
@@ -42,8 +41,10 @@ import {
 import { usePreferenceSettingsProjection } from "./usePreferenceSettingsProjection";
 import { reportListAccent } from "./reportListAccent";
 import { orderReportDoneTasks } from "./reportDoneOrdering";
+import type { ReportFilters } from "./ReportsWorkspace";
 
 type ReportsOverviewProps = {
+  filters: ReportFilters;
   onBack?: () => void;
   onOpenSessions?: () => void;
 };
@@ -136,7 +137,7 @@ function doneTaskPresentation(
   });
 }
 
-export function ReportsOverview({ onBack, onOpenSessions }: ReportsOverviewProps) {
+export function ReportsOverview({ filters, onBack, onOpenSessions }: ReportsOverviewProps) {
   const locale = resolvedLocale();
   const preferences = usePreferenceSettingsProjection();
   const [home, setHome] = useState<HomeSnapshot | null>(null);
@@ -154,17 +155,12 @@ export function ReportsOverview({ onBack, onOpenSessions }: ReportsOverviewProps
   const exportInFlightRef = useRef(false);
   const [exportStatus, setExportStatus] = useState<string | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
-  const [selectedListIds, setSelectedListIds] = useState<string[]>([]);
-  const [appliedRange, setAppliedRange] = useState<ReportDateRange | null>(null);
+  const { selectedListIds, setSelectedListIds, appliedRange, setAppliedRange,
+    visibleSeries, setVisibleSeries } = filters;
   const [draftRange, setDraftRange] = useState<DraftRangeState | null>(null);
-  const [calendarAnchor, setCalendarAnchor] = useState<string | null>(null);
+  const [calendarAnchor, setCalendarAnchor] = useState(() => appliedRange ? reportMonthStart(appliedRange.startDateKey) : null);
   const [listFilterOpen, setListFilterOpen] = useState(false);
   const [datePickerOpen, setDatePickerOpen] = useState(false);
-  const [visibleSeries, setVisibleSeries] = useState<ReportsChartVisibility>({
-    tasks: true,
-    breaks: true,
-    total: true,
-  });
 
   const timeZone = exportTimeZone ?? (preferences.snapshot?.general.timezone || resolvedSystemTimeZone());
   const preferenceError = exportTimeZone === null ? preferences.error : null;
@@ -212,7 +208,7 @@ export function ReportsOverview({ onBack, onOpenSessions }: ReportsOverviewProps
     setAppliedRange(initial);
     setDraftRange({ range: initial, waitingForEnd: false });
     setCalendarAnchor(reportMonthStart(initial.startDateKey));
-  }, [appliedRange, preferenceError, preferenceReady, timeZone]);
+  }, [appliedRange, setAppliedRange, preferenceError, preferenceReady, timeZone]);
 
   useEffect(() => {
     if (reportRequest === null || reportRequestKey === null) return;

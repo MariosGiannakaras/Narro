@@ -251,6 +251,14 @@ export function GeneralPreferenceRows({
           onChange={(openOnLogin) => onSave({ openOnLogin }, "openOnLogin")}
         />
       </Row>
+      <Row title="Reopen last list" detail="Start with the last list you opened. If unavailable, show Home.">
+        <Switch
+          checked={snapshot.general.reopenLastList}
+          saving={pendingKey !== null}
+          label="Reopen last list on startup"
+          onChange={(reopenLastList) => onSave({ reopenLastList }, "reopenLastList")}
+        />
+      </Row>
       <Row title="Hide EST / Time Taken" detail="Keep task timing quieter until you hover or focus a task.">
         <Switch
           checked={snapshot.general.hideTaskTimes}

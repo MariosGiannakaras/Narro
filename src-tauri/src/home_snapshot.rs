@@ -37,6 +37,8 @@ pub struct HomeListCard {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HomeSnapshot {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub startup_list_id: Option<ListId>,
     pub lists: Vec<HomeListCard>,
     pub pending_count: u64,
     pub aggregate_est_seconds: u64,
@@ -153,7 +155,16 @@ pub fn load(conn: &Connection) -> Result<HomeSnapshot, HomeSnapshotError> {
         });
     }
 
+    // A missing or unreadable optional preference must never block Home.
+    let startup_list_id = crate::persistence::preferences::get_preferences(conn)
+        .ok()
+        .flatten()
+        .map(|record| record.payload.general)
+        .filter(|general| general.reopen_last_list)
+        .and_then(|general| general.last_list_id)
+        .filter(|id| cards.iter().any(|card| card.id == *id));
     Ok(HomeSnapshot {
+        startup_list_id,
         lists: cards,
         pending_count: home_pending_count,
         aggregate_est_seconds: home_estimate,
@@ -220,6 +231,40 @@ mod tests {
         assert!(snapshot.lists.is_empty());
         assert_eq!(snapshot.pending_count, 0);
         assert_eq!(snapshot.aggregate_est_seconds, 0);
+    }
+
+    #[test]
+    fn startup_is_opt_in_and_only_reopens_the_latest_active_list() {
+        use crate::persistence::preferences::{get_preferences, mutate_preferences};
+        use crate::preference_settings::remember_list;
+        let mut conn = setup();
+        let first = create_named_list(&mut conn, "First", None);
+        let last = create_named_list(&mut conn, "Last", None);
+        remember_list(&mut conn, first).unwrap();
+        assert_eq!(load(&conn).unwrap().startup_list_id, None);
+        mutate_preferences(&mut conn, T0, |p| {
+            assert_eq!(p.general.last_list_id, None);
+            p.general.reopen_last_list = true;
+            p.general.last_list_id = Some(ListId::generate());
+        })
+        .unwrap();
+        assert_eq!(load(&conn).unwrap().startup_list_id, None);
+        remember_list(&mut conn, first).unwrap();
+        remember_list(&mut conn, last).unwrap();
+        assert_eq!(load(&conn).unwrap().startup_list_id, Some(last));
+        archive_list(&mut conn, last, T1).unwrap();
+        assert_eq!(load(&conn).unwrap().startup_list_id, None);
+        remember_list(&mut conn, first).unwrap();
+        remember_list(&mut conn, last).unwrap();
+        assert_eq!(
+            get_preferences(&conn)
+                .unwrap()
+                .unwrap()
+                .payload
+                .general
+                .last_list_id,
+            Some(first)
+        );
     }
 
     #[test]
