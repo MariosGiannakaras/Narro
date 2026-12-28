@@ -8,7 +8,7 @@ import { listenForBoardInvalidation } from "./boardInvalidation";
 import { FocusCompletionSuccess, type FocusCompletionSuccessState } from "./FocusCompletionSuccess";
 import { FocusPanel } from "./FocusPanel";
 import { SearchPalette } from "./SearchPalette";
-import { formatInvokeError } from "./diagnosticApi";
+import { formatInvokeError, isCommandErrorPayload } from "./diagnosticApi";
 import { getListBoardSnapshot, type ListBoardRequestTarget } from "./listBoardApi";
 import { focusModeForTask, nextEligibleTask } from "./FocusLiveActions";
 import {
@@ -40,6 +40,7 @@ import {
   resumeTimerFromFocusHome,
   snapshotTimerSession,
   startTimerTask,
+  focusQueueAdmission,
   startPostCompletionBreak,
   skipPostCompletionBreak,
   type TimerSessionPayload,
@@ -790,13 +791,30 @@ export function FocusSurfaceCoordinator() {
         setCompletionSuccessError(next ? "The queue changed. Confirm the new task." : "The queue changed. No eligible task remains.");
         return;
       }
-      const payload = await startTimerTask(next.id, focusModeForTask(success.nextTask.mode, next));
+      const payload = await startTimerTask(next.id, focusModeForTask(success.nextTask.mode, next),
+        focusQueueAdmission(board, next, true));
       publishTimerProjection(payload);
       setCompletionSuccess(null);
       setPanelRefreshKey((value) => value + 1);
       setTimerRefreshKey((value) => value + 1);
     } catch (failure: unknown) {
-      setCompletionSuccessError(formatInvokeError(failure));
+      if (isCommandErrorPayload(failure) && failure.code === "FOCUS_QUEUE_CHANGED") {
+        // The native guard rejected after the renderer's last read. A new
+        // proposal is never an instruction to start a replacement task.
+        try {
+          const fresh = await getListBoardSnapshot(focusTarget);
+          const next = nextEligibleTask(fresh, success.completedTaskId);
+          setCompletionSuccess({ ...success, nextTask: next
+            ? { id: next.id, title: next.title, mode: focusModeForTask(success.nextTask.mode, next) } : null });
+          setPanelRefreshKey(value => value + 1);
+          setCompletionSuccessError(next ? "The queue changed. Confirm the new task." : "The queue changed. No eligible task remains.");
+        } catch (refreshFailure) {
+          setCompletionSuccess({ ...success, nextTask: null, refreshFailed: true });
+          setCompletionSuccessError("The queue changed and could not refresh. " + formatInvokeError(refreshFailure));
+        }
+      } else {
+        setCompletionSuccessError(formatInvokeError(failure));
+      }
     } finally {
       completionSuccessActionInFlightRef.current = false;
       setCompletionSuccessPending(false);

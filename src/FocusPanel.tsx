@@ -52,6 +52,7 @@ import {
   snapshotTimerSession,
   startTimerTask,
   switchTimerTask,
+  focusQueueAdmission,
   type TimerSessionPayload,
 } from "./timerSessionApi";
 import { waitForPresentedFrame } from "./presentationFrame";
@@ -889,11 +890,13 @@ export function FocusPanel({
       if (authoritative.runtime.timer.state === "break") {
         throw new Error("Resume work before switching the live task.");
       }
+      if (!board) throw new Error("Refresh Focus before choosing a task.");
       const mode = focusModeForTask(authoritative.runtime.timer.mode, task);
+      const admission = focusQueueAdmission(board, task, false);
       const payload = authoritative.runtime.timer.task_id === null
         || authoritative.runtime.timer.state === "idle"
-        ? await startTimerTask(task.id, mode)
-        : await switchTimerTask(task.id, mode, timer);
+        ? await startTimerTask(task.id, mode, admission)
+        : await switchTimerTask(task.id, mode, timer, undefined, admission);
       setTimer((current) => applyTimerSessionProjection(current, payload));
       setNotesTaskId(null);
       setSubtasksTaskId(null);

@@ -2,7 +2,7 @@ import { ActionIcon } from "./ActionIcon";
 import { isEligibleTodayTask } from "./blitzEntryPresentation";
 import { listen } from "@tauri-apps/api/event";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { formatInvokeError } from "./diagnosticApi";
+import { formatInvokeError, isCommandErrorPayload } from "./diagnosticApi";
 import type { FocusCompletionSuccessState } from "./FocusCompletionSuccess";
 import { createFocusActionGate, type FocusMutationAction } from "./focusActionGate";
 import { FocusLiveMetrics, type FocusMetricKind } from "./FocusLiveMetrics";
@@ -38,6 +38,7 @@ import {
   snapshotTimerSession,
   startManualBreakTimer,
   switchTimerTask,
+  focusQueueAdmission,
   type TimerMode,
   type TimerSessionPayload,
   type TimerSnapshot,
@@ -337,13 +338,17 @@ export function FocusLiveActions({
 
       const next = nextEligibleTask(freshBoard, task.id);
       const payload = next
-        ? await switchTimerTask(next.id, focusModeForTask(authoritative.runtime.timer.mode, next), timer, task.id)
+        ? await switchTimerTask(next.id, focusModeForTask(authoritative.runtime.timer.mode, next), timer, task.id,
+          focusQueueAdmission(freshBoard, next, true))
         : await skipTimerTask(task.id, timer);
       applyPayload(payload);
       setNotesExpanded(false);
       setStatus(next ? `Skipped to ${next.title}.` : "Task skipped. No other eligible task is available in this Focus view.");
     } catch (failure: unknown) {
       fail(failure);
+      if (isCommandErrorPayload(failure) && failure.code === "FOCUS_QUEUE_CHANGED" && onTaskMutationCommitted) {
+        try { await onTaskMutationCommitted(); } catch { /* retain the native rejection */ }
+      }
     } finally {
       finishMutation("skip");
     }

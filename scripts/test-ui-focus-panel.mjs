@@ -357,7 +357,11 @@ invariant(panel.includes("completeListBoardTask({"), "ordinary Focus completion 
 invariant(panel.includes("permanentlyDeleteListBoardTask({"), "ordinary Focus delete must reuse the confirmed permanent-delete boundary");
 invariant(panel.includes("<TaskScheduleDialog"), "ordinary Focus scheduling must reuse the validated scheduling boundary");
 invariant(panel.includes("<TaskNotes"), "ordinary Focus Notes must reuse the validated Notes boundary");
-invariant(panel.includes("switchTimerTask(task.id, mode, timer)"), "Rocket Make Live must use the authoritative timer/session switch");
+invariant(panel.includes("switchTimerTask(task.id, mode, timer, undefined, admission)"), "Rocket Make Live must use the authoritative guarded timer/session switch");
+invariant(coordinator.includes("focusQueueAdmission(board, next, true)")
+  && coordinator.includes('failure.code === "FOCUS_QUEUE_CHANGED"')
+  && actions.includes("focusQueueAdmission(freshBoard, next, true)"),
+  "Next and Skip must send the exact fresh native queue identity and handle rejection");
 invariant(
   panel.includes("if (fixtureMode || !presentationActive || mutationPendingTaskId !== null) return;"),
   "inactive/prepainting Focus Panel must not execute Make Live mutations",

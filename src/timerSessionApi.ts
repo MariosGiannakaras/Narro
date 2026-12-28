@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { emitBoardInvalidated } from "./boardInvalidation";
+import type { ListBoardSnapshot, ListBoardTask } from "./listBoardApi";
 
 export const TIMER_SESSION_EVENT_NAME = "timer-session-changed";
 const LIVE_TIMER_SAMPLE_INTERVAL_MS = 1_000;
@@ -241,8 +242,27 @@ async function committedOptionalTimerMutation(
   return result;
 }
 
-export function startTimerTask(taskId: string, mode: TimerMode): Promise<TimerSessionPayload> {
-  return committedTimerMutation("timer_start_task", { taskId, mode });
+export type FocusQueueAdmission = {
+  scopeListId: string | null;
+  displayTimezone: string;
+  expectedListId: string;
+  expectedUpdatedAt: string;
+  firstInQueue: boolean;
+};
+
+export function focusQueueAdmission(board: ListBoardSnapshot, task: ListBoardTask, firstInQueue: boolean): FocusQueueAdmission {
+  if (!task.updatedAt || (board.target.kind === "list" && board.target.id !== task.listId)) {
+    throw new Error("The Focus task changed. Refresh the queue before starting.");
+  }
+  return {
+    scopeListId: board.target.kind === "list" ? board.target.id : null,
+    displayTimezone: board.displayTimezone,
+    expectedListId: task.listId, expectedUpdatedAt: task.updatedAt, firstInQueue,
+  };
+}
+
+export function startTimerTask(taskId: string, mode: TimerMode, queueAdmission?: FocusQueueAdmission): Promise<TimerSessionPayload> {
+  return committedTimerMutation("timer_start_task", { taskId, mode, ...(queueAdmission ? { queueAdmission } : {}) });
 }
 
 export async function pauseTimer(source: TimerSessionPayload | null): Promise<TimerSessionPayload> {
@@ -317,9 +337,10 @@ export async function switchTimerTask(
   mode: TimerMode,
   source: TimerSessionPayload | null,
   sourceTaskId = source?.runtime.timer.task_id,
+  queueAdmission?: FocusQueueAdmission,
 ): Promise<TimerSessionPayload> {
   return committedTimerMutation("timer_switch_task", {
-    taskId, mode, expected: expectedWork(sourceTaskId, source),
+    taskId, mode, expected: expectedWork(sourceTaskId, source), ...(queueAdmission ? { queueAdmission } : {}),
   });
 }
 

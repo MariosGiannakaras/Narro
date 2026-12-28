@@ -49,6 +49,8 @@ function harness({ snapshot, start } = {}) {
     getListBoardSnapshot: async () => ({ id: "task-next", title: "Next" }),
     nextEligibleTask: board => board,
     focusModeForTask: mode => mode,
+    focusQueueAdmission: (_board, task, firstInQueue) => ({ id: task.id, firstInQueue }),
+    isCommandErrorPayload: value => Boolean(value?.code && value?.message),
     completionSuccess: { completedTaskId: "done", nextTask: { id: "task-next", title: "Next", mode: { kind: "count_up" } } },
     completionSuccessPending: false, // intentionally stale same-render React closure
     completionSuccessActionInFlightRef: { current: false },
@@ -61,10 +63,12 @@ function harness({ snapshot, start } = {}) {
       assert.equal(id, "done");
       return { runtime: { timer: { state: "break", break_kind: "post_completion", task_id: null } } };
     },
-    startTimerTask: async (id, mode) => {
+    startTimerTask: async (id, mode, admission) => {
       calls.start++;
       assert.equal(id, "task-next");
       assert.equal(mode.kind, "count_up");
+      assert.equal(admission.id, id);
+      assert.equal(admission.firstInQueue, true);
       return start ? await start() : { runtime: { timer: { state: "running" } } };
     },
     applyTimerSessionProjection: (_previous, payload) => payload,
@@ -121,6 +125,27 @@ for (const candidate of [null, { id: "other", title: "Next" }, { id: "task-next"
   assert.equal(calls.updated.nextTask?.id, candidate?.id);
   assert.equal(calls.updated.nextTask?.title, candidate?.title);
   assert.equal(calls.cleared, 0);
+}
+// A conflict AFTER the fresh renderer read must not start a different
+// candidate. The real handler replaces the proposal only and retains Done.
+{
+  const { calls, ctx, handlers } = harness();
+  let reads = 0;
+  ctx.getListBoardSnapshot = async () => ++reads === 1
+    ? { id: "task-next", title: "Next" } : { id: "replacement", title: "Replacement" };
+  ctx.startTimerTask = async (id, _mode, admission) => {
+    calls.start++;
+    assert.equal(id, "task-next");
+    assert.equal(admission.firstInQueue, true);
+    throw { code: "FOCUS_QUEUE_CHANGED", message: "Queue changed" };
+  };
+  await handlers.startNextTaskFromSuccess();
+  assert.equal(calls.start, 1);
+  assert.equal(calls.cleared, 0);
+  assert.equal(calls.projected.length, 0);
+  assert.equal(calls.updated.nextTask.id, "replacement");
+  assert.match(calls.errors.at(-1), /Confirm the new task/);
+  assert.equal(ctx.completionSuccessActionInFlightRef.current, false);
 }
 // Next Task excludes itself AND competing Break through committed timer
 // startup/async write and releases for a later legitimate action.

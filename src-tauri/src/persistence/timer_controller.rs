@@ -1046,6 +1046,50 @@ mod tests {
     }
 
     #[test]
+    fn queue_rejection_leaves_idle_or_current_work_and_checkpoint_unchanged() {
+        use crate::focus_entry::FocusEntryError;
+        use crate::persistence::timer_runtime::{load_runtime_checkpoint, TimerRuntimeStoreError};
+        let (connection, list, first, next) = fixture();
+        let mut controller = TimerController::recover(connection,0,T0).unwrap();
+        let admission_for = |controller: &TimerController, task_id: TaskId, first_in_queue: bool| FocusQueueAdmission {
+            scope_list_id: Some(list), display_timezone: "UTC".into(), expected_list_id: list,
+            expected_updated_at: get_task(&controller.connection,task_id).unwrap().updated_at,
+            first_in_queue,
+        };
+        let stale = admission_for(&controller,first,false);
+        controller.connection.execute("UPDATE tasks SET schedule_kind='date_only',scheduled_local_date='2099-12-31'
+            WHERE id=?1",[first.to_string()]).unwrap();
+        let idle = controller.snapshot();
+        assert!(matches!(controller.start_task_with_admission(first,TimerMode::CountUp,0,T0,Some(&stale)),
+            Err(TimerControllerError::Runtime(TimerRuntimeError::Store(TimerRuntimeStoreError::QueueAdmission(FocusEntryError::QueueChanged))))));
+        assert_eq!(controller.snapshot(),idle);
+        assert!(get_open_session(&controller.connection).unwrap().is_none());
+        assert!(load_runtime_checkpoint(&controller.connection).unwrap().is_none());
+
+        controller.connection.execute("UPDATE tasks SET schedule_kind='none',scheduled_local_date=NULL WHERE id=?1",[first.to_string()]).unwrap();
+        let current = admission_for(&controller,first,false);
+        controller.start_task_with_admission(first,TimerMode::CountUp,0,T0,Some(&current)).unwrap();
+        let candidate = admission_for(&controller,next,true);
+        controller.connection.execute("UPDATE tasks SET schedule_kind='date_only',scheduled_local_date='2099-12-31'
+            WHERE id=?1",[next.to_string()]).unwrap();
+        let before = controller.snapshot();
+        let open = get_open_session(&controller.connection).unwrap().unwrap();
+        let checkpoint = load_runtime_checkpoint(&controller.connection).unwrap();
+        assert!(matches!(controller.switch_task_with_admission(next,TimerMode::CountUp,1000,T1,Some(&candidate)),
+            Err(TimerControllerError::Runtime(TimerRuntimeError::Store(TimerRuntimeStoreError::QueueAdmission(FocusEntryError::QueueChanged))))));
+        assert_eq!(controller.snapshot(),before);
+        assert_eq!(get_open_session(&controller.connection).unwrap(),Some(open));
+        assert_eq!(load_runtime_checkpoint(&controller.connection).unwrap(),checkpoint);
+        assert!(controller.short_session_notices().is_empty());
+        controller.connection.execute("UPDATE tasks SET schedule_kind='none',scheduled_local_date=NULL,updated_at=?2 WHERE id=?1",
+            rusqlite::params![next.to_string(),T1]).unwrap();
+        let fresh = admission_for(&controller,next,true);
+        let committed = controller.switch_task_with_admission(next,TimerMode::CountUp,1000,T1,Some(&fresh)).unwrap();
+        assert_eq!(committed.runtime.timer.task_id,Some(next));
+        assert_ne!(committed.runtime.open_session_id,before.runtime.open_session_id);
+    }
+
+    #[test]
     fn short_undo_deletes_only_committed_receipt_and_does_not_undo_done_or_next_task() {
         let (connection, _, task, next) = fixture();
         let mut controller = TimerController::recover(connection, 0, T0).unwrap();

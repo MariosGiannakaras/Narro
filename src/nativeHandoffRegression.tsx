@@ -28,6 +28,7 @@ export async function runNativeHandoffRegression(container: HTMLElement) {
     listId, listTitle: "RA regression", listColor: null, title: `RA task ${index}`,
     estSeconds: 600, timeTakenSeconds: "0", completedAt: null,
     scheduledLocalDate: null, scheduledLocalTime: null, isOverdue: false,
+    updatedAt: "2026-10-19T00:00:00Z",
   }));
   let order = [...tasks], completed: ListBoardTask[] = [], crossLane = false, focus = false;
   const lane = (values: ListBoardTask[]) => ({ tasks: values, count: values.length, aggregateEstSeconds: values.length * 600 });

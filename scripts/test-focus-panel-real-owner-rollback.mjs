@@ -56,6 +56,7 @@ function harness() {
     formatInvokeError:error=>String(error.message??error),
     timer, snapshotTimerSession:async()=>timer,
     focusModeForTask:()=>({kind:"count_up"}),
+    board:{}, focusQueueAdmission:(_board, task, firstInQueue)=>({id:task.id,firstInQueue}),
     startTimerTask:async()=>{calls.lives++;return timer;},
     switchTimerTask:async()=>{calls.lives++;return timer;},
     setTimer:callback=>callback(null),
