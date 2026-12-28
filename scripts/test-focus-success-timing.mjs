@@ -3,7 +3,13 @@ import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { focusReactionVariant } from "../src/focusReactionVariant.ts";
 import assert from "node:assert/strict";
-import { successTimingCopy } from "../src/focusSuccessTiming.ts";
+import { successTimingCopy, successTimingKind } from "../src/focusSuccessTiming.ts";
+
+assert.equal(successTimingKind(600, "601"), "overtime");
+assert.equal(successTimingKind(600, "600"), "completed");
+assert.equal(successTimingKind(600, "599"), "completed");
+assert.equal(successTimingKind(null, "599"), null);
+assert.equal(successTimingKind(600, "invalid"), null);
 
 assert.equal(successTimingCopy(8 * 60 * 60 + 45 * 60, "0"), "525 minutes early");
 assert.equal(successTimingCopy(600, "0"), "10 minutes early");

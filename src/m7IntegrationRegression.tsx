@@ -1087,6 +1087,31 @@ export async function runM7IntegrationRegression(container: HTMLElement) {
   const titleControl = (kind: string) => shell(titleTask.id)?.querySelector<HTMLElement>('[data-task-title-control="' + kind + '"]');
   titleDraftSlots.set(titleTask.id, { revision: String(++titleDraftRevision), draft: { base: titleTask.title, text: "Shared Focus title draft" } });
   renderBoard("shared-title-board"); await wait(); await wait(); await wait();
+  const previousDensityTheme = document.documentElement.dataset.theme;
+  const densityLane = container.querySelector<HTMLElement>('[data-board-lane="Today"]')!;
+  const densityFill = densityLane.querySelector<HTMLElement>(".list-board-lane__progress-fill")!;
+  const densityLabel = densityLane.querySelector<HTMLElement>(".list-board-lane__progress-label")!;
+  const colorProbe = document.createElement("span");
+  colorProbe.style.color = "var(--color-progress)";
+  densityLane.appendChild(colorProbe);
+  try {
+    let lightInset = "";
+    for (const theme of ["light", "dark"]) {
+      document.documentElement.dataset.theme = theme;
+      await wait();
+      const laneStyle = getComputedStyle(densityLane);
+      assert(getComputedStyle(densityFill).backgroundColor === getComputedStyle(colorProbe).color,
+        "D12.3 Board progress does not use theme success role");
+      assert(getComputedStyle(densityLabel).fontVariantNumeric.includes("tabular-nums"),
+        "D12.2 Board duration and count digits are not tabular");
+      if (theme === "light") lightInset = laneStyle.padding;
+      else assert(laneStyle.padding === lightInset, "D12.1 theme changed compact lane spacing");
+    }
+  } finally {
+    colorProbe.remove();
+    if (previousDensityTheme === undefined) delete document.documentElement.dataset.theme;
+    else document.documentElement.dataset.theme = previousDensityTheme;
+  }
   titleControl("open")!.click(); await wait(); await wait();
   assert((titleControl("input") as HTMLInputElement)?.value === "Shared Focus title draft",
     "D09.4 Board did not restore the shared Focus title");

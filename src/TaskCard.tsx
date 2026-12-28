@@ -883,8 +883,8 @@ export function TaskCard({
 
           <div className="list-board-task__meta type-metadata">
             {aggregateView ? (
-              <span className="list-board-task__list" title={task.listTitle}>
-                {task.listTitle}{repeatStatus ? ` · ${repeatStatus}` : ""}
+              <span className="list-board-task__list" title={[task.listTitle, liveLabel, repeatStatus].filter(Boolean).join(" · ")}>
+                {task.listTitle}{liveLabel ? ` · ${liveLabel}` : ""}{repeatStatus ? ` · ${repeatStatus}` : ""}
               </span>
             ) : liveLabel ? (
               <span className="list-board-task__live-state">

@@ -1,6 +1,6 @@
 import { formatExactDuration } from "./taskDuration";
 import type { TimerMode } from "./timerSessionApi";
-import { successTimingCopy } from "./focusSuccessTiming";
+import { successTimingCopy, successTimingKind } from "./focusSuccessTiming";
 import { FocusCelebrationReaction } from "./FocusCelebrationReaction";
 import "./focusCompletionSuccess.css";
 
@@ -60,7 +60,7 @@ export function FocusCompletionSuccess({ state, pending, error, onNextTask, onTa
               <span>Taken <strong>{formatExactDuration(state.timeTakenSeconds)}</strong></span>
             </div>
             {timingCopy ? (
-              <p className="focus-completion-success__timing" data-focus-success-timing="true">{timingCopy}</p>
+              <p className="focus-completion-success__timing" data-focus-success-timing="true" data-timing-kind={successTimingKind(state.estSeconds, state.timeTakenSeconds) ?? undefined}>{timingCopy}</p>
             ) : null}
           </>
         )}
