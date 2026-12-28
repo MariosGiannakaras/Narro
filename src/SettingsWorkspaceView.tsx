@@ -1,4 +1,5 @@
-import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { hasActiveModalShortcutBoundary } from "./inAppShortcuts";
 import { ActionIcon } from "./ActionIcon";
 
 export const SETTINGS_SECTIONS = [
@@ -21,7 +22,28 @@ export function SettingsWorkspaceView({ groups, onRequestClose }: {
   const rootRef = useRef<HTMLElement>(null);
 
   useLayoutEffect(() => { headingRef.current?.focus({ preventScroll: true }); }, []);
-  useLayoutEffect(() => { if (bodyRef.current) bodyRef.current.scrollTop = 0; }, [section]);
+  useLayoutEffect(() => {
+    rootRef.current?.closest("main")?.scrollTo({ top: 0 });
+    if (bodyRef.current) bodyRef.current.scrollTop = 0;
+  }, [section]);
+
+  const escape = () => {
+    if (section !== "general") {
+      setSection("general");
+      generalRef.current?.focus();
+    } else onRequestClose();
+  };
+  useEffect(() => {
+    const onOrphanedEscape = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.key !== "Escape" || hasActiveModalShortcutBoundary()) return;
+      if (document.querySelector('[data-search-palette="main"]')) return;
+      if (document.activeElement !== document.body || !rootRef.current?.isConnected) return;
+      event.preventDefault();
+      escape();
+    };
+    window.addEventListener("keydown", onOrphanedEscape);
+    return () => window.removeEventListener("keydown", onOrphanedEscape);
+  }, [section, onRequestClose]);
 
   return (
     <section ref={rootRef} className="theme-settings theme-settings--workspace" data-settings-workspace="true"
@@ -29,10 +51,7 @@ export function SettingsWorkspaceView({ groups, onRequestClose }: {
         if (event.defaultPrevented || event.key !== "Escape") return;
         event.preventDefault();
         event.stopPropagation();
-        if (section !== "general") {
-          setSection("general");
-          generalRef.current?.focus();
-        } else onRequestClose();
+        escape();
       }}>
       <header className="theme-settings__header theme-settings__workspace-header">
         <h1 ref={headingRef} id="theme-settings-title" tabIndex={-1} className="type-page-title">Preferences</h1>

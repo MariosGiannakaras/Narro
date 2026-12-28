@@ -3,6 +3,7 @@ import {
   type ReactNode,
   useContext,
   useEffect,
+  useRef,
   useState,
 } from "react";
 import { listen } from "@tauri-apps/api/event";
@@ -38,10 +39,33 @@ export function ThemeRuntimeProvider({ children }: { children: ReactNode }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const mountedRef = useRef(false);
+  const writeInFlightRef = useRef(false);
+  const readEpochRef = useRef(0);
+  const currentThemeRef = useRef(theme);
+
+  const publish = (next: ThemePreference) => {
+    currentThemeRef.current = next;
+    applyThemePreference(next);
+    setTheme(next);
+  };
+
+  const reconcile = async () => {
+    const epoch = ++readEpochRef.current;
+    try {
+      const persisted = await getThemePreference();
+      if (!mountedRef.current || epoch !== readEpochRef.current) return;
+      publish(persisted);
+      setError(null);
+    } catch (failure: unknown) {
+      if (mountedRef.current && epoch === readEpochRef.current) setError(formatInvokeError(failure));
+    }
+  };
+
   useEffect(() => {
+    mountedRef.current = true;
     let disposed = false;
     let stopListening: (() => void) | undefined;
-    let observedEvent = false;
 
     applyThemePreference(rootTheme());
 
@@ -55,57 +79,49 @@ export function ThemeRuntimeProvider({ children }: { children: ReactNode }) {
               setError("[THEME_PREFERENCE_FAILED] Received an invalid theme preference event.");
               return;
             }
-            observedEvent = true;
-            applyThemePreference(event.payload);
-            setTheme(event.payload);
-            setError(null);
+            // Events carry a value but not a commit revision. A fresh persisted
+            // read, not IPC arrival order, determines the current theme.
+            void reconcile();
           },
         );
-        if (disposed) {
-          unlisten();
-          return;
-        }
+        if (disposed) { unlisten(); return; }
         stopListening = unlisten;
       } catch (failure: unknown) {
-        if (!disposed) {
-          setError(formatInvokeError(failure));
-        }
+        if (!disposed) setError(formatInvokeError(failure));
       }
-
-      try {
-        const persisted = await getThemePreference();
-        if (!disposed && !observedEvent) {
-          applyThemePreference(persisted);
-          setTheme(persisted);
-          setError(null);
-        }
-      } catch (failure: unknown) {
-        if (!disposed) {
-          setError(formatInvokeError(failure));
-        }
-      }
+      if (!disposed) await reconcile();
     };
-
     void install();
+    const onFocus = () => { void reconcile(); };
+    window.addEventListener("focus", onFocus);
     return () => {
       disposed = true;
+      mountedRef.current = false;
+      ++readEpochRef.current;
+      window.removeEventListener("focus", onFocus);
       stopListening?.();
     };
   }, []);
 
   async function saveTheme(next: ThemePreference) {
-    if (pending || next === theme) return;
+    if (writeInFlightRef.current || next === currentThemeRef.current) return;
+    writeInFlightRef.current = true;
+    ++readEpochRef.current;
     setPending(true);
     setError(null);
     try {
-      const committed = await setThemePreference(next);
-      applyThemePreference(committed);
-      setTheme(committed);
+      await setThemePreference(next);
+      // A newer external commit may already exist. Never preview the selection
+      // or publish an unversioned write response over a later persisted theme.
+      if (mountedRef.current) await reconcile();
     } catch (failure: unknown) {
-      setError(formatInvokeError(failure));
-      applyThemePreference(theme);
+      if (mountedRef.current) {
+        await reconcile();
+        if (mountedRef.current) setError(formatInvokeError(failure));
+      }
     } finally {
-      setPending(false);
+      writeInFlightRef.current = false;
+      if (mountedRef.current) setPending(false);
     }
   }
 

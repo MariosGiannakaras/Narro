@@ -96,6 +96,8 @@ for (const token of ["system", "dark", "light"]) {
 }
 invariant(themeCss.includes("@media (prefers-color-scheme: dark)"), "System theme must follow the OS/browser color scheme without polling");
 invariant(!runtime.includes("setInterval"), "theme runtime must not poll");
+invariant(runtime.includes("writeInFlightRef.current = true") && runtime.includes("await setThemePreference(next)") && !runtime.includes("applyThemePreference(next);\n    setPending"), "theme selection must serialize commits, not preview surfaces");
+invariant(runtime.includes("epoch !== readEpochRef.current"), "stale theme reads cannot replace newer persisted values");
 invariant(!runtime.includes("matchMedia(") || themeCss.includes("prefers-color-scheme"), "System resolution must remain CSS-owned");
 
 invariant(panel.includes("beforeGeneral"), "ThemeSettingsPanelView must expose the pre-General Preferences slot");

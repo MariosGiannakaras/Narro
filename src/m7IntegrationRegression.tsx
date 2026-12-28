@@ -2,6 +2,7 @@ import { runNativeHandoffRegression } from "./nativeHandoffRegression";
 import { createRoot } from "react-dom/client";
 import { SearchPalette } from "./SearchPalette";
 import { SettingsWorkspaceView } from "./SettingsWorkspaceView";
+import { ThemeRuntimeProvider, useThemeRuntime } from "./ThemeRuntime";
 import { flushSync } from "react-dom";
 import { useState } from "react";
 import { FloatingTimerFoundation } from "./FloatingTimerFoundation";
@@ -871,6 +872,61 @@ export async function runM7IntegrationRegression(container: HTMLElement) {
     await wait();
     assert(Number(settingsClosed) === 1, "D10.4 root Escape did not close Settings");
   } finally { flushSync(() => settingsRoot.unmount()); settingsHost.remove(); }
+
+  // D10.2: no surface preview before persistence; one same-render owner.
+  const themeHost = document.createElement("div");
+  document.body.appendChild(themeHost);
+  const themeRoot = createRoot(themeHost);
+  const previousTheme = document.documentElement.dataset.theme;
+  const internals = (window as unknown as { __TAURI_INTERNALS__: { invoke: (command: string, args?: Record<string, unknown>) => Promise<unknown> } }).__TAURI_INTERNALS__;
+  const originalInvoke = internals.invoke;
+  let storedTheme = "light";
+  let themeWrites = 0;
+  let rejectTheme = false;
+  let releaseTheme: (() => void) | undefined;
+  internals.invoke = async (command, args) => {
+    if (command === "get_theme_preference") return storedTheme;
+    if (command === "set_theme_preference") {
+      themeWrites++;
+      await new Promise<void>(resolve => { releaseTheme = resolve; });
+      if (rejectTheme) throw new Error("theme write rejected");
+      storedTheme = String(args?.theme);
+      return storedTheme;
+    }
+    return originalInvoke(command, args);
+  };
+  function ThemeProbe() {
+    const { theme, saveTheme, pending, error } = useThemeRuntime();
+    return <div data-theme-probe={theme} data-theme-pending={String(pending)}>
+      <button onClick={() => void saveTheme("dark")} data-theme-probe-dark>Dark</button>
+      <button onClick={() => void saveTheme("light")} data-theme-probe-light>Light</button>
+      <span data-theme-probe-error>{error}</span>
+    </div>;
+  }
+  try {
+    document.documentElement.dataset.theme = "light";
+    flushSync(() => themeRoot.render(<ThemeRuntimeProvider><ThemeProbe /></ThemeRuntimeProvider>));
+    await wait(); await wait();
+    const dark = themeHost.querySelector<HTMLButtonElement>("[data-theme-probe-dark]")!;
+    dark.click(); dark.click();
+    await wait();
+    assert(themeWrites === 1 && document.documentElement.dataset.theme === "light"
+      && themeHost.querySelector('[data-theme-probe="light"]'), "D10.2 theme previewed or accepted duplicate selection before commit");
+    releaseTheme!(); await wait(); await wait();
+    assert(String(document.documentElement.dataset.theme) === "dark"
+      && themeHost.querySelector('[data-theme-probe="dark"]'), "D10.2 committed theme not projected");
+    rejectTheme = true;
+    themeHost.querySelector<HTMLButtonElement>("[data-theme-probe-light]")!.click(); await wait();
+    releaseTheme!(); await wait(); await wait();
+    assert(String(document.documentElement.dataset.theme) === "dark"
+      && themeHost.querySelector("[data-theme-probe-error]")?.textContent?.includes("theme write rejected"),
+      "D10.2 rejected theme changed the saved surface or suppressed the error");
+  } finally {
+    flushSync(() => themeRoot.unmount()); themeHost.remove();
+    internals.invoke = originalInvoke;
+    if (previousTheme === undefined) delete document.documentElement.dataset.theme;
+    else document.documentElement.dataset.theme = previousTheme;
+  }
 
   // M11 D10.3: production modeless palette must not own the workspace Tab order.
   const modelessRoot = document.createElement("div");
