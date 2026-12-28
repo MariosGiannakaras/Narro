@@ -589,3 +589,5 @@
     overflow: visible;
   }
 }
+
+.floating-timer-foundation__subtasks .list-board-task__subtask-draft-notice { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: var(--space-2); overflow-wrap: anywhere; }

@@ -379,3 +379,5 @@
   .focus-panel__progress span,
   .focus-panel__subtasks .list-board-task__subtask-progress span { transition: none; }
 }
+
+.focus-panel__subtask-panel .list-board-task__subtask-draft-notice { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: var(--space-2); overflow-wrap: anywhere; }

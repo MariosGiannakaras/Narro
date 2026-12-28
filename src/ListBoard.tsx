@@ -933,7 +933,7 @@ export function ListBoard({
   const [subtaskPanel, setSubtaskPanel] = useState<SubtaskPanelState | null>(null);
   const subtaskTextMutationRef = useRef(false);
   const draftPanel = !fixtureSnapshot && subtaskPanel?.snapshot?.mutable ? subtaskPanel : null;
-  const draftChild = draftPanel?.snapshot?.subtasks.find(child => child.id === draftPanel.editor?.id);
+  const draftChild = draftPanel?.snapshot?.subtasks.find(child => child.id === draftPanel?.editor?.id);
   const subtaskCreateDraft = useSharedTitleDraft(draftPanel ? { taskId: draftPanel.taskId, listId: draftPanel.listId, subtaskId: null, saved: "" } : null);
   const subtaskEditDraft = useSharedTitleDraft(draftPanel && draftChild ? { taskId: draftPanel.taskId, listId: draftPanel.listId, subtaskId: draftChild.id, saved: draftChild.title } : null);
   const committedSubtaskRefreshBlockedRef = useRef(false);
@@ -2350,7 +2350,8 @@ export function ListBoard({
           if (subtaskPanel?.pending || subtaskTextMutationRef.current) return;
           const owner = subtaskPanel;
           void subtaskEditDraft.discard().then(discarded => {
-            if (discarded) setSubtaskPanel(current => current?.taskId === owner?.taskId && current?.editor?.id === owner?.editor?.id
+            if (discarded && owner) setSubtaskPanel(current => current && current.taskId === owner.taskId
+              && current.listId === owner.listId && current.editor?.id === owner.editor?.id
               ? { ...current, editor: null } : current);
           });
           setMutationError(null);

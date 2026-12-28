@@ -18,6 +18,7 @@ type Session = {
 
 // Retain unacknowledged edits in this realm. Native memory owns the shared copy.
 const recovery = new Map<string, SharedTitleDraft>();
+const pendingStages = new Map<string, Promise<unknown>>();
 const same = (a: SharedTitleDraft, b: SharedTitleDraft) => a.base === b.base && a.text === b.text;
 
 export function useSharedTitleDraft(binding: Binding | null) {
@@ -37,11 +38,20 @@ export function useSharedTitleDraft(binding: Binding | null) {
     if (copy && recovery.get(recoveryKey(session.identity)) === copy) recovery.delete(recoveryKey(session.identity));
     if (session.local === copy) session.local = undefined;
   };
+  const trackStage = (session: Session, value: SharedTitleDraft | null) => {
+    const field = recoveryKey(session.identity);
+    const promise = session.writer!.stage(value);
+    pendingStages.set(field, promise);
+    const retire = () => { if (pendingStages.get(field) === promise) pendingStages.delete(field); };
+    void promise.then(retire, retire);
+    return promise;
+  };
   const reconcile = async (session: Session) => {
     if (session.busy) return;
     const generation = ++session.generation;
     try {
       await session.writer?.settled();
+      await pendingStages.get(recoveryKey(session.identity))?.catch(() => undefined);
       const { taskId, listId, subtaskId } = session.identity;
       const result = subtaskId === undefined
         ? await getSharedTitleDraft(taskId, listId)
@@ -119,7 +129,7 @@ export function useSharedTitleDraft(binding: Binding | null) {
     publish(session, { text });
     if (session.view.conflict || session.view.error) return;
     const staged = session.identity.subtaskId === null && text === "" ? null : copy;
-    void session.writer.stage(staged).then(() => retire(session, copy)).catch(failure => {
+    void trackStage(session, staged).then(() => retire(session, copy)).catch(failure => {
       if (session.local === copy) publish(session, { error: formatInvokeError(failure), conflict: true });
     });
   };
@@ -143,7 +153,7 @@ export function useSharedTitleDraft(binding: Binding | null) {
     setBusy(true);
     ++session.generation;
     try {
-      if (!session.divergent) await session.writer.stage(null);
+      if (!session.divergent) await trackStage(session, null);
       retire(session);
       if (current.current === session) {
         publish(session, { text: session.view.saved, base: session.view.saved, conflict: false, error: null });
@@ -167,7 +177,7 @@ export function useSharedTitleDraft(binding: Binding | null) {
     session.busy = true;
     setBusy(true);
     try {
-      const revision = await session.writer.stage(copy);
+      const revision = await trackStage(session, copy);
       if (current.current !== session) return null;
       return {
         request: { taskId: session.identity.taskId, listId: session.identity.listId, expectedTitle: copy.base, title: copy.text.trim(), draftRevision: revision },

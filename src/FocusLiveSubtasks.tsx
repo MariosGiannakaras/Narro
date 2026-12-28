@@ -1,5 +1,5 @@
 import { ActionIcon } from "./ActionIcon";
-import { type CSSProperties, useEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { formatInvokeError } from "./diagnosticApi";
 import {
   createListBoardSubtask,
@@ -90,6 +90,14 @@ export function FocusLiveSubtasks({
   const createValue = fixtureMode ? fixtureCreateValue : createDraft.text;
   const editor = editorSelection ? { ...editorSelection, value: fixtureMode ? editorSelection.value : editDraft.text } : null;
   const identity = JSON.stringify([task.id, task.listId]);
+  const renameInputRef = useRef<HTMLInputElement>(null);
+  const renameFocusIdRef = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    if (presentation !== "floating" || fixtureMode || !editorSelection) { renameFocusIdRef.current = null; return; }
+    if (!editDraft.ready || pending || renameFocusIdRef.current === editorSelection.id) return;
+    renameFocusIdRef.current = editorSelection.id;
+    if (document.activeElement === document.body || document.activeElement === renameInputRef.current) renameInputRef.current?.focus();
+  }, [presentation, fixtureMode, editorSelection?.id, editDraft.ready, pending]);
   const identityRef = useRef(identity);
   identityRef.current = identity;
   const changeCreate = (value: string) => {
@@ -392,6 +400,7 @@ export function FocusLiveSubtasks({
                         {editing && editor ? (
                           <input
                             className="floating-timer-foundation__subtask-title-input"
+                            ref={renameInputRef}
                             data-floating-subtask-action="title-input"
                             aria-label="Subtask title"
                             value={editor.value}

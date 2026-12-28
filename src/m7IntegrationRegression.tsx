@@ -298,7 +298,7 @@ export async function runM7IntegrationRegression(container: HTMLElement) {
         return;
       }
       if (command === "get_subtask_title_draft" || command === "replace_subtask_title_draft") {
-        const task = boardTasks.find(task => task.id === args.taskId && task.listId === args.listId);
+        const task = [...boardTasks, ...tasks].find(task => task.id === args.taskId && task.listId === args.listId);
         assert(task, "subtask draft lost task/list identity");
         const child = args.subtaskId === null ? null : ownedSubtasks.find(child => child.id === args.subtaskId && child.taskId === args.taskId);
         assert(args.subtaskId === null || child, "subtask draft lost exact child identity");
@@ -1328,6 +1328,30 @@ export async function runM7IntegrationRegression(container: HTMLElement) {
   renderBoard("subtask-create-focus"); await wait(); await wait();
   container.querySelector<HTMLButtonElement>('[data-task-subtask-control="toggle"]')!.click(); await wait(); await wait();
   const subtaskInput = () => container.querySelector<HTMLInputElement>('[data-task-subtask-control="create-input"]')!;
+  const enterSubtaskDraft = async (input: HTMLInputElement, text: string) => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, text);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    await wait(); await wait();
+  };
+  const beforeHandoff = subtaskCalls;
+  await enterSubtaskDraft(subtaskInput(), "Board to Focus unsaved");
+  flushSync(() => root.render(<div style={{ width: 300 }}><FocusLiveSubtasks
+    task={tasks[0]} target={{ kind: "list", id }} fixtureMode={false} expanded /></div>));
+  await wait(); await wait(); await wait();
+  assert(subtaskInput()?.value === "Board to Focus unsaved" && subtaskCalls === beforeHandoff,
+    "D09.4 Board→Focus lost draft or persisted without Save");
+  await enterSubtaskDraft(subtaskInput(), "Focus to Floating unsaved");
+  flushSync(() => root.render(<div style={{ width: 300 }}><FocusLiveSubtasks
+    task={tasks[0]} target={{ kind: "list", id }} fixtureMode={false} presentation="floating" expanded /></div>));
+  await wait(); await wait(); await wait();
+  const floatingDraftInput = container.querySelector<HTMLInputElement>('.floating-timer-foundation__subtask-create input')!;
+  assert(floatingDraftInput?.value === "Focus to Floating unsaved" && subtaskCalls === beforeHandoff,
+    "D09.4 Focus→Floating lost draft or persisted without Save");
+  renderBoard("subtask-draft-return"); await wait(); await wait();
+  container.querySelector<HTMLButtonElement>('[data-task-subtask-control="toggle"]')!.click(); await wait(); await wait(); await wait();
+  assert(subtaskInput()?.value === "Focus to Floating unsaved", "D09.4 Floating→Board lost same-task draft");
+  await enterSubtaskDraft(subtaskInput(), "");
+  assert(subtaskCalls === beforeHandoff, "D09.4 clearing draft created a durable subtask");
   const submitChild = async (title: string, doubleSubmit = true) => {
     const input = subtaskInput(); input.focus();
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, title);

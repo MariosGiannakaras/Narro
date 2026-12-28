@@ -109,6 +109,15 @@ export function TaskSubtasks({
 }: TaskSubtasksProps) {
   const expanded = Boolean(model?.expanded);
   const newSubtaskInputRef = useRef<HTMLInputElement>(null);
+  const renameInputRef = useRef<HTMLInputElement>(null);
+  const renameFocusIdRef = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    const id = model?.editor?.id ?? null;
+    if (!id) { renameFocusIdRef.current = null; return; }
+    if (model?.editDraft?.ready === false || model?.pending || renameFocusIdRef.current === id) return;
+    renameFocusIdRef.current = id;
+    if (document.activeElement === document.body || document.activeElement === renameInputRef.current) renameInputRef.current?.focus();
+  }, [model?.editor?.id, model?.editDraft?.ready, model?.pending]);
   const createFocusRef = useRef<{
     input: HTMLInputElement;
     taskId: string | undefined;
@@ -241,6 +250,7 @@ export function TaskSubtasks({
                       {editing && model.editor ? (
                         <input
                           className="list-board-task__subtask-title-input"
+                          ref={renameInputRef}
                           data-task-subtask-control="title-input"
                           aria-label="Subtask title"
                           value={model.editor.value}
