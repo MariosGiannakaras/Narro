@@ -122,7 +122,12 @@ export type CreateListBoardTaskRequest = {
   insertAtTop: boolean;
 };
 
+export type SharedTitleDraft = { base: string; text: string };
+export type SharedTitleDraftSlot = { revision: string | null; draft: SharedTitleDraft | null };
+export type SharedTitleDraftSnapshot = { taskId: string; listId: string; savedTitle: string; slot: SharedTitleDraftSlot };
+
 export type UpdateListBoardTaskTitleRequest = {
+  draftRevision?: string | null;
   taskId: string;
   listId: string;
   expectedTitle: string;
@@ -260,6 +265,14 @@ async function committedBoardMutation<T>(
 
 export function createListBoardTask(request: CreateListBoardTaskRequest): Promise<string> {
   return committedBoardMutation<string>("create_list_board_task", request);
+}
+
+export function getSharedTitleDraft(taskId: string, listId: string): Promise<SharedTitleDraftSnapshot> {
+  return invoke<SharedTitleDraftSnapshot>("get_title_draft", { taskId, listId });
+}
+
+export function replaceSharedTitleDraft(taskId: string, expectedRevision: string | null, draft: SharedTitleDraft | null): Promise<SharedTitleDraftSlot> {
+  return invoke<SharedTitleDraftSlot>("replace_title_draft", { taskId, expectedRevision, draft });
 }
 
 export function updateListBoardTaskTitle(request: UpdateListBoardTaskTitleRequest): Promise<void> {

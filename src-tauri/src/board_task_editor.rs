@@ -3,6 +3,8 @@ use crate::domain::model::PlanningLane;
 use crate::domain::tasks::{NewTaskInput, TaskRecord};
 use crate::error::{CommandError, CommandResult};
 use crate::persistence;
+use crate::title_draft_registry::{TitleDraftRegistry, TitleDraftSlot};
+use serde::Serialize;
 use crate::persistence::task_title_edit::{update_task_title_if_expected, TaskTitleEditError};
 use crate::persistence::tasks::{create_task, create_task_at_top, TaskStoreError};
 use rusqlite::Connection;
@@ -129,27 +131,65 @@ pub fn create_list_board_task(
     .map_err(map_create_error)
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TitleDraftSnapshot {
+    task_id: String,
+    list_id: String,
+    saved_title: String,
+    slot: TitleDraftSlot,
+}
+
+#[tauri::command(rename_all = "camelCase")]
+pub fn get_title_draft(
+    app_handle: tauri::AppHandle,
+    drafts: tauri::State<'_, TitleDraftRegistry>,
+    task_id: String,
+    list_id: String,
+) -> CommandResult<TitleDraftSnapshot> {
+    let task_id = parse_task_id("taskId", &task_id)?;
+    let list_id = parse_list_id("listId", &list_id)?;
+    let connection = app_database(&app_handle)?;
+    let task = crate::persistence::tasks::get_task(&connection, task_id)
+        .map_err(|error| CommandError::new("TASK_EDIT_STALE", error.to_string()))?;
+    let list = crate::persistence::lists::get_list(&connection, list_id)
+        .map_err(|error| CommandError::new("TASK_EDIT_STALE", error.to_string()))?;
+    if task.list_id != list_id || task.archived_at.is_some() || list.archived_at.is_some() {
+        return Err(CommandError::new("TASK_EDIT_STALE", "Task or list is no longer editable."));
+    }
+    Ok(TitleDraftSnapshot {
+        task_id: task_id.to_string(),
+        list_id: list_id.to_string(),
+        saved_title: task.title,
+        slot: drafts.read(task_id)?,
+    })
+}
+
 #[tauri::command(rename_all = "camelCase")]
 pub fn update_list_board_task_title(
     app_handle: tauri::AppHandle,
+    drafts: tauri::State<'_, TitleDraftRegistry>,
     task_id: String,
     list_id: String,
     expected_title: String,
     title: String,
+    draft_revision: Option<String>,
 ) -> CommandResult<()> {
     let task_id = parse_task_id("taskId", &task_id)?;
     let list_id = parse_list_id("listId", &list_id)?;
     let mut connection = app_database(&app_handle)?;
-    update_task_title_if_expected(
-        &mut connection,
-        task_id,
-        list_id,
-        &expected_title,
-        title,
-        &chrono::Utc::now().to_rfc3339(),
-    )
-    .map(|_| ())
-    .map_err(map_edit_error)
+    drafts.commit(task_id, draft_revision.as_deref(), &expected_title, &title, || {
+        update_task_title_if_expected(
+            &mut connection,
+            task_id,
+            list_id,
+            &expected_title,
+            title.clone(),
+            &chrono::Utc::now().to_rfc3339(),
+        )
+        .map(|_| ())
+        .map_err(map_edit_error)
+    })
 }
 
 #[cfg(test)]

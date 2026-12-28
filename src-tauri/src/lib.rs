@@ -5,6 +5,7 @@ pub mod board_task_metrics;
 pub mod board_task_mutation;
 pub mod board_task_notes;
 mod note_draft_registry;
+mod title_draft_registry;
 pub mod board_task_schedule;
 pub mod board_task_subtasks;
 pub mod domain;
@@ -3395,6 +3396,7 @@ pub fn run() {
         .manage(AppState::new())
         .manage(ShortcutManager::new())
         .manage(note_draft_registry::NoteDraftRegistry::default())
+        .manage(title_draft_registry::TitleDraftRegistry::default())
         .invoke_handler({
             let handler: fn(tauri::ipc::Invoke<tauri::Wry>) -> bool = tauri::generate_handler![
                 get_state,
@@ -3404,6 +3406,8 @@ pub fn run() {
                 list_board::get_list_board_snapshot,
                 board_task_editor::create_list_board_task,
                 board_task_editor::update_list_board_task_title,
+                board_task_editor::get_title_draft,
+                title_draft_registry::replace_title_draft,
                 board_task_metrics::update_list_board_task_estimate,
                 board_task_metrics::update_list_board_task_time_taken,
                 board_task_schedule::get_list_board_task_schedule_editor,

@@ -79,15 +79,17 @@ export function openNoteDraft(taskId: string, version: Version, saved: NoteDocum
 
 /** A writer belongs to one editor. All writes are serialized on its last
  * acknowledged native revision. A failed CAS stops the writer; no blind retry. */
-export function createSharedNoteDraftWriter(
-  slot: SharedNoteDraftSlot,
-  replace: (revision: string | null, draft: SharedNoteDraft | null) => Promise<SharedNoteDraftSlot>,
+export function createSharedDraftWriter<T>(
+  slot: { revision: string | null; draft: T | null },
+  replace: (revision: string | null, draft: T | null) => Promise<{ revision: string | null; draft: T | null }>,
 ) {
   let revision = slot.revision;
   let tail = Promise.resolve();
   let failed: unknown;
   return {
-    stage(value: SharedNoteDraft | null): Promise<string | null> {
+    settled: () => tail,
+    revision: () => revision,
+    stage(value: T | null): Promise<string | null> {
       const result = tail.then(async () => {
         if (failed !== undefined) throw failed;
         try {
@@ -104,6 +106,8 @@ export function createSharedNoteDraftWriter(
     },
   };
 }
+
+export const createSharedNoteDraftWriter = createSharedDraftWriter<SharedNoteDraft>;
 
 type TitleEdit = { original: string; text: string };
 const titleDrafts = new Map<string, TitleEdit>();
