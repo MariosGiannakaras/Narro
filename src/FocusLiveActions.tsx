@@ -1,4 +1,5 @@
 import { ActionIcon } from "./ActionIcon";
+import { isEligibleTodayTask } from "./blitzEntryPresentation";
 import { listen } from "@tauri-apps/api/event";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { formatInvokeError } from "./diagnosticApi";
@@ -70,7 +71,7 @@ type FocusLiveActionsProps = {
 type FocusAction = FocusMutationAction;
 
 function isEligibleQueueTask(task: ListBoardTask): boolean {
-  return task.scheduledLocalTime === null || task.isOverdue;
+  return isEligibleTodayTask(task);
 }
 
 export function nextEligibleTask(board: ListBoardSnapshot, currentTaskId: string): ListBoardTask | null {

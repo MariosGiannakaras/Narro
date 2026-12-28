@@ -50,7 +50,7 @@ fn future_fixture(conn: &Connection) -> TaskRecord {
 }
 
 #[test]
-fn future_this_week_quick_clear_appends_to_backlog_and_survives_reopen_without_data_loss() {
+fn future_do_date_clear_reveals_original_this_week_and_survives_reopen_without_data_loss() {
     let path =
         std::env::temp_dir().join(format!("narro-quick-clear-{}.sqlite", uuid::Uuid::new_v4()));
     let mut conn = Connection::open(&path).unwrap();
@@ -75,8 +75,8 @@ fn future_this_week_quick_clear_appends_to_backlog_and_survives_reopen_without_d
     insert_work_session(&conn, 1, target.id, 123);
     conn.execute("INSERT INTO task_notes(task_id,editor_format_version,content,updated_at) VALUES(?1,1,'retained notes',?2)",params![target.id.to_string(),CREATED_AT]).unwrap();
     let updated = clear(&mut conn, request(&target), MUTATED_AT).unwrap();
-    assert_eq!(updated.manual_lane, PlanningLane::Backlog);
-    assert_eq!(updated.sort_rank, 1);
+    assert_eq!(updated.manual_lane, PlanningLane::ThisWeek);
+    assert_eq!(updated.sort_rank, target.sort_rank);
     assert_eq!(updated.id, target.id);
     assert_eq!(updated.title, target.title);
     assert_eq!(updated.est_seconds, target.est_seconds);
@@ -86,13 +86,16 @@ fn future_this_week_quick_clear_appends_to_backlog_and_survives_reopen_without_d
     );
     assert_eq!(updated.created_at, target.created_at);
     assert_eq!(updated.schedule_kind, ScheduleKind::None);
-    assert_eq!(get_task(&conn, week.id).unwrap().sort_rank, 0);
+    assert_eq!(get_task(&conn, week.id).unwrap(), week);
     let ids: Vec<_> = active_tasks_in_bucket(&conn, target.list_id, PlanningLane::Backlog)
         .unwrap()
         .into_iter()
         .map(|t| t.id)
         .collect();
-    assert_eq!(ids, vec![backlog.id, target.id]);
+    assert_eq!(ids, vec![backlog.id]);
+    let ids: Vec<_> = active_tasks_in_bucket(&conn, target.list_id, PlanningLane::ThisWeek)
+        .unwrap().into_iter().map(|t| t.id).collect();
+    assert_eq!(ids, vec![target.id, week.id]);
     drop(conn);
     let conn = Connection::open(&path).unwrap();
     assert_eq!(get_task(&conn, target.id).unwrap(), updated);
@@ -140,7 +143,7 @@ fn same_manual_and_visible_lane_keeps_existing_rank_and_siblings_untouched() {
 }
 
 #[test]
-fn date_time_timezone_and_monday_boundaries_use_authoritative_projection() {
+fn clearing_different_projected_lanes_always_reveals_original_manual_lane() {
     for (date, time, zone, now, expected) in [
         ("2026-09-02", None, "UTC", MUTATED_AT, PlanningLane::Today),
         ("2026-09-03", None, "UTC", MUTATED_AT, PlanningLane::Today),
@@ -190,17 +193,20 @@ fn date_time_timezone_and_monday_boundaries_use_authoritative_projection() {
             fixture.date_only(date)
         }
         .insert(&conn);
+        assert_eq!(effective_planning_lane_at(&task, now.parse().unwrap(), "UTC").unwrap(), expected,
+            "{date}/{time:?}/{now} before clear");
         let updated = clear(&mut conn, request(&task), now).unwrap();
-        assert_eq!(updated.manual_lane, expected, "{date}/{time:?}/{now}");
+        assert_eq!(updated.manual_lane, PlanningLane::ThisWeek, "{date}/{time:?}/{now}");
+        assert_eq!(updated.sort_rank, task.sort_rank);
         assert_eq!(
             effective_planning_lane_at(&updated, now.parse().unwrap(), "UTC").unwrap(),
-            expected
+            PlanningLane::ThisWeek
         );
     }
 }
 
 #[test]
-fn current_persisted_display_timezone_overrides_automatic_fallback() {
+fn current_persisted_display_timezone_does_not_replace_manual_lane() {
     let mut conn = migrated();
     let list = ListFixture::new(1, "Work").insert(&conn);
     let task = TaskFixture::new(
@@ -215,7 +221,7 @@ fn current_persisted_display_timezone_overrides_automatic_fallback() {
     prefs.general.timezone = Some("Europe/Athens".into());
     save_preferences(&mut conn, prefs, CREATED_AT).unwrap();
     let updated = clear(&mut conn, request(&task), "2026-09-03T22:00:00Z").unwrap();
-    assert_eq!(updated.manual_lane, PlanningLane::Today);
+    assert_eq!(updated.manual_lane, PlanningLane::Backlog);
 }
 
 #[test]
@@ -331,7 +337,7 @@ fn running_paused_and_break_runtime_all_protect_the_live_task_and_checkpoint() {
 }
 
 #[test]
-fn rank_overflow_and_mid_transaction_sql_failure_roll_back_schedule_lane_and_siblings() {
+fn unrelated_rank_overflow_does_not_block_clear_and_write_failure_rolls_back() {
     for fail in ["overflow", "trigger"] {
         let mut conn = migrated();
         let task = future_fixture(&conn);
@@ -342,20 +348,25 @@ fn rank_overflow_and_mid_transaction_sql_failure_roll_back_schedule_lane_and_sib
             .rank(1)
             .insert(&conn);
         if fail == "trigger" {
-            conn.execute_batch("CREATE TRIGGER reject_compaction BEFORE UPDATE OF sort_rank ON tasks WHEN OLD.title='Old sibling' BEGIN SELECT RAISE(ABORT,'forced compaction failure'); END;").unwrap();
+            conn.execute_batch("CREATE TRIGGER reject_clear BEFORE UPDATE OF schedule_kind ON tasks BEGIN SELECT RAISE(ABORT,'forced clear failure'); END;").unwrap();
         }
-        assert!(
-            clear(&mut conn, request(&task), MUTATED_AT).is_err(),
-            "{fail}"
-        );
-        assert_eq!(get_task(&conn, task.id).unwrap(), task);
+        let result = clear(&mut conn, request(&task), MUTATED_AT);
+        if fail == "trigger" {
+            assert!(result.is_err());
+            assert_eq!(get_task(&conn, task.id).unwrap(), task);
+        } else {
+            let updated = result.unwrap();
+            assert_eq!(updated.schedule_kind, ScheduleKind::None);
+            assert_eq!(updated.manual_lane, task.manual_lane);
+            assert_eq!(updated.sort_rank, task.sort_rank);
+        }
         assert_eq!(get_task(&conn, destination.id).unwrap(), destination);
         assert_eq!(get_task(&conn, sibling.id).unwrap(), sibling);
     }
 }
 
 #[test]
-fn invalid_time_timezone_and_ambiguous_dst_schedule_do_not_clear_the_date() {
+fn invalid_mutation_time_and_ambiguous_expected_schedule_fail_but_fallback_zone_is_irrelevant() {
     for case in ["timestamp", "timezone", "dst"] {
         let mut conn = migrated();
         let task = future_fixture(&conn);
@@ -370,17 +381,17 @@ fn invalid_time_timezone_and_ambiguous_dst_schedule_do_not_clear_the_date() {
                 timezone: "Europe/Athens".into(),
             };
         }
-        assert!(clear(
+        let result = clear(
             &mut conn,
             req,
-            if case == "timestamp" {
-                "bad timestamp"
-            } else {
-                MUTATED_AT
-            }
-        )
-        .is_err());
-        assert_eq!(get_task(&conn, task.id).unwrap(), task);
+            if case == "timestamp" { "bad timestamp" } else { MUTATED_AT },
+        );
+        if case == "timezone" {
+            assert_eq!(result.unwrap().manual_lane, task.manual_lane);
+        } else {
+            assert!(result.is_err());
+            assert_eq!(get_task(&conn, task.id).unwrap(), task);
+        }
     }
 }
 

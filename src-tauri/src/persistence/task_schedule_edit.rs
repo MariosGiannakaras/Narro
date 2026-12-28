@@ -2,8 +2,8 @@ use crate::domain::ids::{ListId, TaskId};
 use crate::domain::model::ScheduleKind;
 use crate::domain::tasks::{TaskRecord, TaskSchedule};
 use crate::persistence::lists::{get_list, ListStoreError};
-use crate::persistence::preferences::{get_preferences, PreferenceStoreError};
-use crate::persistence::tasks::{compact_bucket_ranks, get_task, next_bucket_rank, TaskStoreError};
+use crate::persistence::preferences::PreferenceStoreError;
+use crate::persistence::tasks::{get_task, TaskStoreError};
 use crate::scheduling::{
     resolve_local_datetime_strict, validate_timezone_identifier, SchedulingError,
 };
@@ -312,8 +312,8 @@ pub fn update_task_schedule_if_expected(
     Ok(updated)
 }
 
-/// Quick-X keeps the task in its authoritative visible lane. Generic date
-/// editing retains its separate manual-lane contract.
+/// Quick-X removes only Do Date. Like the regular editor it reveals the
+/// original manual lane/rank, without writing the derived visible position.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct QuickClearTaskScheduleRequest {
@@ -331,9 +331,6 @@ pub fn quick_clear_task_schedule_if_expected(
     now: &str,
 ) -> Result<TaskRecord, TaskScheduleEditError> {
     validate_timestamp(now)?;
-    let instant = now
-        .parse()
-        .map_err(|_| TaskScheduleEditError::InvalidTimestamp)?;
     let expected = normalize_schedule(request.expected_schedule)?;
     let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
     let current = validate_task_context(&tx, request.task_id, request.list_id)?;
@@ -361,42 +358,19 @@ pub fn quick_clear_task_schedule_if_expected(
     if has_open_session {
         return Err(TaskStoreError::ActiveSession(current.id).into());
     }
-    // Preference, task and rank decisions belong to the same writer snapshot.
-    let selected = get_preferences(&tx)
-        .map_err(TaskScheduleEditError::Preferences)?
-        .and_then(|record| record.payload.general.timezone)
-        .filter(|value| !value.trim().is_empty());
-    let timezone = selected
-        .as_deref()
-        .unwrap_or(&request.fallback_display_timezone);
-    let lane = crate::scheduling::effective_planning_lane_at(&current, instant, timezone)
-        .map_err(TaskScheduleEditError::Scheduling)?;
-    let changed_lane = lane != current.manual_lane;
-    let rank = if changed_lane {
-        next_bucket_rank(&tx, current.list_id, lane)?
-    } else {
-        i64::from(current.sort_rank)
-    };
+    // Do Date never owns the durable manual position. The legacy fallback
+    // display zone is retained on the wire but clearing no longer depends on
+    // the current local day/week or another list's rank allocation.
     let changed = tx.execute(
         "UPDATE tasks SET schedule_kind = 'none', scheduled_local_date = NULL,
-             scheduled_local_time = NULL, schedule_timezone = NULL,
-             manual_lane = ?1, sort_rank = ?2, updated_at = ?3
-         WHERE id = ?4 AND list_id = ?5 AND completed_at IS NULL AND archived_at IS NULL",
-        params![
-            lane.as_str(),
-            rank,
-            now,
-            current.id.to_string(),
-            current.list_id.to_string()
-        ],
+             scheduled_local_time = NULL, schedule_timezone = NULL, updated_at = ?1
+         WHERE id = ?2 AND list_id = ?3 AND completed_at IS NULL AND archived_at IS NULL",
+        params![now, current.id.to_string(), current.list_id.to_string()],
     )?;
     if changed != 1 {
         return Err(TaskScheduleEditError::ExpectedTaskVersionMismatch(
             current.id,
         ));
-    }
-    if changed_lane {
-        compact_bucket_ranks(&tx, current.list_id, current.manual_lane, now)?;
     }
     let updated = get_task(&tx, current.id)?;
     tx.commit()?;

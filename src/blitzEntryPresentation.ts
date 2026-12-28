@@ -1,25 +1,18 @@
 import type { ListBoardTask } from "./listBoardApi";
 
-type TodayPresentationTask = Pick<
-  ListBoardTask,
-  "completedAt" | "recurrenceRuleId" | "scheduledLocalTime" | "isOverdue"
->;
+type TodayPresentationTask = Pick<ListBoardTask,
+  "completedAt" | "recurrenceRuleId" | "scheduledLocalTime" | "isOverdue" | "focusEligibility">;
 
-/**
- * Visual cue only: a linked recurrence parent is not an actionable Today task.
- * For a task scheduled at a specific clock time, reuse the Rust board's
- * isOverdue projection (which checks FocusEligibility) so future-only Today
- * work does not incorrectly brighten Blitz. Date-only tasks remain eligible.
- *
- * This is NOT authoritative start eligibility: snapshots may go stale and an
- * active session may already exist. The Rust start_blitz command still owns
- * all actual start/no-eligible/already-active outcomes. Historical source
- * evidence confirms muted empty CTA, not exact click/disabled behavior.
- */
+/** Native projection owns readiness. The fallback is exclusively for the
+ * historical fixture payloads that predate the new IPC field. */
+export function isEligibleTodayTask(task: TodayPresentationTask): boolean {
+  if (task.completedAt !== null || task.recurrenceRuleId) return false;
+  return task.focusEligibility === undefined
+    ? task.scheduledLocalTime === null || task.isOverdue
+    : task.focusEligibility === "eligible";
+}
+
+/** Visual preview only; the transaction must revalidate the exact identity. */
 export function hasActionableTodayPreview(tasks: readonly TodayPresentationTask[]): boolean {
-  return tasks.some((task) =>
-    task.completedAt === null
-    && !task.recurrenceRuleId
-    && (task.scheduledLocalTime === null || task.isOverdue),
-  );
+  return tasks.some(isEligibleTodayTask);
 }

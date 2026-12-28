@@ -1,6 +1,7 @@
 import { TaskHistoryPopover } from "./TaskHistoryPopover";
 import { formatTaskDuration as formatDuration } from "./taskDuration";
 import { ActionIcon } from "./ActionIcon";
+import { isEligibleTodayTask } from "./blitzEntryPresentation";
 import { createPortal, flushSync } from "react-dom";
 import { InlineTaskEditorMount, useInlineTaskEditorHost } from "./InlineTaskEditorMount";
 import { invoke } from "@tauri-apps/api/core";
@@ -1162,7 +1163,7 @@ export function FocusPanel({
     && task.id !== automaticAdvance?.nextTaskId
   ));
   const scheduledTasks = remainingCandidates.filter(
-    (task) => task.id !== breakView.suspendedTaskId && task.scheduledLocalTime !== null && !task.isOverdue,
+    (task) => task.id !== breakView.suspendedTaskId && !isEligibleTodayTask(task),
   );
   const scheduledIds = new Set(scheduledTasks.map((task) => task.id));
   const remainingTasks = remainingCandidates.filter((task) => !scheduledIds.has(task.id));

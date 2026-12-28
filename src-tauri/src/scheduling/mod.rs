@@ -78,6 +78,7 @@ pub enum FocusEligibility {
     Completed,
     NotToday,
     FutureScheduledTime,
+    RecurrenceTemplate,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -207,7 +208,7 @@ pub fn resolve_local_datetime_strict(
         })
 }
 
-fn local_date_at(timestamp: Timestamp, timezone: &str) -> Result<NaiveDate, SchedulingError> {
+pub(crate) fn local_date_at(timestamp: Timestamp, timezone: &str) -> Result<NaiveDate, SchedulingError> {
     let zone = resolve_timezone(timezone)?;
     let date = zone.to_datetime(timestamp).date().to_string();
     parse_local_date(&date).map_err(|_| SchedulingError::TimezoneConversionFailed)
@@ -250,27 +251,61 @@ pub fn effective_planning_lane(
     }
 }
 
+/// One native projection at a single instant and display zone. Do Date
+/// controls position; readiness and lateness are independent facts.
+/// Deadline must not be used by either the lane or readiness calculation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TaskPlanningProjection {
+    pub lane: PlanningLane,
+    pub focus_eligibility: FocusEligibility,
+    pub do_date_late: bool,
+}
+
+pub fn task_planning_at(
+    task: &TaskRecord,
+    now: Timestamp,
+    display_timezone: &str,
+) -> Result<TaskPlanningProjection, SchedulingError> {
+    let today = local_date_at(now, display_timezone)?;
+    let (lane, future, late) = match parsed_task_schedule(task)? {
+        ParsedTaskSchedule::None => (task.manual_lane, false, false),
+        ParsedTaskSchedule::DateOnly { local_date } => (
+            classify_scheduled_date(local_date, today)?,
+            local_date > today,
+            local_date < today,
+        ),
+        ParsedTaskSchedule::LocalDateTime { local_date, local_time, timezone } => {
+            let scheduled = resolve_local_datetime_strict(local_date, local_time, &timezone)?;
+            let scheduled_day = local_date_at(scheduled, display_timezone)?;
+            (classify_scheduled_date(scheduled_day, today)?, scheduled > now, scheduled < now)
+        }
+    };
+    let focus_eligibility = if task.archived_at.is_some() {
+        FocusEligibility::Archived
+    } else if task.completed_at.is_some() {
+        FocusEligibility::Completed
+    } else if task.recurrence_rule_id.is_some() {
+        FocusEligibility::RecurrenceTemplate
+    } else if lane != PlanningLane::Today {
+        FocusEligibility::NotToday
+    } else if future {
+        FocusEligibility::FutureScheduledTime
+    } else {
+        FocusEligibility::Eligible
+    };
+    Ok(TaskPlanningProjection {
+        lane, focus_eligibility,
+        do_date_late: late && task.completed_at.is_none() && task.archived_at.is_none()
+            && task.recurrence_rule_id.is_none(),
+    })
+}
+
 pub fn effective_planning_lane_at(
     task: &TaskRecord,
     now: Timestamp,
     display_timezone: &str,
 ) -> Result<PlanningLane, SchedulingError> {
-    let today_local = local_date_at(now, display_timezone)?;
-    match parsed_task_schedule(task)? {
-        ParsedTaskSchedule::None => Ok(task.manual_lane),
-        ParsedTaskSchedule::DateOnly { local_date } => {
-            classify_scheduled_date(local_date, today_local)
-        }
-        ParsedTaskSchedule::LocalDateTime {
-            local_date,
-            local_time,
-            timezone,
-        } => {
-            let scheduled = resolve_local_datetime_strict(local_date, local_time, &timezone)?;
-            let scheduled_local_date = local_date_at(scheduled, display_timezone)?;
-            classify_scheduled_date(scheduled_local_date, today_local)
-        }
-    }
+    Ok(task_planning_at(task, now, display_timezone)?.lane)
 }
 
 pub fn focus_eligibility_at(
@@ -278,29 +313,12 @@ pub fn focus_eligibility_at(
     now: Timestamp,
     display_timezone: &str,
 ) -> Result<FocusEligibility, SchedulingError> {
-    if task.archived_at.is_some() {
-        return Ok(FocusEligibility::Archived);
-    }
-    if task.completed_at.is_some() {
-        return Ok(FocusEligibility::Completed);
-    }
-    if effective_planning_lane_at(task, now, display_timezone)? != PlanningLane::Today {
-        return Ok(FocusEligibility::NotToday);
-    }
-
-    if let ParsedTaskSchedule::LocalDateTime {
-        local_date,
-        local_time,
-        timezone,
-    } = parsed_task_schedule(task)?
-    {
-        let scheduled = resolve_local_datetime_strict(local_date, local_time, &timezone)?;
-        if scheduled > now {
-            return Ok(FocusEligibility::FutureScheduledTime);
-        }
-    }
-
-    Ok(FocusEligibility::Eligible)
+    // Preserve the existing fail-closed eligibility of inactive identities
+    // without requiring a meaningful schedule on an inactive task.
+    if task.archived_at.is_some() { return Ok(FocusEligibility::Archived); }
+    if task.completed_at.is_some() { return Ok(FocusEligibility::Completed); }
+    if task.recurrence_rule_id.is_some() { return Ok(FocusEligibility::RecurrenceTemplate); }
+    Ok(task_planning_at(task, now, display_timezone)?.focus_eligibility)
 }
 
 pub fn is_focus_eligible_at(
@@ -539,6 +557,29 @@ mod tests {
             .unwrap(),
             FocusEligibility::NotToday
         );
+    }
+
+    #[test]
+    fn do_date_projection_separates_lane_readiness_and_lateness() {
+        let scheduled = local_datetime(task(PlanningLane::Backlog), "2026-09-09", "09:00");
+        for (now, eligibility, late) in [
+            ("2026-09-09T05:59:59Z", FocusEligibility::FutureScheduledTime, false),
+            ("2026-09-09T06:00:00Z", FocusEligibility::Eligible, false),
+            ("2026-09-09T06:00:01Z", FocusEligibility::Eligible, true),
+        ] {
+            let projection = task_planning_at(&scheduled, timestamp(now), "Europe/Athens").unwrap();
+            assert_eq!(projection.lane, PlanningLane::Today);
+            assert_eq!(projection.focus_eligibility, eligibility);
+            assert_eq!(projection.do_date_late, late);
+        }
+        let undated = task(PlanningLane::Today);
+        let projection = task_planning_at(&undated, timestamp("2026-09-09T06:00:00Z"), "UTC").unwrap();
+        assert_eq!(projection.focus_eligibility, FocusEligibility::Eligible);
+        assert!(!projection.do_date_late);
+        let mut template = undated;
+        template.recurrence_rule_id = Some(crate::domain::ids::RecurrenceRuleId::generate());
+        assert_eq!(focus_eligibility_at(&template, timestamp("2026-09-09T06:00:00Z"), "UTC").unwrap(),
+            FocusEligibility::RecurrenceTemplate);
     }
 
     #[test]

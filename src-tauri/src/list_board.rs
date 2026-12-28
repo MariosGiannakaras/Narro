@@ -1,5 +1,5 @@
 use crate::domain::ids::{ListId, RecurrenceRuleId, TaskId};
-use crate::domain::model::{PlanningLane, RecurrenceUnit, ScheduleKind};
+use crate::domain::model::{PlanningLane, RecurrenceUnit};
 use crate::domain::recurrence::RecurrenceRuleRecord;
 use crate::domain::tasks::TaskRecord;
 use crate::error::{CommandError, CommandResult};
@@ -12,8 +12,8 @@ use crate::persistence::recurrence::{
 use crate::persistence::task_metadata::{task_time_taken_seconds, TaskMetadataError};
 use crate::persistence::tasks::{active_tasks_in_bucket, get_task, TaskStoreError};
 use crate::scheduling::{self, FocusEligibility, SchedulingError};
-use chrono::{Datelike, NaiveDate};
-use jiff::{tz::TimeZone, Timestamp};
+use chrono::NaiveDate;
+use jiff::Timestamp;
 use rusqlite::{params, Connection};
 use serde::Serialize;
 use std::collections::HashSet;
@@ -91,7 +91,10 @@ pub struct ListBoardTask {
     pub recurrence_rule_id: Option<RecurrenceRuleId>,
     pub recurrence_cadence: Option<RecurrenceCadence>,
     pub recurrence_parent_task_id: Option<TaskId>,
+    /// Legacy visual late-Do-Date marker until the independent Deadline projection.
     pub is_overdue: bool,
+    pub do_date_late: bool,
+    pub focus_eligibility: FocusEligibility,
     pub completed_at: Option<String>,
     pub updated_at: String,
 }
@@ -246,7 +249,7 @@ struct ProjectedTask {
     subtask_total_count: u64,
     subtask_completed_count: u64,
     recurrence_cadence: Option<RecurrenceCadence>,
-    is_overdue: bool,
+    planning: scheduling::TaskPlanningProjection,
 }
 
 #[derive(Default)]
@@ -307,7 +310,9 @@ impl LaneAccumulator {
                 recurrence_rule_id: projected.task.recurrence_rule_id,
                 recurrence_cadence: projected.recurrence_cadence,
                 recurrence_parent_task_id: projected.task.recurrence_parent_task_id,
-                is_overdue: projected.is_overdue,
+                is_overdue: projected.planning.do_date_late,
+                do_date_late: projected.planning.do_date_late,
+                focus_eligibility: projected.planning.focus_eligibility,
                 completed_at: projected.task.completed_at,
                 updated_at: projected.task.updated_at,
             });
@@ -356,9 +361,7 @@ fn selected_timezone(conn: &Connection, fallback: &str) -> Result<String, ListBo
 }
 
 fn display_local_date(now: Timestamp, display_timezone: &str) -> Result<String, ListBoardError> {
-    let timezone = TimeZone::get(display_timezone)
-        .map_err(|_| SchedulingError::InvalidTimezone(display_timezone.to_owned()))?;
-    Ok(timezone.to_datetime(now).date().to_string())
+    Ok(scheduling::local_date_at(now, display_timezone)?.format("%Y-%m-%d").to_string())
 }
 
 fn display_local_month_key(
@@ -425,40 +428,13 @@ fn task_completed_in_display_week(
         .map_err(|_| ListBoardError::InvalidDisplayLocalDate(completed_local_date))?;
     let today = NaiveDate::parse_from_str(current_date, "%Y-%m-%d")
         .map_err(|_| ListBoardError::InvalidDisplayLocalDate(current_date.to_owned()))?;
-    if completed_date.iso_week() != today.iso_week() {
+    if scheduling::monday_of_week(completed_date)? != scheduling::monday_of_week(today)? {
         return Ok(false);
     }
     Ok(
         scheduling::effective_planning_lane_at(task, completed_timestamp, display_timezone)?
             == PlanningLane::ThisWeek,
     )
-}
-
-fn task_is_overdue_at(
-    task: &TaskRecord,
-    now: Timestamp,
-    display_timezone: &str,
-) -> Result<bool, ListBoardError> {
-    if task.completed_at.is_some() {
-        return Ok(false);
-    }
-
-    match task.schedule_kind {
-        ScheduleKind::None => Ok(false),
-        ScheduleKind::DateOnly => {
-            scheduling::effective_planning_lane_at(task, now, display_timezone)?;
-            let Some(scheduled_date) = task.scheduled_local_date.as_deref() else {
-                return Err(
-                    SchedulingError::InconsistentStoredSchedule(ScheduleKind::DateOnly).into(),
-                );
-            };
-            Ok(scheduled_date < display_local_date(now, display_timezone)?.as_str())
-        }
-        ScheduleKind::LocalDateTime => Ok(matches!(
-            scheduling::focus_eligibility_at(task, now, display_timezone)?,
-            FocusEligibility::Eligible
-        )),
-    }
 }
 
 fn subtask_counts(conn: &Connection, task_id: TaskId) -> Result<(u64, u64), ListBoardError> {
@@ -489,7 +465,7 @@ fn project_task(
 ) -> Result<ProjectedTask, ListBoardError> {
     let time_taken_seconds = task_time_taken_seconds(conn, task.id)?;
     let (subtask_total_count, subtask_completed_count) = subtask_counts(conn, task.id)?;
-    let is_overdue = task_is_overdue_at(&task, now, display_timezone)?;
+    let planning = scheduling::task_planning_at(&task, now, display_timezone)?;
     let recurrence_cadence = if let Some(rule_id) = task.recurrence_rule_id {
         let rule = read_recurrence_rule(conn, rule_id)?;
         if rule.parent_task_id != task.id {
@@ -508,7 +484,7 @@ fn project_task(
         subtask_total_count,
         subtask_completed_count,
         recurrence_cadence,
-        is_overdue,
+        planning,
     })
 }
 
@@ -566,8 +542,6 @@ pub fn load_at(
                 if !seen.insert(task.id) {
                     return Err(ListBoardError::DuplicateTaskProjection(task.id));
                 }
-                let effective_lane =
-                    scheduling::effective_planning_lane_at(&task, now, &display_timezone)?;
                 let projected = project_task(
                     conn,
                     list.sort_rank,
@@ -577,7 +551,7 @@ pub fn load_at(
                     now,
                     &display_timezone,
                 )?;
-                match effective_lane {
+                match projected.planning.lane {
                     PlanningLane::Backlog => backlog.push(projected),
                     PlanningLane::ThisWeek => this_week.push(projected),
                     PlanningLane::Today => today.push(projected),
@@ -1282,6 +1256,24 @@ mod tests {
         let projected = &board.today.tasks[0];
         assert_eq!(projected.scheduled_local_time.as_deref(), Some("15:00"));
         assert!(!projected.is_overdue);
+        assert!(!projected.do_date_late);
+        assert_eq!(projected.focus_eligibility, FocusEligibility::FutureScheduledTime);
+    }
+
+    #[test]
+    fn exact_due_time_is_eligible_without_late_marker_in_board_projection() {
+        let mut conn = setup();
+        let list_id = create_named_list(&mut conn, "Work", None);
+        let task_id = add_task(&mut conn, list_id, "Due now", PlanningLane::Backlog, None);
+        conn.execute("UPDATE tasks SET schedule_kind='local_datetime', scheduled_local_date='2026-09-08',
+            scheduled_local_time='12:00', schedule_timezone='Europe/Athens' WHERE id=?1", [task_id.to_string()]).unwrap();
+        let at: Timestamp = "2026-09-08T09:00:00Z".parse().unwrap();
+        let board = load_at(&conn, Some(list_id), at, "Europe/Athens").unwrap();
+        let task = &board.today.tasks[0];
+        assert_eq!(task.id, task_id);
+        assert_eq!(task.focus_eligibility, FocusEligibility::Eligible);
+        assert!(!task.do_date_late);
+        assert!(!task.is_overdue);
     }
 
     #[test]
