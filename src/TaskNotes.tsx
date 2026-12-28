@@ -470,9 +470,12 @@ function RichNoteEditor({
   const presentationButtonRef = useRef<HTMLButtonElement>(null);
   const presentationId = useId();
   const [dirty, setDirty] = useState(draft.restored);
+  const mountedRef = useRef(false);
   useLayoutEffect(() => {
+    mountedRef.current = true;
     const root = editorRef.current;
     return () => {
+      mountedRef.current = false;
       if (root) draft.detach(() => editorDocument(root));
     };
   }, [draft]);
@@ -533,6 +536,9 @@ function RichNoteEditor({
     setStaging(true);
     try {
       const revision = writer ? await writer.stage({ base: draft.baseVersion(), document }) : undefined;
+      // Navigation during staging leaves the draft recoverable, without
+      // invoking a save callback attached to an obsolete task panel.
+      if (!mountedRef.current) return;
       await onSave(document, () => {
         draft.finish();
         setDirty(false);
@@ -554,7 +560,7 @@ function RichNoteEditor({
       // window's shared draft. An accepted draft is cleared by exact revision.
       if (writer && !draft.sharedConflict) await writer.stage(null);
       draft.finish();
-      await onReload();
+      if (mountedRef.current) await onReload();
     } catch (failure: unknown) {
       setSharedError(formatInvokeError(failure));
     } finally {
