@@ -799,6 +799,8 @@ Do **not** analyze/fix findings opportunistically while the capture campaign is 
   - [x] D23.1, D24.1, D24.5 source: [P0a original estimate, interval and adjustment basis](work-log/2026-12-28-m11-p0a-time-history-basis.md) · c9f1e115. Migrations 0013–0015; verified-copy startup guard defined, legacy unknown credit retained; canonical task/report history, regression definitions NOT RUN.
   - [x] D24.4 source: [exact closed-session ID Undo for 5 seconds](work-log/2026-12-28-m11-p0a-short-session-undo.md) · eb84b713; native monotonic deadline after write lock, nonblocking notices Main/Focus/Floating, no Done undo or next-task stop, committed invalidation. Definitions NOT RUN. P7 must switch period totals/exports to time_basis together.
 - [ ] P0b · Shared history editor, transaction checks and Undo on W3b and P0a.
+  - [x] D24.2–3 source: [common history and interval editor](work-log/2026-12-28-m11-p0b-history-admission-editor.md) · 0c5f8753; Board, Focus, Reports; exact second inputs, offset selection, positive duration and global work/break overlap guard under write transaction. Regression definitions NOT RUN.
+  - [ ] D24.6 general last-mutation Undo with CAS, provenance and adjustment restoration. Committed invalidation wired; short-session Undo is D24.4, not a substitute.
 - [ ] P1 · Board and Focus scheduling, manual lane recovery, Do Date, Deadline, reminders and Snooze.
 - [ ] P2a · Tags, quick entry and selection. P5a can proceed independently.
 - [ ] P5a · List and folder form, hierarchy and Home.
@@ -813,7 +815,8 @@ Do **not** analyze/fix findings opportunistically while the capture campaign is 
 - [ ] [M11 execution order](docs/m11-windows/IMPLEMENTATION.md#m11-order) · current stage 1/5. See the [single decision tracker](docs/m11-windows/IMPLEMENTATION.md#delivery) for per-decision status and evidence.
   - [ ] 1. Complete W1–W3 and P0–P8 implementation plus V01–V22 test definitions. Include the relevant recovery and cross-window cases in each package.
     - [x] [Timer source and regression definitions](docs/m11-windows/QUALITY.md#chains) · 0482e15a and 491bedb4. No additional feature credit.
-    - [ ] Incorporate paused editor identity in P0b and atomic Next eligibility in P1. Cover V02 and V03 with the respective changes.
+    - [x] Paused editor session identity source in P0b, a3286b5c; V02 regression definition NOT RUN.
+    - [ ] Atomic Next eligibility in P1, V03.
   - [ ] 2. Run consolidated local logic and automated tests, including the new Timer identity, alert, rollback and stale result cases. Reconcile required CI and record gaps.
   - [ ] 3. Complete deep pre-physical review and prepare the combined Windows checklist.
   - [ ] 4. Build and identify the reviewed Windows candidate.
