@@ -15,6 +15,7 @@ import {
 import { formatInvokeError } from "./diagnosticApi";
 import { listenForBoardInvalidation } from "./boardInvalidation";
 import { useSubtaskProjection } from "./useSubtaskProjection";
+import { useSharedTitleDraft } from "./useSharedTitleDraft";
 import type { HomeSnapshot } from "./HomeDashboard";
 import {
   changeListBoardTask,
@@ -409,6 +410,7 @@ function BoardLane({
   onCancelDelete,
   onConfirmDelete,
   onStartTitleEdit,
+  sharedTitle,
   onEditTitleChange,
   onSubmitTitleEdit,
   onStartMetricEdit,
@@ -464,6 +466,7 @@ function BoardLane({
   onCancelDelete: () => void;
   onConfirmDelete: () => void;
   onStartTitleEdit: (task: ListBoardTask) => void;
+  sharedTitle: ReturnType<typeof useSharedTitleDraft>;
   onEditTitleChange: (value: string) => void;
   onSubmitTitleEdit: () => void;
   onStartMetricEdit: (task: ListBoardTask, metric: TaskCardMetricKind, live: boolean) => void;
@@ -653,8 +656,14 @@ function BoardLane({
               : undefined;
             const titleEditor = editorState?.kind === "edit" && editorState.taskId === task.id
               ? {
-                  value: editorState.title,
-                  pending: editorMutationPending,
+                  value: sharedTitle.text,
+                  pending: editorMutationPending || sharedTitle.busy,
+                  ready: sharedTitle.ready,
+                  conflict: sharedTitle.conflict,
+                  error: sharedTitle.error,
+                  saved: sharedTitle.saved,
+                  onKeep: sharedTitle.keep,
+                  onRefresh: sharedTitle.refresh,
                   onChange: onEditTitleChange,
                   onSubmit: onSubmitTitleEdit,
                   onCancel: onCancelEditor,
@@ -903,6 +912,10 @@ export function ListBoard({
   const [dropTarget, setDropTarget] = useState<DropTarget | null>(null);
   const [mutationPendingTaskId, setMutationPendingTaskId] = useState<string | null>(null);
   const [editorState, setEditorState] = useState<TaskEditorState | null>(null);
+  const sharedTitle = useSharedTitleDraft(editorState?.kind === "edit" ? {
+    taskId: editorState.taskId, listId: editorState.listId, saved: editorState.expectedTitle,
+  } : null);
+  const titleSaveInFlight = useRef(false);
   const [editorMutationPending, setEditorMutationPending] = useState(false);
   const [scheduleEditorTaskId, setScheduleEditorTaskId] = useState<string | null>(null);
   const [notePanelTaskId, setNotePanelTaskId] = useState<string | null>(null);
@@ -1737,21 +1750,12 @@ export function ListBoard({
   };
 
   const submitTitleEdit = async () => {
-    if (
-      !interactionBoardEnabled
-      || editorState?.kind !== "edit"
-      || editorMutationPending
-      || mutationPendingTaskId
-    ) return;
-    const title = editorState.title.trim();
+    if (!interactionBoardEnabled || editorState?.kind !== "edit" || editorMutationPending
+      || mutationPendingTaskId || titleSaveInFlight.current || !sharedTitle.ready || sharedTitle.conflict || sharedTitle.error) return;
+    const title = sharedTitle.text.trim();
     if (!title) {
       setMutationError("Task title must not be empty.");
       setMutationStatus("Could not save task title.");
-      return;
-    }
-    if (title === editorState.expectedTitle) {
-      setEditorState(null);
-      setMutationError(null);
       return;
     }
     if (liveStateForTask(timerPayload, editorState.taskId) !== null) {
@@ -1759,33 +1763,41 @@ export function ListBoard({
       setMutationStatus("Could not save task title.");
       return;
     }
-
-    const { taskId, listId, expectedTitle } = editorState;
+    titleSaveInFlight.current = true;
     setEditorMutationPending(true);
     setMutationError(null);
+    const targetKey = committedTargetKeyRef.current;
     try {
-      await updateListBoardTaskTitle({
-        taskId,
-        listId,
-        expectedTitle,
-        title,
-      });
-    } catch (failure: unknown) {
-      setMutationError(formatInvokeError(failure));
-      setMutationStatus(`Could not rename ${expectedTitle}.`);
-      setEditorMutationPending(false);
-      return;
-    }
-
-    setEditorState(null);
-    setMutationStatus(`Renamed ${expectedTitle} to ${title}.`);
-    try {
-      await refreshAfterMutation(taskId);
-      setMutationRefreshBlocked(false);
-    } catch (failure: unknown) {
-      handleCommittedRefreshFailure(failure);
+      if (title === sharedTitle.saved) {
+        if (await sharedTitle.discard() && targetKey === committedTargetKeyRef.current) setEditorState(null);
+        return;
+      }
+      const staged = await sharedTitle.prepareSave();
+      if (!staged || targetKey !== committedTargetKeyRef.current) return;
+      const { request, committed } = staged;
+      try {
+        await updateListBoardTaskTitle({ ...request });
+      } catch (failure: unknown) {
+        if (targetKey === committedTargetKeyRef.current) {
+          setMutationError(formatInvokeError(failure));
+          setMutationStatus("Could not save task title.");
+          sharedTitle.refresh();
+        }
+        return;
+      }
+      committed();
+      if (targetKey !== committedTargetKeyRef.current) return;
+      setEditorState(null);
+      setMutationStatus("Renamed " + request.expectedTitle + " to " + title + ".");
+      try {
+        await refreshAfterMutation(request.taskId);
+        setMutationRefreshBlocked(false);
+      } catch (failure: unknown) {
+        handleCommittedRefreshFailure(failure);
+      }
     } finally {
-      setEditorMutationPending(false);
+      titleSaveInFlight.current = false;
+      if (targetKey === committedTargetKeyRef.current) setEditorMutationPending(false);
     }
   };
 
@@ -2447,11 +2459,8 @@ export function ListBoard({
                 title: task.title,
               });
             }}
-            onEditTitleChange={(value) => {
-              setEditorState((current) => current?.kind === "edit"
-                ? { ...current, title: value }
-                : current);
-            }}
+            sharedTitle={sharedTitle}
+            onEditTitleChange={sharedTitle.change}
             onSubmitTitleEdit={() => void submitTitleEdit()}
             onStartMetricEdit={(task, metric, live) => {
               if (!canStartTaskEditor) return;
@@ -2489,7 +2498,13 @@ export function ListBoard({
               setScheduleEditorTaskId(task.id);
             }}
             onCancelEditor={() => {
-              if (editorMutationPending) return;
+              if (editorMutationPending || titleSaveInFlight.current) return;
+              if (editorState?.kind === "edit") {
+                void sharedTitle.discard().then(discarded => {
+                  if (discarded) setEditorState(current => current === editorState ? null : current);
+                });
+                return;
+              }
               setEditorState(null);
               setMutationError(null);
             }}

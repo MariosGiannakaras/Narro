@@ -44,6 +44,12 @@ export type TaskCardDeleteConfirmation = {
 export type TaskCardTitleEditor = {
   value: string;
   pending: boolean;
+  ready?: boolean;
+  conflict?: boolean;
+  error?: string | null;
+  saved?: string;
+  onKeep?: () => void;
+  onRefresh?: () => void;
   onChange: (value: string) => void;
   onSubmit: () => void;
   onCancel: () => void;
@@ -421,9 +427,11 @@ function InlineDeleteConfirmation({
 }
 
 function InlineTitleEditor({ editor, done }: { editor: TaskCardTitleEditor; done: boolean }) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  useLayoutEffect(() => { if (editor.ready !== false) inputRef.current?.focus(); }, [editor.ready]);
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!editor.pending) editor.onSubmit();
+    if (!editor.pending && editor.ready !== false && !editor.conflict && !editor.error) editor.onSubmit();
   };
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key !== "Escape") return;
@@ -432,6 +440,7 @@ function InlineTitleEditor({ editor, done }: { editor: TaskCardTitleEditor; done
   };
 
   return (
+    <>
     <form
       className="list-board-task__title-row list-board-task__title-row--editing"
       data-task-title-editor="true"
@@ -448,8 +457,8 @@ function InlineTitleEditor({ editor, done }: { editor: TaskCardTitleEditor; done
         value={editor.value}
         onChange={(event) => editor.onChange(event.target.value)}
         onKeyDown={handleKeyDown}
-        disabled={editor.pending}
-        autoFocus
+        disabled={editor.pending || editor.ready === false}
+        ref={inputRef}
       />
       <span className="list-board-task__action-slot" data-task-action-slot="reserved">
         <span className="list-board-task__title-edit-actions">
@@ -474,7 +483,7 @@ function InlineTitleEditor({ editor, done }: { editor: TaskCardTitleEditor; done
               aria-label="Save task title"
               data-task-title-control="save"
               draggable={false}
-              disabled={editor.pending}
+              disabled={editor.pending || editor.ready === false || editor.conflict || Boolean(editor.error)}
               onPointerDown={(event) => event.stopPropagation()}
             >
               <ActionIcon name="check" />
@@ -483,6 +492,15 @@ function InlineTitleEditor({ editor, done }: { editor: TaskCardTitleEditor; done
         </span>
       </span>
     </form>
+    {editor.conflict || editor.error ? (
+      <div className="task-notes__draft-conflict type-metadata" role="alert">
+        {editor.error ?? ("Review your title draft against “" + editor.saved + "”.")}
+        <button type="button" disabled={editor.pending} onClick={editor.error ? editor.onRefresh : editor.onKeep}>
+          {editor.error ? "Reload draft" : "Keep draft"}
+        </button>
+      </div>
+    ) : null}
+    </>
   );
 }
 

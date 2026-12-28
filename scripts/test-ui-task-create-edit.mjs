@@ -63,7 +63,7 @@ for (const [haystack, needle, label] of [
   [board, 'setEditorState({ kind: "create", lane, title: "", est: "", insertAtTop, resetOrdinal: 0 });', "fresh inline editor resets after new opening"],
   [board, 'setEditorState(null);\n      handleCommittedRefreshFailure(failure);', "fail-closed on committed refresh failure"],
   [board, "updateListBoardTaskTitle({", "production title-edit mutation"],
-  [board, "expectedTitle,", "expected-title concurrency guard projection"],
+  [read("src/useSharedTitleDraft.ts"), "expectedTitle: copy.base", "expected-title concurrency guard projection"],
   [board, "Task change was saved, but the board could not refresh.", "committed-refresh failure distinction"],
   [board, "setMutationRefreshBlocked(true)", "post-commit mutation block"],
   [pointer, '[data-task-action], [data-task-title-control], [data-task-metric-control], [data-task-schedule-control]', "task controls including scheduling excluded from drag start"],
