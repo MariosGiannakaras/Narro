@@ -62,13 +62,13 @@
 
 .reports-sessions__summary span {
   color: var(--color-text-secondary);
-  font-size: 11px;
+  font-size: var(--font-size-compact-label);
 }
 
 .reports-sessions__summary strong {
   display: block;
   margin-top: var(--space-2);
-  font-size: 18px;
+  font-size: var(--font-size-summary-value);
   font-variant-numeric: tabular-nums;
 }
 
@@ -90,7 +90,7 @@
   min-height: 40px;
   padding: 0 var(--space-4);
   color: var(--color-text-secondary);
-  font-size: 11px;
+  font-size: var(--font-size-compact-label);
 }
 
 .reports-sessions__group > header strong {
@@ -105,7 +105,7 @@
   min-height: 58px;
   padding: var(--space-2) var(--space-3);
   border-top: 1px solid var(--color-border-subtle);
-  font-size: 11px;
+  font-size: var(--font-size-compact-label);
 }
 
 .reports-sessions__identity {
@@ -118,17 +118,17 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 12px;
+  font-size: var(--font-size-metadata);
 }
 
 .reports-sessions__list-chip {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1-5);
   width: fit-content;
   max-width: 100%;
   color: var(--color-text-secondary);
-  font-size: 10px;
+  font-size: var(--font-size-fine-label);
 }
 
 .reports-sessions__list-chip i {
@@ -152,7 +152,7 @@
 
 .reports-sessions__editable-time {
   min-height: 30px;
-  padding: 0 6px;
+  padding: 0 var(--space-1-5);
   border-color: transparent;
   color: inherit;
   background: transparent;
@@ -167,7 +167,7 @@
 .reports-sessions__inline-editor {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 28px;
-  gap: 4px;
+  gap: var(--space-1);
 }
 
 .reports-sessions__inline-editor input {
@@ -228,7 +228,7 @@
 
 .reports-sessions__detail-header > div:first-child {
   display: grid;
-  gap: 6px;
+  gap: var(--space-1-5);
 }
 
 .reports-sessions__detail-header h2,
@@ -241,7 +241,7 @@
   justify-items: end;
   margin-left: auto;
   color: var(--color-text-secondary);
-  font-size: 11px;
+  font-size: var(--font-size-compact-label);
 }
 
 .reports-sessions__detail-summary strong {
@@ -300,13 +300,13 @@
 .reports-sessions__field {
   display: grid;
   min-width: 0;
-  gap: 6px;
+  gap: var(--space-1-5);
   padding: var(--space-3) var(--space-6) 0;
 }
 
 .reports-sessions__field > span {
   color: var(--color-text-secondary);
-  font-size: 11px;
+  font-size: var(--font-size-compact-label);
 }
 
 .reports-sessions__field input {
@@ -373,7 +373,7 @@
 
 .reports-sessions__task-picker {
   display: grid;
-  gap: 4px;
+  gap: var(--space-1);
   min-width: 0;
   min-height: 0;
   flex: 0 1 auto;
@@ -384,9 +384,9 @@
 }
 
 .reports-sessions__task-picker > strong {
-  padding: 6px 8px;
+  padding: var(--space-1-5) var(--space-2);
   color: var(--color-text-secondary);
-  font-size: 10px;
+  font-size: var(--font-size-fine-label);
   text-transform: uppercase;
 }
 
@@ -394,17 +394,17 @@
   margin: 0;
   padding: var(--space-2) var(--space-3);
   color: var(--color-text-secondary);
-  font-size: 0.75rem;
+  font-size: var(--font-size-metadata);
 }
 
 .reports-sessions__task-picker button {
   display: flex;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--space-3);
   width: 100%;
   min-width: 0;
   min-height: 42px;
-  padding: 0 10px;
+  padding: 0 var(--space-2-5);
   border-color: transparent;
   background: transparent;
   text-align: left;
@@ -448,7 +448,7 @@
 .reports-sessions__add-fields {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .reports-sessions__add-fields .reports-sessions__field:first-of-type {
@@ -497,7 +497,7 @@
 
 .reports-sessions__add-dialog > footer {
   justify-content: flex-end;
-  gap: 10px;
+  gap: var(--space-2-5);
   padding: var(--space-4) var(--space-6);
 }
 

@@ -210,6 +210,10 @@
   min-width: 0;
   max-width: 760px;
 }
+.theme-settings--workspace .theme-settings__section {
+  gap: var(--compact-stack-gap);
+  padding-block: var(--compact-section-inset);
+}
 @media (max-width: 720px) {
   .theme-settings__workspace-layout { grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
   .theme-settings__workspace-nav { position: static; display: flex; flex-wrap: wrap; }
