@@ -29,9 +29,19 @@ fn stale() -> CommandError {
 }
 
 impl TitleDraftRegistry {
+    #[cfg(test)]
     pub fn read(&self, id: TaskId) -> CommandResult<TitleDraftSlot> {
         let slots = self.slots.lock().map_err(|_| stale())?;
         Ok(slots.get(&id).cloned().unwrap_or_default())
+    }
+
+    pub fn read_with<T>(
+        &self,
+        id: TaskId,
+        read_saved: impl FnOnce(TitleDraftSlot) -> CommandResult<T>,
+    ) -> CommandResult<T> {
+        let slots = self.slots.lock().map_err(|_| stale())?;
+        read_saved(slots.get(&id).cloned().unwrap_or_default())
     }
 
     pub fn replace(

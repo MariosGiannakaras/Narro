@@ -173,6 +173,9 @@ export function useSharedTitleDraft(binding: Binding | null) {
   return {
     ...(view?.key === key ? view : { key, text: binding?.saved ?? "", saved: binding?.saved ?? "", base: binding?.saved ?? "", ready: false, conflict: false, error: null }),
     busy, change, keep, discard, prepareSave,
-    refresh: () => { if (current.current) void reconcile(current.current); },
+    refresh: () => {
+      const session = current.current;
+      if (session?.view.key === key) void reconcile(session);
+    },
   };
 }

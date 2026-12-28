@@ -42,6 +42,7 @@ export function openNoteDraft(taskId: string, version: Version, saved: NoteDocum
   let base = initial ? initial.base : version;
   let changed = false;
   let committed = false;
+  let lastCheckpoint: Draft | undefined;
   let sharedConflict = Boolean(shared && prior && (!remote || !sameDraft(prior, remote)));
   const owns = () => (latestOwners.get(taskId) ?? 0) <= owner;
   const clearOwnDraft = () => {
@@ -53,7 +54,10 @@ export function openNoteDraft(taskId: string, version: Version, saved: NoteDocum
   const checkpoint = (document: NoteDocument) => {
     if (!owns()) return;
     latestOwners.set(taskId, owner);
-    drafts.set(taskId, { base, owner, document });
+    const copy = { base, owner, document };
+    drafts.set(taskId, copy);
+    lastCheckpoint = copy;
+    return copy;
   };
   return {
     document: initial?.document ?? saved,
@@ -64,7 +68,14 @@ export function openNoteDraft(taskId: string, version: Version, saved: NoteDocum
     markChanged(document?: NoteDocument) {
       changed = true;
       committed = false;
-      if (document) checkpoint(document);
+      return document ? checkpoint(document) : undefined;
+    },
+    acknowledge(copy: Draft | undefined) {
+      if (!copy || !owns() || lastCheckpoint !== copy) return;
+      if (drafts.get(taskId) === copy) drafts.delete(taskId);
+      // The exact structured document is now in native memory; detach must
+      // not resurrect this local copy after another window changes it.
+      changed = false;
     },
     acceptVersion() { base = version; changed = true; sharedConflict = false; },
     detach(read: () => NoteDocument) {

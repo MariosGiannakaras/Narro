@@ -133,9 +133,11 @@ pub fn get_list_board_task_note(
     let task_id = parse_task_id("taskId", &task_id)?;
     let list_id = parse_list_id("listId", &list_id)?;
     let connection = app_database(&app_handle)?;
-    let mut result = snapshot(&connection, task_id, list_id).map_err(map_note_error)?;
-    result.draft_slot = drafts.read(task_id)?;
-    Ok(result)
+    drafts.read_with(task_id, |slot| {
+        let mut result = snapshot(&connection, task_id, list_id).map_err(map_note_error)?;
+        result.draft_slot = slot;
+        Ok(result)
+    })
 }
 
 #[tauri::command(rename_all = "camelCase")]

@@ -41,8 +41,18 @@ impl NoteDraftRegistry {
         })
     }
 
+    #[cfg(test)]
     pub fn read(&self, task_id: TaskId) -> CommandResult<NoteDraftSlot> {
         Ok(self.lock()?.get(&task_id).cloned().unwrap_or_default())
+    }
+
+    pub fn read_with<T>(
+        &self,
+        task_id: TaskId,
+        read_saved: impl FnOnce(NoteDraftSlot) -> CommandResult<T>,
+    ) -> CommandResult<T> {
+        let slots = self.lock()?;
+        read_saved(slots.get(&task_id).cloned().unwrap_or_default())
     }
 
     pub fn replace(

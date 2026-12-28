@@ -219,3 +219,13 @@ assert.equal(divergent.sharedConflict, false, "explicit keep takes the reviewed 
 const equivalent = openNoteDraft("equivalent", "v1", saved);
 equivalent.markChanged({ blocks: [{ runs: [{ bold: true, link: null, text: "Δοκιμή", italic: false }], kind: "paragraph" }] });
 assert.equal(openNoteDraft("equivalent", "v1", saved, shared).sharedConflict, false);
+
+ // An acknowledged local copy must never mask newer native content on reopen.
+const ack = openNoteDraft("ack", "v1", saved, shared);
+const oldAck = ack.markChanged(rich);
+const newerAck = ack.markChanged(saved);
+ack.acknowledge(oldAck);
+assert.equal(openNoteDraft("ack", "v1", rich, shared).sharedConflict, true);
+ack.acknowledge(newerAck);
+ack.detach(() => assert.fail("acknowledged copy must not be resurrected on detach"));
+assert.equal(openNoteDraft("ack", "v1", saved, { revision: "r9", draft: { base: "v1", document: rich } }).sharedConflict, false);

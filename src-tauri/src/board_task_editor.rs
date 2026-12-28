@@ -150,18 +150,20 @@ pub fn get_title_draft(
     let task_id = parse_task_id("taskId", &task_id)?;
     let list_id = parse_list_id("listId", &list_id)?;
     let connection = app_database(&app_handle)?;
-    let task = crate::persistence::tasks::get_task(&connection, task_id)
-        .map_err(|error| CommandError::new("TASK_EDIT_STALE", error.to_string()))?;
-    let list = crate::persistence::lists::get_list(&connection, list_id)
-        .map_err(|error| CommandError::new("TASK_EDIT_STALE", error.to_string()))?;
-    if task.list_id != list_id || task.archived_at.is_some() || list.archived_at.is_some() {
-        return Err(CommandError::new("TASK_EDIT_STALE", "Task or list is no longer editable."));
-    }
-    Ok(TitleDraftSnapshot {
-        task_id: task_id.to_string(),
-        list_id: list_id.to_string(),
-        saved_title: task.title,
-        slot: drafts.read(task_id)?,
+    drafts.read_with(task_id, |slot| {
+        let task = crate::persistence::tasks::get_task(&connection, task_id)
+            .map_err(|error| CommandError::new("TASK_EDIT_STALE", error.to_string()))?;
+        let list = crate::persistence::lists::get_list(&connection, list_id)
+            .map_err(|error| CommandError::new("TASK_EDIT_STALE", error.to_string()))?;
+        if task.list_id != list_id || task.archived_at.is_some() || list.archived_at.is_some() {
+            return Err(CommandError::new("TASK_EDIT_STALE", "Task or list is no longer editable."));
+        }
+        Ok(TitleDraftSnapshot {
+            task_id: task_id.to_string(),
+            list_id: list_id.to_string(),
+            saved_title: task.title,
+            slot,
+        })
     })
 }
 

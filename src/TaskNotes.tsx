@@ -440,18 +440,22 @@ function focusableElements(container: HTMLElement): HTMLElement[] {
 function RichNoteEditor({
   initialDocument: savedDocument,
   taskId,
+  listId,
   version,
   sharedSlot,
   onReload,
+  onReconcile,
   pending: parentPending,
   taskTitle,
   onSave,
 }: {
   initialDocument: NoteDocument;
   taskId: string;
+  listId: string;
   version: string | null;
   sharedSlot?: SharedNoteDraftSlot;
   onReload: () => Promise<void>;
+  onReconcile: (payload: BoardTaskNoteSnapshot) => void;
   pending: boolean;
   taskTitle: string;
   onSave: (document: NoteDocument, committed: () => void, draftRevision?: string | null) => Promise<void>;
@@ -472,6 +476,7 @@ function RichNoteEditor({
   const presentationId = useId();
   const [dirty, setDirty] = useState(draft.restored);
   const mountedRef = useRef(false);
+  const editEpoch = useRef(0);
   useLayoutEffect(() => {
     mountedRef.current = true;
     const root = editorRef.current;
@@ -505,16 +510,42 @@ function RichNoteEditor({
     return Boolean(root && selection?.anchorNode && root.contains(selection.anchorNode));
   };
 
+  const stageCheckpoint = (document: NoteDocument) => {
+    const copy = draft.markChanged(document);
+    if (writer) void writer.stage({ base: draft.baseVersion(), document })
+      .then(() => draft.acknowledge(copy))
+      .catch((failure: unknown) => setSharedError(formatInvokeError(failure)));
+  };
   const checkpoint = (root: HTMLElement) => {
+    ++editEpoch.current;
     if (!writer) { draft.markChanged(); return; }
     const document = editorDocument(root);
-    draft.markChanged(document);
-    if (!conflict) {
-      void writer.stage({ base: draft.baseVersion(), document }).catch((failure: unknown) => {
-        setSharedError(formatInvokeError(failure));
-      });
+    if (conflict || sharedError) draft.markChanged(document);
+    else stageCheckpoint(document);
+  };
+
+  const reconcileShared = async () => {
+    if (!writer || pending || stagingRef.current) return;
+    const generation = ++editEpoch.current;
+    try {
+      await writer.settled();
+      const payload = await getListBoardTaskNote(taskId, listId);
+      if (!mountedRef.current || generation !== editEpoch.current || stagingRef.current) return;
+      if (!validSnapshot(payload, taskId, listId) || !payload.draftSlot) throw new Error("Shared note identity could not be reconciled.");
+      if (sharedError || !payload.mutable || payload.draftSlot.revision !== writer.revision()
+        || (payload.note?.updatedAt ?? null) !== version) {
+        onReconcile(payload);
+      }
+    } catch (failure: unknown) {
+      if (mountedRef.current && generation === editEpoch.current) setSharedError(formatInvokeError(failure));
     }
   };
+  useEffect(() => {
+    if (!writer) return;
+    const onFocus = () => { void reconcileShared(); };
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  });
 
   const command = (name: string, value?: string) => {
     const root = editorRef.current;
@@ -529,6 +560,7 @@ function RichNoteEditor({
   const save = async () => {
     const root = editorRef.current;
     if (!root || pending || stagingRef.current || conflict || sharedError) return;
+    ++editEpoch.current;
     normalizeAutoLinkedAnchors(root, true);
     autoLinkEditorUrls(root);
     const document = editorDocument(root);
@@ -554,6 +586,7 @@ function RichNoteEditor({
 
   const discard = async () => {
     if (pending || stagingRef.current || sharedError) return;
+    ++editEpoch.current;
     stagingRef.current = true;
     setStaging(true);
     try {
@@ -697,15 +730,11 @@ function RichNoteEditor({
           <div className="task-notes__draft-conflict type-metadata" role="alert">
             The saved note or shared draft changed. Review your draft before saving.
             <button type="button" disabled={pending || Boolean(sharedError)} onClick={() => {
+              ++editEpoch.current;
               draft.acceptVersion();
               setConflict(false);
               const root = editorRef.current;
-              if (root) {
-                const document = editorDocument(root);
-                draft.markChanged(document);
-                if (writer) void writer.stage({ base: draft.baseVersion(), document })
-                  .catch((failure: unknown) => setSharedError(formatInvokeError(failure)));
-              }
+              if (root) stageCheckpoint(editorDocument(root));
             }}>Keep draft</button>
             <button type="button" disabled={pending || Boolean(sharedError)} onClick={() => void discard()}>Discard draft</button>
           </div>
@@ -730,7 +759,8 @@ function RichNoteEditor({
           </button>
         </div>
         {sharedError ? <span className="task-notes__error type-metadata" role="alert">
-          Shared draft could not be updated. Your local text is retained. Close and reopen notes to review it. {sharedError}
+          Shared draft could not be updated. Your local text is retained. {sharedError}
+          {" "}<button type="button" disabled={pending} onClick={() => void reconcileShared()}>Reload draft</button>
         </span> : null}
         {editorError ? <span className="task-notes__error type-metadata" role="alert">{editorError}</span> : null}
       </div>
@@ -1026,8 +1056,15 @@ export function TaskNotes({
                 <RichNoteEditor
                   key={JSON.stringify([taskId, listId, note?.updatedAt, editorRevision])}
                   taskId={taskId}
+                  listId={listId}
                   version={note?.updatedAt ?? null}
                   sharedSlot={snapshot.draftSlot}
+                  onReconcile={payload => {
+                    if (!validSnapshot(payload, taskId, listId)) return;
+                    setSnapshot(payload);
+                    setPanelError(null);
+                    setEditorRevision(value => value + 1);
+                  }}
                   onReload={async () => {
                     // A late discard readback must not repaint another task
                     // or a reopened panel of the same task.
