@@ -702,6 +702,7 @@ export function ReportsSessions({ filters, onBack, onOpenOverview, historyReques
         onCommitEndTime={commitEndTime}
           onHistoryBegin={beginSharedHistory} onHistoryPending={sharedHistoryPending}
           onHistoryCommitted={saved => void afterMutation("Session updated.", saved.taskId)}
+          onHistoryUndoCommitted={taskId => void afterMutation("History restored.", taskId)}
         onOpenDetail={(taskId, opener) => {
           detailOpenerRef.current = opener;
           setDetailTaskId(taskId);
@@ -720,6 +721,7 @@ export function ReportsSessions({ filters, onBack, onOpenOverview, historyReques
           onCommitEndTime={commitEndTime}
           onHistoryBegin={beginSharedHistory} onHistoryPending={sharedHistoryPending}
           onHistoryCommitted={saved => void afterMutation("Session updated.", saved.taskId)}
+          onHistoryUndoCommitted={taskId => void afterMutation("History restored.", taskId)}
           onDelete={(row) => void deleteSession(row)}
         />
       ) : null}

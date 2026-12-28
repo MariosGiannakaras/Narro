@@ -20,6 +20,7 @@ const writeCommands = [
   "create_manual_report_session",
   "edit_report_session",
   "delete_report_session",
+  "undo_history_mutation",
 ];
 function commandBody(name) {
   const signature = "pub async fn " + name + "(";
@@ -58,10 +59,22 @@ for (const name of writeCommands) {
 const edit = commandBody("edit_report_session");
 const remove = commandBody("delete_report_session");
 for (const body of [edit, remove]) {
-  const mapped = body.indexOf(body === edit ? ".map_err(map_history_mutation_error)?" : ".map_err(map_session_error)?");
+  const mapped = body.indexOf(".map_err(map_history_undo_error)?");
   assert(mapped >= 0 && body.indexOf("invalidate_live_time_taken(&app_handle)") > mapped,
     "post-commit invalidation must remain after a successful versioned mutation");
   assert.match(body, /expected_updated_at/, "CAS version must remain in command path");
+}
+const undo = commandBody("undo_history_mutation");
+assert.match(undo, /entry.notice.token == token/, "stale Undo must never consume the newer receipt");
+assert.match(undo, /entry.receipt.undo\(/, "Undo must reach the transaction owner");
+assert(undo.indexOf("invalidate_live_time_taken(&app_handle)") > undo.indexOf("entry.receipt.undo("),
+  "Undo invalidation must follow the guarded inverse");
+for (const name of ["create_manual_report_session", "edit_report_session", "delete_report_session"]) {
+  const body = commandBody(name);
+  assert(body.indexOf("lock_history_undo") < body.indexOf("app_database"),
+    name + " must serialize publication with its transaction");
+  assert(body.indexOf("publish_history_undo") > body.indexOf(".map_err(map_history_undo_error)?"),
+    name + " cannot publish a failed transaction");
 }
 assert.match(rust, /locked_manual_write_yields_and_commits_once_before_returning/,
   "real SQLite contention and durable one-write regression must remain");

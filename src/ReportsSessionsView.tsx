@@ -1,5 +1,6 @@
 import { ActionIcon } from "./ActionIcon";
 import { SessionIntervalEditor } from "./SessionIntervalEditor";
+import { HistoryUndoControl } from "./HistoryUndoControl";
 import { getSessionHistory, type SessionHistoryRow, type ReportSessionMutation } from "./reportsApi";
 import { formatInvokeError } from "./diagnosticApi";
 import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -327,7 +328,7 @@ export function ReportTaskSessionsDialog({
   onClose,
   onAddSession,
   onCommitEndTime,
-  onHistoryBegin, onHistoryPending, onHistoryCommitted,
+  onHistoryBegin, onHistoryPending, onHistoryCommitted, onHistoryUndoCommitted,
   onDelete,
 }: {
   detail: ReportsTaskDetailView;
@@ -340,6 +341,7 @@ export function ReportTaskSessionsDialog({
   onHistoryBegin?: (id: string) => boolean;
   onHistoryPending?: (id: string, pending: boolean) => void;
   onHistoryCommitted?: (saved: ReportSessionMutation) => void;
+  onHistoryUndoCommitted?: (taskId: string | null) => void;
   onDelete: (row: ReportsSessionViewRow) => void;
 }) {
   const dialogRef = useRef<HTMLElement>(null);
@@ -427,6 +429,9 @@ export function ReportTaskSessionsDialog({
             onClick={(event) => { if (!pending) onAddSession(detail.taskId, event.currentTarget); }}>
             + Add Session
           </button>
+          {onHistoryBegin && !covered && <HistoryUndoControl taskId={detail.taskId} disabled={pending}
+            onBegin={() => onHistoryBegin("undo")} onPendingChange={value => onHistoryPending?.("undo", value)}
+            onCommitted={onHistoryUndoCommitted} />}
         </div>
         <div className="reports-sessions__detail-list">
           {detail.rows.map((row) => (
@@ -813,6 +818,7 @@ export type ReportsSessionsViewProps = {
   onHistoryBegin?: (id: string) => boolean;
   onHistoryPending?: (id: string, pending: boolean) => void;
   onHistoryCommitted?: (saved: ReportSessionMutation) => void;
+  onHistoryUndoCommitted?: (taskId: string | null) => void;
   onOpenDetail: (taskId: string, opener: HTMLButtonElement) => void;
   onDelete: (row: ReportsSessionViewRow) => void;
 };
@@ -847,7 +853,7 @@ export function ReportsSessionsView({
   onCancelDateRange,
   onApplyDateRange,
   onCommitEndTime,
-  onHistoryBegin, onHistoryPending, onHistoryCommitted,
+  onHistoryBegin, onHistoryPending, onHistoryCommitted, onHistoryUndoCommitted,
   onOpenDetail,
   onDelete,
 }: ReportsSessionsViewProps) {
@@ -887,6 +893,9 @@ export function ReportsSessionsView({
           <h1>Reports</h1>
         </div>
         <div className="reports-sessions__top-actions">
+          {onHistoryBegin && <HistoryUndoControl disabled={pendingSessionId !== null}
+            onBegin={() => onHistoryBegin("undo")} onPendingChange={value => onHistoryPending?.("undo", value)}
+            onCommitted={onHistoryUndoCommitted} />}
           <button type="button" className="reports-sessions__primary" onClick={(event) => onOpenAddSession(event.currentTarget)}>+ Add Session</button>
           <button
             type="button"

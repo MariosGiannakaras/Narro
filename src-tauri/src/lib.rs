@@ -3398,6 +3398,7 @@ pub fn run() {
         ))
         .manage(AppState::new())
         .manage(ShortcutManager::new())
+        .manage(report_commands::HistoryUndoRegistry::default())
         .manage(note_draft_registry::NoteDraftRegistry::default())
         .manage(title_draft_registry::TitleDraftRegistry::default())
         .manage(title_draft_registry::SubtaskDraftRegistry::default())
@@ -3470,6 +3471,8 @@ pub fn run() {
                 report_commands::create_manual_report_session,
                 report_commands::edit_report_session,
                 report_commands::delete_report_session,
+                report_commands::get_history_undo,
+                report_commands::undo_history_mutation,
                 toggle_timer,
                 mutate_state,
                 send_test_notification,

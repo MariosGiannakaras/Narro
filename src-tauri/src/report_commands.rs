@@ -3,9 +3,10 @@ use crate::domain::sessions::{SessionKind, SessionRecord, SessionSource};
 use crate::error::{CommandError, CommandResult};
 use crate::persistence;
 use crate::persistence::sessions::{
-    delete_closed_session_if_expected, recent_closed_focus_breaks, SessionStoreError,
+    recent_closed_focus_breaks, SessionStoreError,
 };
-use crate::persistence::history_mutations::{create_history_session, edit_history_session, HistoryMutationError};
+use crate::persistence::history_mutations::HistoryMutationError;
+use crate::persistence::history_undo::{create_with_undo, edit_with_undo, delete_with_undo, HistoryUndoError, HistoryUndoReceipt};
 use crate::reporting::{
     report_history_snapshot, report_overview, ReportCompletedTaskRow, ReportCompletionTiming,
     ReportCompletionTimingKind, ReportDailySeriesPoint, ReportDoneTaskInsight,
@@ -1035,6 +1036,92 @@ pub async fn get_session_history(app_handle: tauri::AppHandle, session_id: Strin
     }).await
 }
 
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HistoryUndoNotice {
+    token: String,
+    session_id: String,
+    task_id: Option<String>,
+    operation: &'static str,
+}
+
+struct PublishedHistoryUndo {
+    notice: HistoryUndoNotice,
+    receipt: HistoryUndoReceipt,
+}
+
+/// A single process-local receipt shared by both webviews. Serialize native
+/// history writes and publication under the same lock.
+#[derive(Default)]
+pub struct HistoryUndoRegistry(std::sync::Mutex<Option<PublishedHistoryUndo>>);
+
+fn lock_history_undo(registry: &HistoryUndoRegistry)
+    -> CommandResult<std::sync::MutexGuard<'_, Option<PublishedHistoryUndo>>> {
+    registry.0.lock().map_err(|_| CommandError::new("HISTORY_UNDO_UNAVAILABLE", "History Undo is unavailable."))
+}
+
+fn publish_history_undo(slot: &mut Option<PublishedHistoryUndo>, receipt: HistoryUndoReceipt, operation: &'static str) {
+    let notice = HistoryUndoNotice {
+        token: SessionId::generate().to_string(),
+        session_id: receipt.session_id().to_string(),
+        task_id: receipt.task_id().map(|id| id.to_string()),
+        operation,
+    };
+    *slot = Some(PublishedHistoryUndo { notice, receipt });
+}
+
+fn map_history_undo_error(error: HistoryUndoError) -> CommandError {
+    match error {
+        HistoryUndoError::Mutation(error) => map_history_mutation_error(error),
+        HistoryUndoError::Changed => CommandError::new("HISTORY_UNDO_STALE", error.to_string()),
+        HistoryUndoError::UnsafeRestore => CommandError::new("HISTORY_UNDO_CONFLICT", error.to_string()),
+    }
+}
+
+fn history_undo_conflict(error: &HistoryUndoError) -> bool {
+    matches!(error, HistoryUndoError::Changed | HistoryUndoError::UnsafeRestore
+        | HistoryUndoError::Mutation(HistoryMutationError::Overlap { .. })
+        | HistoryUndoError::Mutation(HistoryMutationError::Store(SessionStoreError::NotFound(_)
+            | SessionStoreError::TaskNotFound(_) | SessionStoreError::StaleVersion { .. }
+            | SessionStoreError::Sqlite(rusqlite::Error::QueryReturnedNoRows))))
+}
+
+#[tauri::command(rename_all = "camelCase")]
+pub async fn get_history_undo(app_handle: tauri::AppHandle) -> CommandResult<Option<HistoryUndoNotice>> {
+    run_manual_session_write(move || {
+        let registry = app_handle.state::<HistoryUndoRegistry>();
+        let slot = lock_history_undo(&registry)?;
+        Ok(slot.as_ref().map(|entry| entry.notice.clone()))
+    }).await
+}
+
+#[tauri::command(rename_all = "camelCase")]
+pub async fn undo_history_mutation(app_handle: tauri::AppHandle, token: String) -> CommandResult<()> {
+    run_manual_session_write(move || {
+        let registry = app_handle.state::<HistoryUndoRegistry>();
+        let mut slot = lock_history_undo(&registry)?;
+        let entry = slot.as_ref().filter(|entry| entry.notice.token == token)
+            .ok_or_else(|| CommandError::new("HISTORY_UNDO_STALE", "This is no longer the latest history mutation."))?;
+        let mut connection = app_database(&app_handle)?;
+        let result = entry.receipt.undo(&mut connection, &chrono::Utc::now().to_rfc3339());
+        match result {
+            Ok(()) => {
+                *slot = None;
+                drop(slot);
+                invalidate_live_time_taken(&app_handle);
+                Ok(())
+            }
+            Err(error) => {
+                let retire = history_undo_conflict(&error);
+                if retire { *slot = None; }
+                drop(slot);
+                if retire { invalidate_live_time_taken(&app_handle); }
+                Err(map_history_undo_error(error))
+            }
+        }
+    }).await
+}
+
 #[tauri::command(rename_all = "camelCase")]
 pub async fn create_manual_report_session(
     app_handle: tauri::AppHandle,
@@ -1045,8 +1132,10 @@ pub async fn create_manual_report_session(
 ) -> CommandResult<ReportSessionMutationPayload> {
     let task_id = parse_task_id(&task_id)?;
     run_manual_session_write(move || {
+        let registry = app_handle.state::<HistoryUndoRegistry>();
+        let mut slot = lock_history_undo(&registry)?;
         let mut connection = app_database(&app_handle)?;
-        let session = create_history_session(
+        let (session, receipt) = create_with_undo(
             &mut connection,
             task_id,
             &started_at,
@@ -1054,7 +1143,9 @@ pub async fn create_manual_report_session(
             u64::from(duration_seconds),
             &chrono::Utc::now().to_rfc3339(),
         )
-        .map_err(map_history_mutation_error)?;
+        .map_err(map_history_undo_error)?;
+        publish_history_undo(&mut slot, receipt, "add");
+        drop(slot);
         invalidate_live_time_taken(&app_handle);
         Ok(session.into())
     })
@@ -1090,8 +1181,10 @@ pub async fn edit_report_session(
 ) -> CommandResult<ReportSessionMutationPayload> {
     let session_id = parse_session_id(&session_id)?;
     run_manual_session_write(move || {
+        let registry = app_handle.state::<HistoryUndoRegistry>();
+        let mut slot = lock_history_undo(&registry)?;
         let mut connection = app_database(&app_handle)?;
-        let session = edit_history_session(
+        let (session, receipt) = edit_with_undo(
             &mut connection,
             session_id,
             &expected_updated_at,
@@ -1101,7 +1194,9 @@ pub async fn edit_report_session(
             replace_uncertain.unwrap_or(false),
             &chrono::Utc::now().to_rfc3339(),
         )
-        .map_err(map_history_mutation_error)?;
+        .map_err(map_history_undo_error)?;
+        publish_history_undo(&mut slot, receipt, "edit");
+        drop(slot);
         invalidate_live_time_taken(&app_handle);
         Ok(session.into())
     })
@@ -1116,10 +1211,13 @@ pub async fn delete_report_session(
 ) -> CommandResult<ReportSessionMutationPayload> {
     let session_id = parse_session_id(&session_id)?;
     run_manual_session_write(move || {
+        let registry = app_handle.state::<HistoryUndoRegistry>();
+        let mut slot = lock_history_undo(&registry)?;
         let mut connection = app_database(&app_handle)?;
-        let session =
-            delete_closed_session_if_expected(&mut connection, session_id, &expected_updated_at)
-                .map_err(map_session_error)?;
+        let (session, receipt) = delete_with_undo(&mut connection, session_id, &expected_updated_at,
+            &chrono::Utc::now().to_rfc3339()).map_err(map_history_undo_error)?;
+        publish_history_undo(&mut slot, receipt, "delete");
+        drop(slot);
         invalidate_live_time_taken(&app_handle);
         Ok(session.into())
     })

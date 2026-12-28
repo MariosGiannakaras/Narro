@@ -5,6 +5,7 @@ import { listenForBoardInvalidation } from "./boardInvalidation";
 import { getTaskTimeHistory, deleteReportSession, type TaskTimeHistory, type SessionHistoryRow } from "./reportsApi";
 import { formatExactDuration } from "./taskDuration";
 import { SessionIntervalEditor } from "./SessionIntervalEditor";
+import { HistoryUndoControl } from "./HistoryUndoControl";
 import { openTaskHistoryInReports } from "./taskHistoryNavigation";
 import "./sessionHistory.css";
 
@@ -131,6 +132,10 @@ export function TaskHistoryPopover({ taskId, value, timeZone, surface, disabled 
         {onAdjustTotal && <button type="button" disabled={pending || !!edit} onClick={() => { close(); onAdjustTotal(); }}>Adjust total</button>}
         <button type="button" disabled={pending || !!edit} onClick={() => void navigate()}>View in Reports</button>
       </div>
+      <HistoryUndoControl taskId={taskId} disabled={pending || !!edit}
+        onBegin={() => { if (busy.current) return false; setBusy(true); return true; }}
+        onPendingChange={value => { if (alive.current) setBusy(value); else busy.current = value; }}
+        onCommitted={() => { if (alive.current) { setFeedback("History restored."); setReadAttempt(n => n + 1); } }} />
       {error && <div role="alert">{error} <button type="button" disabled={pending} onClick={() => setReadAttempt(n => n+1)}>Refresh</button></div>}
       {feedback && <span role="status">{feedback}</span>}
       {!history && !error && <p role="status">Loading history…</p>}

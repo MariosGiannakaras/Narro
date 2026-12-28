@@ -94,6 +94,7 @@ impl TaskSnapshot {
 #[derive(Debug)]
 pub struct HistoryUndoReceipt {
     id: SessionId,
+    committed_at: String,
     before: Option<SessionSnapshot>,
     after: Option<SessionSnapshot>,
     task_before: Option<TaskSnapshot>,
@@ -115,6 +116,9 @@ impl HistoryUndoReceipt {
             return Err(HistoryUndoError::Changed);
         }
         let version = instant(now)?;
+        if version <= instant(&self.committed_at)? {
+            return Err(HistoryUndoError::UnsafeRestore);
+        }
         for snapshot in self.before.iter().chain(self.after.iter()) {
             if snapshot.record.is_open() || version <= instant(&snapshot.record.updated_at)? {
                 return Err(HistoryUndoError::UnsafeRestore);
@@ -265,7 +269,7 @@ pub fn create_with_undo(conn: &mut Connection, task_id: TaskId, start: &str, end
     let task_before = TaskSnapshot::read(&tx, Some(task_id))?;
     let session = create_history_session_in_transaction(&tx, task_id, start, end, seconds, now)?;
     let receipt = HistoryUndoReceipt {
-        id: session.id, before: None, after: SessionSnapshot::read(&tx, session.id)?,
+        id: session.id, committed_at: now.to_owned(), before: None, after: SessionSnapshot::read(&tx, session.id)?,
         task_before, task_after: TaskSnapshot::read(&tx, Some(task_id))?,
     };
     tx.commit()?;
@@ -280,7 +284,7 @@ pub fn edit_with_undo(conn: &mut Connection, id: SessionId, expected: &str, star
     let task_before = TaskSnapshot::read(&tx, task_id)?;
     let session = edit_history_session_in_transaction(&tx, id, expected, start, end, seconds, replace_uncertain, now)?;
     let receipt = HistoryUndoReceipt {
-        id, before: Some(before), after: SessionSnapshot::read(&tx, id)?,
+        id, committed_at: now.to_owned(), before: Some(before), after: SessionSnapshot::read(&tx, id)?,
         task_before, task_after: TaskSnapshot::read(&tx, task_id)?,
     };
     tx.commit()?;
@@ -295,7 +299,7 @@ pub fn delete_with_undo(conn: &mut Connection, id: SessionId, expected: &str, no
     let task_before = TaskSnapshot::read(&tx, task_id)?;
     let session = delete_closed_session_in_transaction(&tx, id, expected, now)?;
     let receipt = HistoryUndoReceipt {
-        id, before: Some(before), after: None,
+        id, committed_at: now.to_owned(), before: Some(before), after: None,
         task_before, task_after: TaskSnapshot::read(&tx, task_id)?,
     };
     tx.commit()?;
