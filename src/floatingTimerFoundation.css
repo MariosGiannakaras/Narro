@@ -217,16 +217,21 @@
   display: contents;
 }
 
-.floating-timer-foundation__heading {
-  transition: opacity 130ms var(--motion-ease-enter);
+/* 110px including borders. Reserve a separate hit row between the title
+   and subtasks so revealing controls cannot cover the clock or shift a click. */
+.floating-timer-foundation[data-floating-expanded="false"]:has([data-floating-actions-controller]) {
+  padding-block: 5px;
 }
-
+.floating-timer-foundation[data-floating-expanded="false"] .floating-timer-foundation__content:has([data-floating-actions-controller]) {
+  grid-template-rows: 26px 32px 32px;
+  row-gap: 4px;
+}
+/* Center the resting heading in the unused space. Keep the title draggable. */
+.floating-timer-foundation[data-floating-expanded="false"][data-floating-compact-actions="false"][data-floating-resize-pending="false"] .floating-timer-foundation__content:has([data-floating-actions-controller]) .floating-timer-foundation__heading {
+  position: relative;
+  top: 16px;
+}
 .floating-timer-foundation[data-floating-expanded="false"] .floating-timer-foundation__actions-wrap {
-  position: absolute;
-  top: 10px;
-  left: 12px;
-  right: 12px;
-  height: 50px;
   display: flex;
   align-items: center;
   opacity: 0;
@@ -234,26 +239,9 @@
   transition: opacity 130ms var(--motion-ease-enter);
 }
 
-.floating-timer-foundation[data-floating-expanded="false"][data-floating-compact-actions="true"] .floating-timer-foundation__heading {
-  opacity: 0;
-  pointer-events: none;
-}
-
-.floating-timer-foundation[data-floating-expanded="false"][data-floating-compact-actions="true"] .floating-timer-foundation__actions-wrap {
+.floating-timer-foundation[data-floating-expanded="false"][data-floating-compact-actions="true"][data-floating-resize-pending="false"] .floating-timer-foundation__actions-wrap {
   opacity: 1;
   pointer-events: auto;
-}
-
-/* This later, more specific rule wins over compact hover's normal
-   action-only state after a resize starts, so source CapturePreview receives
-   the real heading and not an invisible title with action controls. */
-.floating-timer-foundation[data-floating-expanded="false"][data-floating-compact-actions="true"][data-floating-resize-pending="true"] .floating-timer-foundation__heading {
-  opacity: 1;
-  pointer-events: auto;
-}
-.floating-timer-foundation[data-floating-expanded="false"][data-floating-compact-actions="true"][data-floating-resize-pending="true"] .floating-timer-foundation__actions-wrap {
-  opacity: 0;
-  pointer-events: none;
 }
 
 .floating-timer-foundation[data-floating-expanded="false"] .floating-timer-foundation__actions {
@@ -265,58 +253,6 @@
   border-bottom: 0;
 }
 
-.floating-timer-foundation__action-label {
-  display: none;
-}
-
-.floating-timer-foundation[data-floating-expanded="false"] .floating-timer-foundation__actions > .overlay-anchor {
-  position: relative;
-}
-
-.floating-timer-foundation[data-floating-expanded="false"] .floating-timer-foundation__action {
-  position: absolute;
-  top: 0;
-  left: 50%;
-  transform: translateX(-50%);
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  gap: 5px;
-  white-space: nowrap;
-}
-
-.floating-timer-foundation[data-floating-expanded="false"] .floating-timer-foundation__action svg {
-  flex: none;
-}
-
-.floating-timer-foundation[data-floating-expanded="false"] .floating-timer-foundation__action:is(:hover, :focus-visible):not(:disabled) {
-  width: max-content;
-  padding: 0 7px;
-  border-radius: 16px;
-}
-
-.floating-timer-foundation[data-floating-expanded="false"] .floating-timer-foundation__action:is(:hover, :focus-visible):not(:disabled) .floating-timer-foundation__action-label {
-  display: inline;
-  font-size: var(--font-size-metadata);
-  line-height: 1;
-}
-
-.floating-timer-foundation__drag-handle {
-  position: absolute;
-  top: 34px;
-  left: 3px;
-  width: 7px;
-  height: 2px;
-  border-radius: 1px;
-  background: var(--color-text-secondary);
-  opacity: 0;
-  transition: opacity 130ms var(--motion-ease-enter);
-}
-
-.floating-timer-foundation[data-floating-compact-actions="true"] .floating-timer-foundation__drag-handle {
-  opacity: 1;
-}
-
 .floating-timer-foundation[data-floating-expanded="false"] .floating-timer-foundation__notes,
 .floating-timer-foundation[data-floating-expanded="false"] .floating-timer-foundation__action-status {
   display: none;
@@ -324,7 +260,6 @@
 
 @media (prefers-reduced-motion: reduce) {
   .floating-timer-foundation__heading,
-  .floating-timer-foundation__drag-handle,
   .floating-timer-foundation__actions-wrap {
     transition-duration: 1ms;
   }

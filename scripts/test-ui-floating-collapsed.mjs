@@ -1,4 +1,6 @@
 import fs from "node:fs";
+import vm from "node:vm";
+import ts from "typescript";
 
 const read = (path) => fs.readFileSync(path, "utf8");
 const invariant = (condition, message) => {
@@ -120,6 +122,44 @@ invariant(fixture.includes('requestedState === "time-up-compact"')
   && validator.includes('contract.timeUpLabelFits')
   && validator.includes('contract.timeUpLabelText === "Time\'s Up"'),
   "Finding35 must exercise visible nonclipped status in compact/expanded Edge captures");
+// Exercise the real key handler, including browser Tab admission after Escape.
+const keys = foundation.split("onKeyDown={(event) => {")[1].split("onBlurCapture=")[0].trim();
+const keyScript = ts.transpileModule("((event) => {" + keys.slice(0, -1) + ")", {
+  compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None },
+}).outputText;
+let focused = false, hovered = true, prevented = false;
+const heading = { focus() { focused = true; } };
+const context = {
+  expanded: false, resizePending: false, compactActionsVisible: true,
+  flushSync: callback => callback(),
+  setCompactFocused: value => { context.compactActionsVisible = value; },
+  setCompactHovered: value => { hovered = value; },
+};
+const keyDown = vm.runInNewContext(keyScript, context);
+const escape = {
+  key: "Escape", target: { closest: () => true }, currentTarget: { querySelector: () => heading },
+  preventDefault: () => { prevented = true; }, stopPropagation: () => {},
+};
+keyDown({ ...escape, defaultPrevented: true });
+keyDown({ ...escape, target: { closest: () => false } });
+invariant(!prevented && !focused, "Escape in another editor must remain local");
+keyDown(escape);
+invariant(prevented && focused && !hovered && !context.compactActionsVisible, "Escape must dismiss and focus the heading");
+keyDown({ ...escape, target: heading, key: "Tab" });
+invariant(context.compactActionsVisible, "Tab must restore keyboard access after dismissal");
+
+const compactRows = css.match(/grid-template-rows: (26)px (32)px (32)px;\s*row-gap: (4)px;/);
+invariant(compactRows && compactRows.slice(1, 4).reduce((sum, n) => sum + Number(n), 0)
+  + 2 * Number(compactRows[4]) + 2 * (5 + 1) === 110,
+  "heading, six actions and subtask controls must fit the native summary height");
+invariant(!css.includes('[data-floating-compact-actions="true"] .floating-timer-foundation__heading')
+  && !foundation.includes("__drag-handle") && foundation.includes('event.key === "Escape"')
+  && foundation.includes('event.key === "Tab"') && foundation.includes("heading.focus("),
+  "hover and keyboard must retain the title and clock, Escape returns to the heading");
+const floatingButtons = read("src/FocusLiveActions.tsx").split('aria-label="Floating Timer actions">')[1].split("</div>")[0];
+invariant([...floatingButtons.matchAll(/action="([\w-]+)"/g)].map(match => match[1]).filter(x => x !== "extend").join(",")
+  === "break,notes,pause-resume,skip,done,return-to-panel",
+  "D02 button order must also be keyboard order");
 invariant(css.includes("height: 110px"), "collapsed surface must retain 110px product height");
 invariant(css.includes("border-radius: 16px"), "collapsed shell must use the calibrated 15-17px source family");
 invariant(css.includes("grid-template-columns: minmax(0, 1fr) 10ch"), "fixed compact timer accommodates signed HH:MM:SS");

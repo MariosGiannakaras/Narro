@@ -157,7 +157,6 @@ function FloatingActionIcon({ kind }: { kind: FloatingActionIconKind }) {
 type FloatingActionButtonProps = {
   action: string;
   label: string;
-  pillLabel?: string;
   icon: FloatingActionIconKind;
   disabled?: boolean;
   expanded?: boolean;
@@ -168,7 +167,6 @@ type FloatingActionButtonProps = {
 function FloatingActionButton({
   action,
   label,
-  pillLabel = label,
   icon,
   disabled = false,
   expanded,
@@ -187,7 +185,6 @@ function FloatingActionButton({
         onClick={onClick}
       >
         <FloatingActionIcon kind={icon} />
-        <span className="floating-timer-foundation__action-label" aria-hidden="true">{pillLabel}</span>
       </button>
     </Tooltip>
   );
@@ -651,7 +648,6 @@ export function FocusLiveActions({
           <FloatingActionButton
             action="break"
             label="Start break"
-            pillLabel="Break"
             icon="break"
             align="start"
             disabled={busy || !state.breakEnabled || defaultBreakMs === null}
@@ -675,7 +671,6 @@ export function FocusLiveActions({
             <FloatingActionButton
               action="extend"
               label="Extend timer"
-              pillLabel="Extend"
               icon="extend"
               disabled={busy}
               onClick={() => void run("extend", extendTimer, "Timer extended into overtime.")}
@@ -692,7 +687,6 @@ export function FocusLiveActions({
           <FloatingActionButton
             action="skip"
             label="Skip task"
-            pillLabel="Skip"
             icon="skip"
             disabled={busy || !state.skipEnabled}
             onClick={() => void handleSkip()}
@@ -700,7 +694,6 @@ export function FocusLiveActions({
           <FloatingActionButton
             action="done"
             label="Complete task"
-            pillLabel="Done"
             icon="done"
             disabled={busy || !state.doneEnabled || doneSettingsPending}
             onClick={() => void handleDone()}
@@ -708,7 +701,6 @@ export function FocusLiveActions({
           <FloatingActionButton
             action="return-to-panel"
             label="Return to Focus Panel"
-            pillLabel="Focus"
             icon="return"
             align="end"
             disabled={transitionPending || !onReturnToPanel}

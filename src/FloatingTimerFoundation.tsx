@@ -410,6 +410,21 @@ export function FloatingTimerFoundation({
       onPointerEnter={() => setCompactHovered(true)}
       onPointerLeave={() => setCompactHovered(false)}
       onFocusCapture={() => setCompactFocused(true)}
+      onKeyDown={(event) => {
+        if (expanded || resizePending || event.defaultPrevented) return;
+        const heading = event.currentTarget.querySelector<HTMLElement>(".floating-timer-foundation__heading");
+        if (event.key === "Escape" && compactActionsVisible && heading
+          && (event.target === heading || (event.target as Element).closest("[data-floating-actions-controller]"))) {
+          event.preventDefault();
+          event.stopPropagation();
+          heading.focus({ preventScroll: true });
+          setCompactFocused(false);
+          setCompactHovered(false);
+        } else if (event.key === "Tab" && !event.shiftKey && event.target === heading && !compactActionsVisible) {
+          // Restore the tab stops before the browser chooses the next target after Escape.
+          flushSync(() => setCompactFocused(true));
+        }
+      }}
       onBlurCapture={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget)) setCompactFocused(false);
       }}
@@ -492,10 +507,6 @@ export function FloatingTimerFoundation({
               onCompletionSuccess={onCompletionSuccess}
             />
           </div>
-        ) : null}
-
-        {liveTask && timer && !expanded ? (
-          <span className="floating-timer-foundation__drag-handle" data-tauri-drag-region="true" aria-hidden="true" />
         ) : null}
 
         {liveTask ? (
