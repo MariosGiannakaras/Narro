@@ -251,7 +251,7 @@ pub(crate) fn set_task_time_taken_in_transaction(
 ) -> Result<TaskRecord, TaskMetadataError> {
     validate_timestamp(now)?;
     let desired = i64::from(input.total_seconds);
-    validate_task_context(conn, id, true)?;
+    let current = validate_task_context(conn, id, true)?;
     let persisted = persisted_work_seconds(conn, id)?;
     let adjustment = desired
         .checked_sub(persisted)
@@ -267,6 +267,9 @@ pub(crate) fn set_task_time_taken_in_transaction(
         return Err(TaskMetadataError::ArchivedTask(id));
     }
 
+    crate::persistence::time_adjustments::annotate_adjustment(
+        conn, id, current.manual_time_adjustment_seconds, adjustment, now, "manual",
+    )?;
     get_task(conn, id).map_err(TaskMetadataError::from)
 }
 

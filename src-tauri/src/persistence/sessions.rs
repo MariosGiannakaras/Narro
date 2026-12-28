@@ -602,6 +602,7 @@ pub fn create_manual_work_session(
 fn preserve_nonnegative_time_taken_after_history_mutation(
     conn: &Connection,
     session: &SessionRecord,
+    now: &str,
 ) -> Result<(), SessionStoreError> {
     if session.kind != SessionKind::Work {
         return Ok(());
@@ -630,6 +631,9 @@ fn preserve_nonnegative_time_taken_after_history_mutation(
         conn.execute(
             "UPDATE tasks SET manual_time_adjustment_seconds = ?1 WHERE id = ?2",
             params![-persisted, task_id.to_string()],
+        )?;
+        crate::persistence::time_adjustments::annotate_adjustment(
+            conn, task_id, adjustment, -persisted, now, "history_floor",
         )?;
     }
     Ok(())
@@ -680,7 +684,7 @@ pub fn edit_closed_session_if_expected(
         });
     }
 
-    preserve_nonnegative_time_taken_after_history_mutation(&tx, &current)?;
+    preserve_nonnegative_time_taken_after_history_mutation(&tx, &current, now)?;
     let updated = load_session(&tx, id)?;
     tx.commit()?;
     Ok(updated)
@@ -712,7 +716,7 @@ pub fn delete_closed_session_if_expected(
         });
     }
 
-    preserve_nonnegative_time_taken_after_history_mutation(&tx, &current)?;
+    preserve_nonnegative_time_taken_after_history_mutation(&tx, &current, &chrono::Utc::now().to_rfc3339())?;
     tx.commit()?;
     Ok(current)
 }

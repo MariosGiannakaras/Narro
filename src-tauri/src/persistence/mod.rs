@@ -17,6 +17,7 @@ pub mod sleep_accounting;
 pub mod subtask_board;
 pub mod subtasks;
 pub mod task_estimate_edit;
+pub mod time_adjustments;
 pub mod task_identity;
 pub mod task_metadata;
 pub mod task_schedule_edit;
@@ -100,6 +101,7 @@ fn migrations() -> Migrations<'static> {
             "../../migrations/0012_post_completion_break.sql"
         )),
         M::up(include_str!("../../migrations/0013_original_estimate.sql")),
+        M::up(include_str!("../../migrations/0014_time_adjustments.sql")),
     ])
 }
 
@@ -205,6 +207,43 @@ mod tests {
             .expect("ordinal column");
         assert_eq!(count, 1);
         run_migrations(&mut conn).expect("repeated migration should succeed without errors");
+    }
+
+    #[test]
+    fn adjustment_migration_keeps_undated_balance_and_signed_changes() {
+        use crate::domain::ids::TaskId;
+        use crate::persistence::time_adjustments::{adjustments_for_task, annotate_adjustment};
+        let mut conn = Connection::open_in_memory().unwrap();
+        configure_connection(&conn).unwrap();
+        migrations().to_version(&mut conn, 12).unwrap();
+        insert_list(&conn, "inbox");
+        let task = TaskId::generate();
+        insert_task(&conn, &task.to_string(), "inbox");
+        conn.execute("UPDATE tasks SET manual_time_adjustment_seconds = -60 WHERE id = ?1", [task.to_string()]).unwrap();
+        run_migrations(&mut conn).unwrap();
+        let initial = adjustments_for_task(&conn, task).unwrap();
+        assert_eq!(initial.len(), 1);
+        assert_eq!(initial[0].delta_seconds(), -60);
+        assert_eq!(initial[0].occurred_at, None);
+        assert_eq!(initial[0].provenance, "legacy_balance");
+        {
+            let tx = conn.transaction().unwrap();
+            tx.execute("UPDATE tasks SET manual_time_adjustment_seconds = 30 WHERE id = ?1", [task.to_string()]).unwrap();
+            annotate_adjustment(&tx, task, -60, 30, NOW, "manual").unwrap();
+            tx.commit().unwrap();
+        }
+        {
+            let tx = conn.transaction().unwrap();
+            tx.execute("UPDATE tasks SET manual_time_adjustment_seconds = -5 WHERE id = ?1", [task.to_string()]).unwrap();
+            assert!(annotate_adjustment(&tx, task, 30, -5, "invalid", "manual").is_err());
+            // Drop rolls back the task balance and event together.
+        }
+        run_migrations(&mut conn).unwrap();
+        let history = adjustments_for_task(&conn, task).unwrap();
+        assert_eq!(history.len(), 2);
+        assert_eq!(history[1].delta_seconds(), 90);
+        assert_eq!(history[1].occurred_at.as_deref(), Some(NOW));
+        assert_eq!(history.iter().map(|event| event.delta_seconds()).sum::<i128>(), 30);
     }
 
     #[test]
