@@ -781,7 +781,8 @@ Do **not** analyze/fix findings opportunistically while the capture campaign is 
 - [ ] W2 · Compact Timer, Panel and Motion v4. V05–V06.
   - [x] [W2 D02](https://github.com/MariosGiannakaras/Narro/commit/f5236cc97da559deca69c9e03c939128b8b55930) source · Explicit six-slot action row with persistent heading and keyboard return. Local checks passed.
   - [x] D01/D03 · [W2 Timer geometry](https://github.com/MariosGiannakaras/Narro/commit/939b673c4813bfbed3b5c19ab787a8d523ffca51) source for 56/110/300 px, temporary lift, keyboard and Motion v4 source bounds.
-  - [ ] W2 · Check queue, Notes draft and interrupted transitions before W4 physical V05–V06.
+  - [x] [W2 Panel and Notes](https://github.com/MariosGiannakaras/Narro/commit/c11ae3d9f125a292782b01c9e19f8d3eeea82e7f) source · Today denominator, eligible Next recheck, separate heading and actions, collapsible metrics, drafts and interrupted Notes requests.
+  - [ ] Integrate with W3 and verify native and visual behavior in W4, including V05–V06.
 - [ ] W3 · Home, Board, inline editing, Settings, Search and Reports. V07–V09.
 - [ ] W4 · Integrated Windows paths A/B, local once-only recurrence V10, evidence, candidate and final report.
 
