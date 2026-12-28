@@ -117,7 +117,7 @@ const scheduledTask = task(scheduledId, "Client follow-up call", workId, "Work",
 const doneTask = task("21111111-1111-4111-8111-111111111115", "Confirm morning agenda", workId, "Work", "#48d6c5", {
   estSeconds: 1200,
   timeTakenSeconds: "1260",
-  completedAt: "2026-09-13T08:50:00Z",
+  completedAt: "2026-09-12T08:50:00Z",
 });
 
 // Exercise the actual committed-success view with authoritative metric variants.
@@ -271,6 +271,10 @@ flushSync(() => {
     />,
   );
 });
+
+// Metric geometry is measured explicitly in its expanded state.
+const details = document.querySelector<HTMLDetailsElement>(".focus-panel__time-details");
+if (details) details.open = true;
 
 if (scenario === "selector-open") {
   const trigger = document.querySelector<HTMLButtonElement>('[data-focus-list-selector="true"]');
@@ -463,7 +467,7 @@ if (scenario === "live-actions-focus" || focusDoneEdge) {
       }
     }
     if (getComputedStyle(rail).opacity === "1"
-      && getComputedStyle(heading).opacity === "0") break;
+      && getComputedStyle(heading).opacity === "1") break;
     await new Promise<void>(resolve => window.setTimeout(resolve, 40));
   }
   const cardAfter = liveCard.getBoundingClientRect();
@@ -486,10 +490,11 @@ if (scenario === "live-actions-focus" || focusDoneEdge) {
     !liveCard.matches(":focus-within") ? "card-focus-within-not-matched" : null,
     getComputedStyle(rail).pointerEvents !== "auto" ? `action-rail-pointer-events=${getComputedStyle(rail).pointerEvents}` : null,
     getComputedStyle(rail).opacity !== "1" ? `action-rail-opacity=${getComputedStyle(rail).opacity}` : null,
-    getComputedStyle(heading).opacity !== "0" ? `heading-opacity=${getComputedStyle(heading).opacity}` : null,
+    getComputedStyle(heading).opacity !== "1" ? `heading-opacity=${getComputedStyle(heading).opacity}` : null,
     !label || label.getClientRects().length === 0 ? "focused-label-not-visible" : null,
     Math.abs(cardAfter.height - cardBefore.height) > 1
       ? `live-card-height-shift=${(cardAfter.height - cardBefore.height).toFixed(2)}px` : null,
+    heading.getBoundingClientRect().bottom > railAfter.top + 1 ? "actions-overlap-live-title" : null,
     Math.abs(railAfter.width - railBefore.width) > 1
       ? `action-rail-width-shift=${(railAfter.width - railBefore.width).toFixed(2)}px` : null,
     Math.abs(railAfter.top - railBefore.top) > 1

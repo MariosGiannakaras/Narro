@@ -1,6 +1,6 @@
 import { ActionIcon } from "./ActionIcon";
 import { listen } from "@tauri-apps/api/event";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { formatInvokeError } from "./diagnosticApi";
 import type { FocusCompletionSuccessState } from "./FocusCompletionSuccess";
 import { createFocusActionGate, type FocusMutationAction } from "./focusActionGate";
@@ -61,6 +61,7 @@ type FocusLiveActionsProps = {
   onReturnToPanel?: () => void;
   transitionPending?: boolean;
   presentationActive?: boolean;
+  floatingExpanded?: boolean;
   onEnsureNotesVisible?: () => boolean | Promise<boolean>;
   onCompletionSuccess?: (state: FocusCompletionSuccessState, board?: ListBoardSnapshot | null) => void;
   onAutomaticAdvance?: (state: FocusAutomaticAdvanceState | null, feedback?: string, failure?: string) => void;
@@ -202,6 +203,7 @@ export function FocusLiveActions({
   onReturnToPanel,
   transitionPending = false,
   presentationActive = true,
+  floatingExpanded,
   onEnsureNotesVisible,
   onCompletionSuccess,
   onAutomaticAdvance,
@@ -425,6 +427,34 @@ export function FocusLiveActions({
     }
   };
 
+  const notesRequest = useRef(0);
+  useLayoutEffect(() => {
+    if (floatingExpanded === false) {
+      notesRequest.current += 1;
+      setNotesExpanded(false);
+    }
+  }, [floatingExpanded]);
+  useLayoutEffect(() => {
+    return () => { notesRequest.current += 1; };
+  }, [task.id, presentationActive]);
+
+  const openNotes = async () => {
+    if (busy) {
+      setStatus("Notes are unavailable while another Focus action is in progress.");
+      return;
+    }
+    const request = ++notesRequest.current;
+    setStatus(null);
+    try {
+      const accepted = onEnsureNotesVisible ? await onEnsureNotesVisible() : true;
+      if (request !== notesRequest.current) return;
+      if (accepted) setNotesExpanded(true);
+      else setStatus("Notes could not be opened while the Floating Timer is changing size.");
+    } catch (failure) {
+      if (request === notesRequest.current) fail(failure);
+    }
+  };
+
   shortcutHandlerRef.current = (shortcut: InAppShortcut) => {
     if (!isFocusActionShortcut(shortcut)) return;
     setError(null);
@@ -467,21 +497,7 @@ export function FocusLiveActions({
         void handleDone();
         return;
       case "notes":
-        if (busy) {
-          setStatus("Notes are unavailable while another Focus action is in progress.");
-          return;
-        }
-        setStatus(null);
-        if (!onEnsureNotesVisible) {
-          setNotesExpanded(true);
-          return;
-        }
-        void Promise.resolve(onEnsureNotesVisible())
-          .then((accepted) => {
-            if (accepted) setNotesExpanded(true);
-            else setStatus("Notes could not be opened while the Floating Timer is changing size.");
-          })
-          .catch((failure: unknown) => fail(failure));
+        void openNotes();
         return;
     }
   };
@@ -555,16 +571,19 @@ export function FocusLiveActions({
     >
       {!floating ? (
         <>
-          <FocusLiveMetrics
-            task={task}
-            target={target}
-            timer={timer}
-            fixtureMode={fixtureMode}
-            fixtureEditor={fixtureMetricEditor}
-            interactionBlocked={busy}
-            hideTaskTimes={hideTaskTimes}
-            onTimerPayload={applyPayload}
-          />
+          <details className="focus-panel__time-details">
+            <summary className="type-metadata">Time details</summary>
+            <FocusLiveMetrics
+              task={task}
+              target={target}
+              timer={timer}
+              fixtureMode={fixtureMode}
+              fixtureEditor={fixtureMetricEditor}
+              interactionBlocked={busy}
+              hideTaskTimes={hideTaskTimes}
+              onTimerPayload={applyPayload}
+            />
+          </details>
 
           {/* Keep the draft with its work task while Break owns the card. */}
           <div hidden={timerState === "break"} inert={timerState === "break"}>
@@ -661,10 +680,7 @@ export function FocusLiveActions({
             disabled={busy}
             onClick={() => {
               if (notesExpanded) { setNotesExpanded(false); return; }
-              if (!onEnsureNotesVisible) { setNotesExpanded(true); return; }
-              void Promise.resolve(onEnsureNotesVisible())
-                .then((accepted) => { if (accepted) setNotesExpanded(true); })
-                .catch((failure: unknown) => fail(failure));
+              void openNotes();
             }}
           />
           {state.extendEnabled ? (

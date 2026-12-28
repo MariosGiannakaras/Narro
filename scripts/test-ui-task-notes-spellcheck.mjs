@@ -28,7 +28,7 @@ for (const [haystack, needle, label] of [
   [richEditor, "contentEditable={!pending}", "editable Notes contentEditable binding"],
   [richEditor, "spellCheck", "native user-agent spellcheck hint"],
   [richEditor, 'data-task-note-control="editor"', "production Notes editor marker"],
-  [richEditor, "onSave(editorDocument(root));", "unchanged structural NoteDocument serialization boundary"],
+  [richEditor, "onSave(editorDocument(root), () => {", "unchanged structural NoteDocument serialization boundary"],
   [packageJson, '"test:ui-task-notes-spellcheck": "node scripts/test-ui-task-notes-spellcheck.mjs"', "spellcheck preflight script"],
   [packageJson, "validate-task-note-spellcheck-captures.mjs", "captured DOM spellcheck validator"],
 ]) {

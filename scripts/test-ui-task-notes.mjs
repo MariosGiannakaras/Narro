@@ -126,3 +126,56 @@ if (boardNoteLockCount < 3) {
 }
 
 console.log("Task Notes persistence, rich editor/viewer, and interaction contract checks passed.");
+
+// Run the same in-memory draft implementation used by Board, Focus and Timer.
+const { default: ts } = await import("typescript");
+const { default: assert } = await import("node:assert/strict");
+const source = ts.transpileModule(read("src/noteDraft.ts"), {
+  compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext },
+}).outputText;
+const { openNoteDraft, beginNoteWrite, endNoteWrite, readTitleDraft, editTitleDraft, finishTitleDraft } = await import("data:text/javascript;base64," + Buffer.from(source).toString("base64"));
+const saved = { blocks: [] };
+const rich = { blocks: [{ kind: "paragraph", runs: [{ text: "Δοκιμή", bold: true }] }] };
+const panelDraft = openNoteDraft("a", null, saved);
+panelDraft.detach(() => assert.fail("clean editor must not serialize"));
+panelDraft.markChanged();
+panelDraft.detach(() => rich);
+assert.equal(openNoteDraft("b", null, saved).restored, false);
+const timerDraft = openNoteDraft("a", null, saved);
+assert.deepEqual(timerDraft.document, rich);
+assert.equal(timerDraft.conflict, false);
+const stale = openNoteDraft("a", "changed-externally", saved);
+assert.equal(stale.conflict, true);
+stale.acceptVersion();
+stale.detach(() => rich);
+const reopened = openNoteDraft("a", "changed-externally", saved);
+assert.equal(reopened.conflict, false);
+assert.equal(beginNoteWrite("a"), true);
+assert.equal(beginNoteWrite("a"), false);
+assert.equal(beginNoteWrite("b"), true);
+endNoteWrite("b");
+endNoteWrite("a");
+assert.equal(beginNoteWrite("a"), true);
+endNoteWrite("a");
+reopened.markChanged();
+reopened.detach(() => rich);
+const later = openNoteDraft("a", "changed-externally", saved);
+later.markChanged();
+later.detach(() => saved);
+reopened.finish();
+assert.equal(openNoteDraft("a", "changed-externally", saved).document, saved);
+assert.equal(openNoteDraft("a", "changed-externally", saved).restored, true);
+later.finish();
+later.detach(() => assert.fail("unmount cannot resurrect a committed draft"));
+assert.equal(openNoteDraft("a", "new-version", rich).restored, false);
+console.log("Rich draft handoff, identity, conflicts, delayed save, and write exclusion passed.");
+
+editTitleDraft("a", "One", "Draft");
+assert.deepEqual(readTitleDraft("a", "One"), { text: "Draft", conflict: false });
+assert.deepEqual(readTitleDraft("b", "Two"), { text: "Two", conflict: false });
+assert.deepEqual(readTitleDraft("a", "New"), { text: "Draft", conflict: true });
+editTitleDraft("a", "New", "Second draft");
+finishTitleDraft("a", "Draft");
+assert.equal(readTitleDraft("a", "New").text, "Second draft");
+finishTitleDraft("a", "Second draft");
+assert.equal(readTitleDraft("a", "Final").text, "Final");

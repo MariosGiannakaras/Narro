@@ -71,7 +71,7 @@ function harness({ snapshot, start } = {}) {
     timerProjectionRef: { current: null },
     useCallback: (callback) => callback,
     setTimerProjection: (next) => { calls.projected.push(next); },
-    setCompletionSuccess: (value) => { if (value === null) calls.cleared++; },
+    setCompletionSuccess: (value) => { if (value === null) calls.cleared++; else calls.updated = value; },
     setPanelRefreshKey: (callback) => callback(0),
     setTimerRefreshKey: (callback) => callback(0),
     setShortcutStatus: (value) => calls.statuses.push(value),
@@ -118,6 +118,8 @@ for (const candidate of [null, { id: "other", title: "Next" }, { id: "task-next"
   await handlers.startNextTaskFromSuccess();
   assert.equal(calls.start, 0);
   assert.match(calls.errors.at(-1), /queue changed/);
+  assert.equal(calls.updated.nextTask?.id, candidate?.id);
+  assert.equal(calls.updated.nextTask?.title, candidate?.title);
   assert.equal(calls.cleared, 0);
 }
 // Next Task excludes itself AND competing Break through committed timer

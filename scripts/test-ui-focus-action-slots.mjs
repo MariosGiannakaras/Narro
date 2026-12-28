@@ -102,16 +102,13 @@ invariant(panelSource.includes('onFocusCapture={(event) => {')
   && panelSource.includes('onBlurCapture={(event) => {')
   && panelSource.includes('event.currentTarget.dataset.focusActionsKeyboard = "true"')
   && panelSource.includes('delete event.currentTarget.dataset.focusActionsKeyboard')
-  && panelCss.includes('.focus-panel__live-card[data-focus-actions-keyboard="true"] .focus-panel__live-heading')
   && panelCss.includes('.focus-panel__live-card[data-focus-actions-keyboard="true"] .focus-panel__live-actions'),
-  "B49 keyboard action reveal must use explicit focus state in addition to CSS pseudo-classes");
-invariant(panelCss.includes('.focus-panel__live-card:focus-within .focus-panel__live-heading')
-  && panelCss.includes('.focus-panel__live-card:focus-within .focus-panel__live-actions'),
-  "B49 keyboard focus must reveal heading-swap without depending solely on Edge dynamic :has invalidation");
-invariant(panelCss.includes('position: absolute;') && panelCss.includes('pointer-events: none;')
-  && panelCss.includes('.focus-panel__live-action-label { display: none;'),
-  "B49 action rail must be overlaid, not an always-visible second row");
-invariant(panelCss.includes('width: calc(100% - 2 * var(--space-3))')
+  "Keyboard focus reveals the controls");
+const liveRail = panelCss.split(".focus-panel__live-actions {")[1].split("}")[0];
+invariant(liveRail.includes("order: -1") && !liveRail.includes("absolute")
+  && liveRail.includes("pointer-events: none") && !panelCss.includes(".focus-panel__live-heading { opacity: 0"),
+  "The reserved action rail must preserve the title and time");
+invariant(liveRail.includes("width: 100%")
   && panelCss.includes('grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr) minmax(0, 1.4fr) minmax(0, 0.85fr) minmax(0, 1fr);'),
   "B49 preserves five stable Focus action hit slots");
 invariant(panelCss.includes("@media (prefers-reduced-motion: reduce)"),
@@ -126,7 +123,7 @@ invariant(focusedFixture.includes('const tooltipDeadline = performance.now() + 2
 
 invariant(focusedFixture.includes("revealDeadline = performance.now() + 1_500")
   && focusedFixture.includes('getComputedStyle(rail).opacity !== "1"')
-  && focusedFixture.includes('getComputedStyle(heading).opacity !== "0"'),
+  && focusedFixture.includes('getComputedStyle(heading).opacity !== "1"'),
   "B49 Edge capture must await the same strict final visual state, not sample transition mid-frame");
 const focusedCapture = read("scripts/capture-focus-panel-fixtures.ps1");
 const cdpCapture = read("scripts/capture-focus-action-cdp.mjs");

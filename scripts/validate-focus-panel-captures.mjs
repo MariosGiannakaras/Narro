@@ -113,7 +113,9 @@ function validateSharedDom(dom, label) {
   invariant(dom.includes('aria-label="Home"'), `${label} Home quick control is missing`);
   invariant(dom.includes('aria-label="Compact view"'), `${label} compact quick control is missing`);
   invariant(dom.includes("Est: 2hr 10min"), `${label} aggregate EST is missing`);
-  invariant(dom.includes("1/5 Done"), `${label} completion count is missing`);
+  invariant(dom.includes("0/4 Done") && dom.includes('aria-valuetext="0 of 4 done"'),
+    `${label} previous-day history must stay outside Today progress`);
+  invariant(dom.includes("Up next · 2"), `${label} eligible queue count must exclude the active and scheduled tasks`);
   invariant(dom.includes('data-focus-live-card="true"'), `${label} active live card is missing`);
   invariant(dom.includes("Prepare BFCM strategy"), `${label} active task title is missing`);
   invariant(dom.includes('data-focus-live-timer="true"'), `${label} authoritative live timer marker is missing`);
@@ -229,8 +231,8 @@ for (const theme of ["light", "dark"]) {
   invariant(dom.includes('data-focus-metrics-editable="false"'), `${label} running metrics must remain read-only`);
   invariant(dom.includes('data-focus-metric-control="display"'), `${label} running metric display marker is missing`);
   invariant(!dom.includes('data-focus-metric-control="input"'), `${label} running fixture must not expose a metric input`);
-  invariant(dom.includes(">1:00:00<"), `${label} live EST display value is missing`);
-  invariant(dom.includes(">0:22:00<"), `${label} live Time Taken display value is missing`);
+  invariant(dom.includes(">01:00:00<"), `${label} live EST display value is missing`);
+  invariant(dom.includes(">00:22:00<"), `${label} live Time Taken display value is missing`);
   invariant(dom.includes(">Pause<"), `${label} Pause action label is missing for running fixture`);
 
   const contract = readContract(dom, label);
@@ -253,7 +255,7 @@ for (const theme of ["light", "dark"]) {
   invariant(dom.includes('aria-label="Cancel EST edit"'), `${label} paused metric cancel accessible name is missing`);
   invariant(dom.includes('data-focus-metric-control="save"'), `${label} paused metric save control is missing`);
   invariant(dom.includes('aria-label="Save EST"'), `${label} paused metric save accessible name is missing`);
-  invariant(dom.includes('aria-label="Edit Time Taken: 0:22:00"'), `${label} paused Time Taken edit affordance is missing`);
+  invariant(dom.includes('aria-label="Edit Time Taken: 00:22:00"'), `${label} paused Time Taken edit affordance is missing`);
   invariant(dom.includes(">Resume<"), `${label} Resume action label is missing for paused fixture`);
 
   const contract = readContract(dom, label);

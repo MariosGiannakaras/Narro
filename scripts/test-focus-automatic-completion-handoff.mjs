@@ -7,7 +7,7 @@ const actionSource = fs.readFileSync("src/FocusLiveActions.tsx", "utf8");
 const panelSource = fs.readFileSync("src/FocusPanel.tsx", "utf8");
 const panelCss = fs.readFileSync("src/focusPanel.css", "utf8");
 const start = actionSource.indexOf("  const handleDone = async () => {");
-const end = actionSource.indexOf("\n  shortcutHandlerRef.current =", start);
+const end = actionSource.indexOf("\n  const notesRequest =", start);
 assert(start >= 0 && end > start, "actual Focus completion handler unavailable");
 const actual = ts.transpileModule(
   actionSource.slice(start, end) + "\nhandleDone;",
@@ -167,6 +167,36 @@ for (const text of [
 assert(!actionSource.includes("onAutomaticAdvance?.(advance);\n      setNotesExpanded(false);"),
   "completed timer publication must not precede the parent pending screen");
 assert(panelCss.includes(".focus-panel__live-card--advancing { min-height: 210px; pointer-events: none; }")
-  && panelCss.includes('.focus-panel__live-card[data-focus-live-card="true"]:hover .focus-panel__live-heading,'),
+  && panelCss.includes('.focus-panel__live-heading { min-height: 1.5rem; opacity: 1; }'),
   "pending card must retain full height and not hide its status heading on hover");
 console.log("RA02 real Focus Done handler: completion/next/refresh ordering and parent visual guard PASS");
+
+// A pending expand belongs to the active task and presentation only.
+const notesEnd = actionSource.indexOf("\n  shortcutHandlerRef.current =", end);
+assert(notesEnd > end);
+const notesHandler = ts.transpileModule(actionSource.slice(end, notesEnd) + "\nopenNotes;", {
+  compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None },
+}).outputText;
+for (const outcome of ["approved", "interrupted", "stale-error", "rejected"]) {
+  const opening = deferred();
+  const shown = [], errors = [], statuses = [];
+  let invalidate;
+  const open = vm.runInNewContext(notesHandler, {
+    busy: false, task: { id: "original" }, presentationActive: true, floatingExpanded: false,
+    useRef: current => ({ current }),
+    useLayoutEffect: run => { invalidate = run(); },
+    onEnsureNotesVisible: () => opening.promise,
+    setStatus: value => statuses.push(value),
+    setNotesExpanded: value => shown.push(value),
+    fail: error => errors.push(error),
+  });
+  const result = open();
+  if (outcome === "interrupted" || outcome === "stale-error") invalidate();
+  if (outcome === "stale-error") opening.reject(new Error("superseded"));
+  else opening.resolve(outcome !== "rejected");
+  await result;
+  assert.deepEqual(shown, outcome === "approved" ? [false, true] : [false]);
+  assert.equal(errors.length, 0);
+  assert.equal(statuses.filter(Boolean).length, outcome === "rejected" ? 1 : 0);
+}
+console.log("Notes expansion rejects stale task and presentation callbacks.");

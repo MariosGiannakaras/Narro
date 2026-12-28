@@ -548,6 +548,7 @@ export function FloatingTimerFoundation({
               transitionPending={transitionPending || resizePending}
               presentationActive={presentationActive}
               onReturnToPanel={onReturnToPanel}
+              floatingExpanded={expanded}
               onEnsureNotesVisible={() => requestExpanded(true)}
               onTimerPayload={(payload) => {
                 setTimer((current) => applyTimerSessionProjection(current, payload));

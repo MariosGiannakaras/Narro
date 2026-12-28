@@ -145,7 +145,7 @@ for (const [haystack, needle, label] of [
   [panel, 'data-focus-group="done"', "done group"],
   [panel, '{scheduledTasks.length} Scheduled {scheduledTasks.length === 1 ? "task" : "tasks"}', "scheduled count heading"],
   [panel, '{doneTasks.length + doneBreaks.length} Done', "Done display includes real completed task rows plus persisted Break history rows"],
-  [panel, 'const totalCount = board.today.count + board.done.count;', "Break history never changes the authoritative task progress denominator"],
+  [panel, 'const totalCount = todayDone + Math.max(0, board.today.count);', "Break history never changes the authoritative task progress denominator"],
   [panel, 'data-focus-done-break-session-id={session.id}', "Break Done is keyed by durable SessionId instead of a fabricated task ID"],
   [panel, 'const doneBreaks = fixtureMode ? fixtureDoneBreaks ?? [] : doneBreakHistory.rows;', "fixture and native Break history remain independently owned"],
   [fixture, 'fixtureDoneBreaks={scenario === "break"', "Break visual fixture includes a real read-only Done projection"],
@@ -406,3 +406,4 @@ await import("./test-focus-automatic-completion-handoff.mjs");
 console.log("Focus Panel hierarchy/live timer/workflow/actions/metrics/subtasks contract checks passed.");
 
 await import("./test-focus-panel-read-lifetime.mjs");
+await import("./test-focus-panel-render.mjs");

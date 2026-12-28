@@ -1149,8 +1149,9 @@ export function FocusPanel({
   const emptyStateKind = noEligibleVisualState ? "no-eligible" : emptyTodayState ? "empty" : "none";
   const doneTasks = board.done.tasks;
   const doneBreaks = fixtureMode ? fixtureDoneBreaks ?? [] : doneBreakHistory.rows;
-  const totalCount = board.today.count + board.done.count;
-  const donePercent = totalCount > 0 ? Math.min(100, Math.round((board.done.count / totalCount) * 100)) : 0;
+  const todayDone = Math.max(0, board.todayCompletionCount);
+  const totalCount = todayDone + Math.max(0, board.today.count);
+  const donePercent = totalCount > 0 ? Math.min(100, Math.round((todayDone / totalCount) * 100)) : 0;
   const rowInteractionDisabled = fixtureMode
     || automaticAdvance !== null
     || !presentationActive
@@ -1339,12 +1340,14 @@ export function FocusPanel({
           ) : (
             <>
               <span className="type-metadata">Est: {formatEstimate(headerEstimateSeconds)}</span>
-              <span className="type-metadata" data-focus-done-count="true">{board.done.count}/{totalCount} Done</span>
+              <span className="type-metadata" data-focus-done-count="true">{todayDone}/{totalCount} Done</span>
             </>
           )}
         </div>
-        <div className="focus-panel__progress" aria-hidden="true">
-          <span style={{ width: `${donePercent}%` }} />
+        <div className="focus-panel__progress" role="progressbar" aria-label="Today completed"
+          aria-valuenow={automaticAdvance ? undefined : donePercent}
+          aria-valuetext={automaticAdvance ? "Updating" : `${todayDone} of ${totalCount} done`}>
+          {!automaticAdvance && <span style={{ width: `${donePercent}%` }} />}
         </div>
       </section>
 
@@ -1507,6 +1510,9 @@ export function FocusPanel({
         )}
 
         <div className="focus-panel__remaining" inert={Boolean(completionSuccessContent || automaticAdvance)} data-focus-group="remaining" data-focus-reorder-zone="true">
+          {!completionBoardPending && remainingTasks.length > 0 && (
+            <h2 className="focus-panel__group-title" data-focus-next-count="true">Up next · {remainingTasks.length}</h2>
+          )}
           {!completionBoardPending && remainingTasks.map((task) => renderTaskRow(task))}
         </div>
 

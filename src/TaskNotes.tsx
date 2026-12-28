@@ -7,6 +7,7 @@ import {
   type ReactNode,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -22,6 +23,7 @@ import {
   type NoteListItem,
   type NoteTextRun,
 } from "./listBoardApi";
+import { beginNoteWrite, editTitleDraft, endNoteWrite, finishTitleDraft, openNoteDraft, readTitleDraft } from "./noteDraft";
 import { Tooltip } from "./overlayPrimitives";
 import "./taskNotes.css";
 
@@ -433,21 +435,36 @@ function focusableElements(container: HTMLElement): HTMLElement[] {
 }
 
 function RichNoteEditor({
-  initialDocument,
+  initialDocument: savedDocument,
+  taskId,
+  version,
+  onReload,
   pending,
   taskTitle,
   onSave,
 }: {
   initialDocument: NoteDocument;
+  taskId: string;
+  version: string | null;
+  onReload: () => void;
   pending: boolean;
   taskTitle: string;
-  onSave: (document: NoteDocument) => void;
+  onSave: (document: NoteDocument, committed: () => void) => void;
 }) {
+  const [draft] = useState(() => openNoteDraft(taskId, version, savedDocument));
+  const initialDocument = draft.document;
+  const [conflict, setConflict] = useState(draft.conflict);
   const editorRef = useRef<HTMLDivElement>(null);
   const editorShellRef = useRef<HTMLDivElement>(null);
   const presentationButtonRef = useRef<HTMLButtonElement>(null);
   const presentationId = useId();
-  const [dirty, setDirty] = useState(false);
+  const [dirty, setDirty] = useState(draft.restored);
+  useLayoutEffect(() => {
+    const root = editorRef.current;
+    return () => {
+      if (root) draft.detach(() => editorDocument(root));
+    };
+  }, [draft]);
   const [editorError, setEditorError] = useState<string | null>(null);
   const [largePresentation, setLargePresentation] = useState(false);
 
@@ -478,6 +495,7 @@ function RichNoteEditor({
     if (!root || pending) return;
     if (!selectionInsideEditor()) root.focus();
     document.execCommand(name, false, value);
+    draft.markChanged();
     setDirty(true);
     setEditorError(null);
   };
@@ -487,7 +505,11 @@ function RichNoteEditor({
     if (!root || pending) return;
     normalizeAutoLinkedAnchors(root, true);
     autoLinkEditorUrls(root);
-    onSave(editorDocument(root));
+    if (conflict) return;
+    onSave(editorDocument(root), () => {
+      draft.finish();
+      setDirty(false);
+    });
   };
 
   const closeLargePresentation = () => {
@@ -595,6 +617,7 @@ function RichNoteEditor({
           aria-label="Task note"
           data-task-note-control="editor"
           onInput={() => {
+            draft.markChanged();
             const root = editorRef.current;
             const selection = root ? captureSelectionOffsets(root) : null;
             if (root) {
@@ -612,13 +635,26 @@ function RichNoteEditor({
         >
           <EditableDocument document={initialDocument} />
         </div>
+        {conflict && (
+          <div className="task-notes__draft-conflict type-metadata" role="alert">
+            The saved note changed. Review your draft before saving.
+            <button type="button" disabled={pending} onClick={() => {
+              draft.acceptVersion();
+              setConflict(false);
+            }}>Keep draft</button>
+            <button type="button" disabled={pending} onClick={() => {
+              draft.finish();
+              onReload();
+            }}>Discard draft</button>
+          </div>
+        )}
         <div className="task-notes__editor-footer">
           <span className="type-metadata">{dirty ? "Unsaved changes" : "Saved content loaded"}</span>
           <button
             type="button"
             className="task-notes__save motion-interactive"
             data-task-note-control="save"
-            disabled={pending}
+            disabled={pending || conflict}
             onClick={save}
           >
             {pending ? "Saving…" : "Save note"}
@@ -656,13 +692,15 @@ export function TaskNotes({
   const [panelError, setPanelError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [locallyBlocked, setLocallyBlocked] = useState(false);
-  const [titleDraft, setTitleDraft] = useState(taskTitle);
+  const [editorRevision, setEditorRevision] = useState(0);
+  const [titleDraft, setTitleDraft] = useState(() => readTitleDraft(taskId, taskTitle).text);
+  const titleConflict = allowTitleEdit && readTitleDraft(taskId, taskTitle).conflict;
   const [titleError, setTitleError] = useState<string | null>(null);
 
   useEffect(() => {
-    setTitleDraft(taskTitle);
+    setTitleDraft(readTitleDraft(taskId, taskTitle).text);
     setTitleError(null);
-  }, [taskTitle]);
+  }, [taskId, taskTitle, expanded]);
 
   useEffect(() => {
     if (!expanded) return;
@@ -712,7 +750,7 @@ export function TaskNotes({
   };
 
   const saveTitle = async () => {
-    if (!allowTitleEdit || readOnly || pending || locallyBlocked) return;
+    if (!allowTitleEdit || titleConflict || readOnly || pending || locallyBlocked) return;
     const title = titleDraft.trim();
     if (!title) {
       setTitleError("Task title must not be empty.");
@@ -741,6 +779,7 @@ export function TaskNotes({
       return;
     }
 
+    finishTitleDraft(taskId, titleDraft);
     onMutationStatus("Task title saved.", null);
     try {
       await onTitleCommitted?.(title);
@@ -756,32 +795,40 @@ export function TaskNotes({
     }
   };
 
-  const saveNote = async (document: NoteDocument) => {
+  const saveNote = async (document: NoteDocument, committed: () => void) => {
     if (!snapshot || !snapshot.mutable || readOnly || pending || locallyBlocked) return;
-    setPending(true);
-    setPanelError(null);
-    onMutationStatus("", null);
-    try {
-      await saveListBoardTaskNote({
-        taskId,
-        listId,
-        expectedUpdatedAt: snapshot.note?.updatedAt ?? null,
-        document,
-      });
-    } catch (failure: unknown) {
-      const detail = formatInvokeError(failure);
-      setPanelError(detail);
-      onMutationStatus("Could not save task note.", detail);
-      setPending(false);
+    if (!validSnapshot(snapshot, taskId, listId)) return;
+    if (!beginNoteWrite(taskId)) {
+      setPanelError("Another change to this note is still saving.");
       return;
     }
-
-    onMutationStatus("Task note saved.", null);
     try {
-      await refreshAfterCommit();
-    } catch (failure: unknown) {
-      handleCommittedRefreshFailure(failure);
+      setPending(true);
+      setPanelError(null);
+      onMutationStatus("", null);
+      try {
+        await saveListBoardTaskNote({
+          taskId,
+          listId,
+          expectedUpdatedAt: snapshot.note?.updatedAt ?? null,
+          document,
+        });
+      } catch (failure: unknown) {
+        const detail = formatInvokeError(failure);
+        setPanelError(detail);
+        onMutationStatus("Could not save task note.", detail);
+        return;
+      }
+
+      committed();
+      onMutationStatus("Task note saved.", null);
+      try {
+        await refreshAfterCommit();
+      } catch (failure: unknown) {
+        handleCommittedRefreshFailure(failure);
+      }
     } finally {
+      endNoteWrite(taskId);
       setPending(false);
     }
   };
@@ -789,29 +836,36 @@ export function TaskNotes({
   const deleteNote = async () => {
     const current = snapshot?.note;
     if (!snapshot?.mutable || readOnly || !current || pending || locallyBlocked) return;
-    setPending(true);
-    setPanelError(null);
-    onMutationStatus("", null);
-    try {
-      await deleteListBoardTaskNote({
-        taskId,
-        listId,
-        expectedUpdatedAt: current.updatedAt,
-      });
-    } catch (failure: unknown) {
-      const detail = formatInvokeError(failure);
-      setPanelError(detail);
-      onMutationStatus("Could not delete task note.", detail);
-      setPending(false);
+    if (!validSnapshot(snapshot, taskId, listId)) return;
+    if (!beginNoteWrite(taskId)) {
+      setPanelError("Another change to this note is still saving.");
       return;
     }
-
-    onMutationStatus("Task note deleted.", null);
     try {
-      await refreshAfterCommit();
-    } catch (failure: unknown) {
-      handleCommittedRefreshFailure(failure);
+      setPending(true);
+      setPanelError(null);
+      onMutationStatus("", null);
+      try {
+        await deleteListBoardTaskNote({
+          taskId,
+          listId,
+          expectedUpdatedAt: current.updatedAt,
+        });
+      } catch (failure: unknown) {
+        const detail = formatInvokeError(failure);
+        setPanelError(detail);
+        onMutationStatus("Could not delete task note.", detail);
+        return;
+      }
+
+      onMutationStatus("Task note deleted.", null);
+      try {
+        await refreshAfterCommit();
+      } catch (failure: unknown) {
+        handleCommittedRefreshFailure(failure);
+      }
     } finally {
+      endNoteWrite(taskId);
       setPending(false);
     }
   };
@@ -847,7 +901,7 @@ export function TaskNotes({
             <span className="type-metadata" role="status">Loading notes…</span>
           ) : panelError && !snapshot ? (
             <span className="task-notes__error type-metadata" role="alert">{panelError}</span>
-          ) : snapshot ? (
+          ) : snapshot && validSnapshot(snapshot, taskId, listId) ? (
             <>
               {editable && allowTitleEdit ? (
                 <form
@@ -865,6 +919,7 @@ export function TaskNotes({
                       disabled={pending}
                       aria-label="Live task title"
                       onChange={(event) => {
+                        editTitleDraft(taskId, taskTitle, event.target.value);
                         setTitleDraft(event.target.value);
                         setTitleError(null);
                       }}
@@ -874,10 +929,19 @@ export function TaskNotes({
                     type="submit"
                     className="task-notes__save motion-interactive"
                     data-task-note-control="save-title"
-                    disabled={pending || titleDraft.trim().length === 0 || titleDraft.trim() === taskTitle}
+                    disabled={pending || titleConflict || titleDraft.trim().length === 0 || titleDraft.trim() === taskTitle}
                   >
                     Save title
                   </button>
+                  {titleConflict && (
+                    <span className="task-notes__error type-metadata" role="alert">
+                      Title changed to “{taskTitle}”. Edit your draft to confirm or
+                      {" "}<button type="button" onClick={() => {
+                        editTitleDraft(taskId, taskTitle, taskTitle);
+                        setTitleDraft(taskTitle);
+                      }}>Use saved title</button>
+                    </span>
+                  )}
                   {titleError ? (
                     <span className="task-notes__error type-metadata" role="alert">{titleError}</span>
                   ) : null}
@@ -886,11 +950,14 @@ export function TaskNotes({
 
               {editable ? (
                 <RichNoteEditor
-                  key={note?.updatedAt ?? "new-note"}
+                  key={JSON.stringify([taskId, listId, note?.updatedAt, editorRevision])}
+                  taskId={taskId}
+                  version={note?.updatedAt ?? null}
+                  onReload={() => setEditorRevision(value => value + 1)}
                   initialDocument={initialDocument}
                   pending={pending}
                   taskTitle={taskTitle}
-                  onSave={(document) => void saveNote(document)}
+                  onSave={(document, committed) => void saveNote(document, committed)}
                 />
               ) : note ? (
                 <NoteViewer document={note.document} />

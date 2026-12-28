@@ -110,7 +110,7 @@ async function waitForFocusedFixture() {
     if (observed?.ready && observed?.pass && observed?.focusOwner && observed?.foreground
       && observed?.viewport?.[0] === focusLayoutViewport.width
       && observed?.viewport?.[1] === focusLayoutViewport.height
-      && observed?.railOpacity === "1" && observed?.headingOpacity === "0") return;
+      && observed?.railOpacity === "1" && observed?.headingOpacity === "1") return;
     await sleep(100);
   }
   throw new Error("B49 Focus actual visual state never became ready: " + JSON.stringify(observed));

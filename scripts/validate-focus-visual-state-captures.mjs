@@ -283,12 +283,14 @@ for (const theme of ["light", "dark"]) {
     && success.contract.actions === null,
     `${success.label} must replace the active card without a stale running timer/actions`);
 
-  // B65: test true rendered success copy, not merely BigInt formatting.
+  invariant(success.dom.includes("1/4 Done") && success.dom.includes('aria-valuetext="1 of 4 done"'),
+    `${success.label} Done must advance the same Today cohort by one`);
+  // Check the actual rendered success summary.
   for (const spec of [
-    { scenario: "success", text: "38 minutes early", est: "1hr", taken: "22min" },
-    { scenario: "success-late", text: "1 minute late", est: "10min", taken: "11min" },
-    { scenario: "success-equal", text: "Right on time", est: "10min", taken: "10min" },
-    { scenario: "success-no-est", text: null, est: "—", taken: "10min" },
+    { scenario: "success", text: "38 minutes early", est: "01:00:00", taken: "00:22:00" },
+    { scenario: "success-late", text: "1 minute late", est: "00:10:00", taken: "00:11:00" },
+    { scenario: "success-equal", text: "Right on time", est: "00:10:00", taken: "00:10:00" },
+    { scenario: "success-no-est", text: null, est: "—", taken: "00:10:00" },
   ]) {
     const captured = spec.scenario === "success" ? success : readCapture(theme, spec.scenario);
     invariant(captured.contract.queueTitleLayout?.successQueueInert === true

@@ -310,3 +310,18 @@
 .task-notes__saved-preview-heading {
   color: var(--color-text-secondary);
 }
+
+.task-notes__draft-conflict {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+  color: var(--color-warning);
+}
+.task-notes__draft-conflict button {
+  min-height: 2rem;
+  padding-inline: var(--space-2);
+  background: var(--color-surface-interactive);
+  border-radius: var(--radius-control);
+  color: var(--color-text-primary);
+}

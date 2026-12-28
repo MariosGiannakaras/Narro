@@ -519,18 +519,20 @@ export function FocusLiveSubtasks({
       aria-label={`Subtasks for ${task.title}`}
     >
       <div className="focus-panel__subtask-toolbar">
-        <span
-          className="focus-panel__subtask-ring"
-          role="progressbar"
-          aria-label={`${progress.completed} of ${progress.total} subtasks complete`}
-          aria-valuemin={0}
-          aria-valuemax={progress.total}
-          aria-valuenow={progress.completed}
-          style={{ "--focus-subtask-progress": `${progress.percent * 3.6}deg` } as CSSProperties}
-          data-focus-subtask-progress="true"
-        >
-          <span aria-hidden="true">{progress.completed}/{progress.total}</span>
-        </span>
+        {progress.total > 0 && (
+          <span
+            className="focus-panel__subtask-ring"
+            role="progressbar"
+            aria-label={`${progress.completed} of ${progress.total} subtasks complete`}
+            aria-valuemin={0}
+            aria-valuemax={progress.total}
+            aria-valuenow={progress.completed}
+            style={{ "--focus-subtask-progress": `${progress.percent * 3.6}deg` } as CSSProperties}
+            data-focus-subtask-progress="true"
+          >
+            <span aria-hidden="true">{progress.completed}/{progress.total}</span>
+          </span>
+        )}
         <button
           type="button"
           className="focus-panel__subtask-toggle motion-interactive"

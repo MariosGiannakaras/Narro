@@ -47,8 +47,14 @@ assert(panel.includes("<FocusLiveTitle title={breakView.liveTitle}"),
   "render Break title without changing authoritative timer task id");
 assert(panel.includes("key={liveTask.id}"),
   "preserve real active task owner for FocusLiveActions");
+const progressSource = panel.slice(panel.indexOf("  const todayDone ="), panel.indexOf("  const rowInteractionDisabled ="));
+const progress = new Function("board", progressSource + "return [todayDone,totalCount,donePercent];");
+for (const [open, today, expected] of [[4,0,"0,4,0"],[3,1,"1,4,25"],[0,0,"0,0,0"],[0,2,"2,2,100"]]) {
+  assert(progress({today:{count:open},done:{count:today+30},todayCompletionCount:today}).join() === expected,
+    "historical completions must not inflate Today progress");
+}
 assert(panel.includes("const doneTasks = board.done.tasks;")
-  && panel.includes("{board.done.count}/{totalCount} Done"),
+  && panel.includes("{todayDone}/{totalCount} Done"),
   "completed task progress stays tied to the authoritative Board even if a real closed Break is shown as separate session history");
 const liveActions = fs.readFileSync("src/FocusLiveActions.tsx", "utf8");
 assert.match(

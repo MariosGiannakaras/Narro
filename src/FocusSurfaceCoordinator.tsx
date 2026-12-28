@@ -772,7 +772,13 @@ export function FocusSurfaceCoordinator() {
       const board = await getListBoardSnapshot(focusTarget);
       const next = nextEligibleTask(board, success.completedTaskId);
       if (!next || next.id !== success.nextTask.id || next.title !== success.nextTask.title) {
-        throw new Error("The queue changed. Close to choose a task from the updated list.");
+        setCompletionSuccess({
+          ...success,
+          nextTask: next ? { id: next.id, title: next.title, mode: focusModeForTask(success.nextTask.mode, next) } : null,
+        });
+        setPanelRefreshKey(value => value + 1);
+        setCompletionSuccessError(next ? "The queue changed. Confirm the new task." : "The queue changed. No eligible task remains.");
+        return;
       }
       const payload = await startTimerTask(next.id, focusModeForTask(success.nextTask.mode, next));
       publishTimerProjection(payload);
