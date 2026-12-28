@@ -994,9 +994,11 @@ export async function runM7IntegrationRegression(container: HTMLElement) {
   const modelessRoot = document.createElement("div");
   document.body.appendChild(modelessRoot);
   const modelessRender = createRoot(modelessRoot);
-  const openModeless = (open: boolean) => flushSync(() => modelessRender.render(<>
+  let modelessRequest = 0;
+  const openModeless = (open: boolean, initialMode: "search" | "task-create" = "search"): void => flushSync(() => modelessRender.render(<>
     <button data-modeless-underlying="true">Workspace control</button>
-    <SearchPalette open={open} presentation="nonmodal" fixtureData={{lists: [], tasks: []}} onRequestClose={() => openModeless(false)} onOpenList={() => {}} onOpenTask={() => {}} onAddList={() => {}} onGoReports={() => {}} onTaskCreated={() => {}} />
+    <button data-modeless-other="true">Other workspace control</button>
+    <SearchPalette open={open} presentation="nonmodal" initialMode={initialMode} focusRequest={modelessRequest} fixtureData={{lists: [], tasks: []}} onRequestClose={() => openModeless(false)} onOpenList={() => {}} onOpenTask={() => {}} onAddList={() => {}} onGoReports={() => {}} onTaskCreated={() => {}} />
   </>));
   try {
     openModeless(false);
@@ -1009,9 +1011,31 @@ export async function runM7IntegrationRegression(container: HTMLElement) {
     const tab = new KeyboardEvent("keydown", {key:"Tab", bubbles:true, cancelable:true});
     panel.dispatchEvent(tab); assert(!tab.defaultPrevented, "D10.3 search traps Tab");
     underlying.focus(); await wait(); assert(document.activeElement === underlying, "D10.3 search steals workspace focus");
+    const addTask = [...panel.querySelectorAll<HTMLButtonElement>('[data-search-palette-option="true"]')].find(button => button.textContent?.includes("Add new task"))!;
+    addTask.click(); await wait();
+    assert(panel.dataset.searchPaletteMode === "task-create", "D10.4 quick task did not open nested level");
+    panel.dispatchEvent(new KeyboardEvent("keydown", {key:"Escape", bubbles:true, cancelable:true})); await wait();
+    assert(panel.dataset.searchPaletteMode === "search" && document.activeElement === panel.querySelector('input[type="search"]'), "D10.4 Escape did not return to Search");
+    [...panel.querySelectorAll<HTMLButtonElement>('[data-search-palette-option="true"]')].find(button => button.textContent?.includes("Add new task"))!.click(); await wait();
+    modelessRequest++; openModeless(true); await wait();
+    assert(panel.dataset.searchPaletteMode === "search", "D10.4 repeated Search request did not restore Search input");
+    modelessRequest++; openModeless(true, "task-create"); await wait();
+    modelessRequest++; openModeless(true); await wait();
+    assert(panel.dataset.searchPaletteMode === "search", "D10.4 explicit mode request did not preserve palette");
     panel.querySelector<HTMLInputElement>('input[type="search"]')!.focus();
     panel.dispatchEvent(new KeyboardEvent("keydown", {key:"Escape", bubbles:true, cancelable:true})); await wait();
-    assert(!modelessRoot.querySelector('[data-search-palette="main"]') && document.activeElement === underlying, "D10.3 close did not restore opening control");
+    assert(!modelessRoot.querySelector('[data-search-palette="main"]') && document.activeElement === underlying, "D10.4 close did not restore original opening control after mode changes");
+    underlying.focus(); openModeless(true); await wait();
+    const other = modelessRoot.querySelector<HTMLButtonElement>('[data-modeless-other]')!;
+    other.focus();
+    const outsideEscape = new KeyboardEvent("keydown", {key:"Escape", bubbles:true, cancelable:true});
+    other.dispatchEvent(outsideEscape); await wait();
+    assert(!outsideEscape.defaultPrevented && modelessRoot.querySelector('[data-search-palette="main"]') && document.activeElement === other,
+      "D10.4 modeless search intercepted Escape owned by another workspace control");
+    other.blur();
+    document.body.dispatchEvent(new KeyboardEvent("keydown", {key:"Escape", bubbles:true, cancelable:true})); await wait();
+    assert(!modelessRoot.querySelector('[data-search-palette="main"]') && document.activeElement === underlying,
+      "D10.4 orphaned Escape did not dismiss and recover opener");
   } finally { flushSync(() => modelessRender.unmount()); modelessRoot.remove(); }
 
   // M11 D10.3 / V08: a pending search selects the newest exact task, even

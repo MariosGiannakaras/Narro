@@ -115,7 +115,7 @@ invariant(shellSource.includes("setPreferencesOpen(true)") && shellSource.includ
 invariant(shellSource.includes("<ThemeSettingsPanel onRequestClose=") && !shellSource.includes("<PreferencesDialog"), "Main settings uses the workspace, not a blocking modal");
 invariant(workspaceSource.includes('data-settings-active-section={section}') && workspaceSource.includes('aria-current={section === id ? "page" : undefined}'), "Settings has internal accessible navigation");
 invariant(themePanel.includes("shortcuts: <WindowsShortcutSettingsPanel />"), "Shortcuts shares the workspace rather than opening a second modal");
-invariant(shellSource.includes("restoreSettingsFocusRef.current = true") && shellSource.includes("settingsOpenerRef.current.focus"), "explicit close returns focus to opener");
+invariant(shellSource.includes("restoreSettingsFocusRef.current = true") && shellSource.includes("restoreAvailableFocus(settingsOpenerRef.current"), "explicit close returns focus to opener");
 invariant(workspaceSource.includes('if (section !== "general")') && workspaceSource.includes('generalRef.current?.focus()'), "Escape closes one Settings level at a time");
 invariant(shortcutsDialogSource.includes('role="dialog"')
   && shortcutsDialogSource.includes('aria-modal="true"'),

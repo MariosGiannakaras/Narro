@@ -168,7 +168,7 @@ export function Tooltip({
     onKeyDown: mergeHandler(
       trigger.props.onKeyDown as ((event: KeyboardEvent<HTMLElement>) => void) | undefined,
       (event: KeyboardEvent<HTMLElement>) => {
-        if (event.key === "Escape") {
+        if (event.key === "Escape" && !event.defaultPrevented && !event.nativeEvent.isComposing) {
           close();
         }
       },
@@ -247,8 +247,9 @@ export function Popover({
         aria-controls={contentId}
         onClick={() => setOpen((current) => !current)}
         onKeyDown={(event) => {
-          if (event.key === "Escape" && open) {
+          if (event.key === "Escape" && open && !event.defaultPrevented && !event.nativeEvent.isComposing) {
             event.preventDefault();
+            event.stopPropagation();
             closeAndRestoreFocus();
           }
         }}
@@ -263,8 +264,9 @@ export function Popover({
         data-align={align}
         data-open={open ? "true" : "false"}
         onKeyDown={(event) => {
-          if (event.key === "Escape") {
+          if (event.key === "Escape" && !event.defaultPrevented && !event.nativeEvent.isComposing) {
             event.preventDefault();
+            event.stopPropagation();
             closeAndRestoreFocus();
           }
         }}
@@ -358,8 +360,9 @@ export function Menu({ triggerLabel, trigger, children, align = "start", onDismi
     );
     const currentIndex = items.indexOf(document.activeElement as HTMLButtonElement);
 
-    if (event.key === "Escape") {
+    if (event.key === "Escape" && !event.defaultPrevented && !event.nativeEvent.isComposing) {
       event.preventDefault();
+      event.stopPropagation();
       closeAndRestoreFocus();
       return;
     }
@@ -404,8 +407,9 @@ export function Menu({ triggerLabel, trigger, children, align = "start", onDismi
           } else if (event.key === "ArrowUp") {
             event.preventDefault();
             openMenu("last");
-          } else if (event.key === "Escape" && open) {
+          } else if (event.key === "Escape" && open && !event.defaultPrevented && !event.nativeEvent.isComposing) {
             event.preventDefault();
+            event.stopPropagation();
             closeAndRestoreFocus();
           }
         }}

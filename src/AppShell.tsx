@@ -7,6 +7,7 @@ import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useSta
 import { ArchivePanel } from "./ArchivePanel";
 import { listenForBoardInvalidation } from "./boardInvalidation";
 import { formatInvokeError } from "./diagnosticApi";
+import { restoreAvailableFocus } from "./focusReturn";
 import { HomeDashboard, type HomeListCardSnapshot } from "./HomeDashboard";
 import { ListBoard, type BoardTaskFocusRequest } from "./ListBoard";
 import { MainTitleBar } from "./MainTitleBar";
@@ -115,6 +116,7 @@ function NavButton({
       type="button"
       className={`app-shell__nav-button ${className}`.trim()}
       aria-current={active ? "page" : undefined}
+      data-app-destination={destination}
       onClick={() => onNavigate(destination)}
     >
       {label}
@@ -141,7 +143,8 @@ export function AppShell({ children, fixtureMode = false, homeContent }: AppShel
   useLayoutEffect(() => {
     if (!preferencesOpen && restoreSettingsFocusRef.current) {
       restoreSettingsFocusRef.current = false;
-      if (settingsOpenerRef.current?.isConnected) settingsOpenerRef.current.focus({ preventScroll: true });
+      restoreAvailableFocus(settingsOpenerRef.current, document.querySelector<HTMLElement>('[data-app-destination="settings"]') ?? document.getElementById("main-content"));
+      settingsOpenerRef.current = null;
     }
   }, [preferencesOpen]);
   const [searchMode, setSearchMode] = useState<SearchPaletteMode>("search");
@@ -294,6 +297,7 @@ export function AppShell({ children, fixtureMode = false, homeContent }: AppShel
         .catch((failure: unknown) => setShortcutFeedback(`Could not remember this list. ${formatInvokeError(failure)}`));
     }
     setSearchOpen(false);
+    setPreferencesOpen(false);
     setBoardTarget(target);
     setBoardTaskFocus(target.kind === "list" && taskId ? { listId: target.id, taskId } : null);
     setActiveDestination("all-lists");
@@ -315,7 +319,6 @@ export function AppShell({ children, fixtureMode = false, homeContent }: AppShel
       setPreferencesOpen(true);
       return;
     }
-    setPreferencesOpen(false);
     if (destination === "search") {
       setSearchMode("search");
       setBoardTaskFocus(null);
@@ -323,6 +326,7 @@ export function AppShell({ children, fixtureMode = false, homeContent }: AppShel
       setSearchFocusRequest((value) => value + 1);
       return;
     }
+    setPreferencesOpen(false);
     if (destination === "create-list") {
       openCreateList();
       return;
@@ -506,6 +510,7 @@ export function AppShell({ children, fixtureMode = false, homeContent }: AppShel
         onAddList={openCreateList}
         onGoReports={() => {
           setSearchOpen(false);
+          setPreferencesOpen(false);
           setBoardTarget(null);
           setBoardTaskFocus(null);
           setActiveDestination("reports");

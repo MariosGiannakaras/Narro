@@ -9,6 +9,8 @@ import {
   useState,
 } from "react";
 import { formatInvokeError } from "./diagnosticApi";
+import { restoreAvailableFocus } from "./focusReturn";
+import { hasActiveModalShortcutBoundary } from "./inAppShortcuts";
 import { parseEstimateSuffix } from "./taskEstimateParser";
 import { usePreferenceSettingsProjection } from "./usePreferenceSettingsProjection";
 import { createListBoardTask, type PlanningLaneToken } from "./listBoardApi";
@@ -98,6 +100,7 @@ export function SearchPalette({
   const suppressFocusRestoreRef = useRef(false);
   const generationRef = useRef(0);
   const explicitDismissRef = useRef(false);
+  const returnOnDismissRef = useRef(false);
   const nonmodal = presentation === "nonmodal";
 
   const [mode, setMode] = useState<SearchPaletteMode>(initialMode);
@@ -119,6 +122,7 @@ export function SearchPalette({
 
     suppressFocusRestoreRef.current = false;
     explicitDismissRef.current = false;
+    returnOnDismissRef.current = false;
     previousFocusRef.current = document.activeElement instanceof HTMLElement
       ? document.activeElement
       : null;
@@ -142,17 +146,26 @@ export function SearchPalette({
     return () => {
       window.cancelAnimationFrame(animationFrame);
       generationRef.current += 1;
-      if (!suppressFocusRestoreRef.current && (!nonmodal || explicitDismissRef.current)) previousFocusRef.current?.focus();
+      if (!suppressFocusRestoreRef.current && (!nonmodal || (explicitDismissRef.current && returnOnDismissRef.current))) {
+        restoreAvailableFocus(previousFocusRef.current, document.querySelector<HTMLElement>('[data-app-destination="search"]') ?? document.getElementById("main-content"));
+      }
       previousFocusRef.current = null;
     };
-  }, [open, initialMode, initialQuery, taskCreateOnly, nonmodal]);
+  // A mode request inside an already-open modeless palette must not replace its opener.
+  }, [open, nonmodal ? null : initialMode, nonmodal ? null : initialQuery, taskCreateOnly, nonmodal]);
 
   useEffect(() => {
-    if (!open || !nonmodal || focusRequest === 0) return;
+    if (!open || !nonmodal || focusRequest === 0 || quickTaskInFlightRef.current) return;
     const dialog = dialogRef.current;
     if (!dialog) return;
-    (searchInputRef.current ?? quickTaskTitleRef.current ?? dialog).focus();
-  }, [open, focusRequest, nonmodal]);
+    if (mode !== initialMode) {
+      dialog.focus();
+      setMode(initialMode);
+      setQuickTaskError(null);
+    } else {
+      (mode === "search" ? searchInputRef.current ?? dialog : quickTaskTitleRef.current ?? dialog).focus();
+    }
+  }, [open, focusRequest, initialMode, nonmodal]);
 
   useEffect(() => {
     if (!open) return;
@@ -215,11 +228,10 @@ export function SearchPalette({
     [data, queryToken],
   );
 
-  if (!open) return null;
-
   const dismiss = () => {
     if (quickTaskInFlightRef.current) return;
     explicitDismissRef.current = true;
+    returnOnDismissRef.current = document.activeElement === document.body || Boolean(dialogRef.current?.contains(document.activeElement));
     suppressFocusRestoreRef.current = false;
     onRequestClose();
   };
@@ -267,19 +279,40 @@ export function SearchPalette({
     }
   };
 
+  const escapeOneLevel = () => {
+    if (quickTaskInFlightRef.current) return;
+    if (nonmodal && mode === "task-create" && initialMode === "search" && !taskCreateOnly) {
+      returnToSearch();
+    } else dismiss();
+  };
+  const returnToSearch = () => {
+    setMode("search");
+    setQuickTaskError(null);
+    dialogRef.current?.focus();
+    window.requestAnimationFrame(() => {
+      if (dialogRef.current?.contains(document.activeElement)) searchInputRef.current?.focus();
+    });
+  };
+  useEffect(() => {
+    if (!open || !nonmodal) return;
+    const onOrphanedEscape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented || event.isComposing || hasActiveModalShortcutBoundary()) return;
+      if (document.activeElement !== document.body || !dialogRef.current?.isConnected) return;
+      event.preventDefault();
+      escapeOneLevel();
+    };
+    window.addEventListener("keydown", onOrphanedEscape);
+    return () => window.removeEventListener("keydown", onOrphanedEscape);
+  }, [open, nonmodal, mode, initialMode, taskCreateOnly, onRequestClose]);
+
+  if (!open) return null;
+
   const onDialogKeyDown = (event: ReactKeyboardEvent<HTMLElement>) => {
+    if (event.defaultPrevented || event.nativeEvent.isComposing) return;
     if (event.key === "Escape") {
       event.preventDefault();
       event.stopPropagation();
-      if (quickTaskInFlightRef.current) return;
-      if (nonmodal && mode === "task-create" && initialMode === "search" && !taskCreateOnly) {
-        setMode("search");
-        setQuickTaskError(null);
-        dialogRef.current?.focus();
-        window.requestAnimationFrame(() => {
-          if (dialogRef.current?.contains(document.activeElement)) searchInputRef.current?.focus();
-        });
-      } else dismiss();
+      escapeOneLevel();
       return;
     }
     if (event.key === "Tab") {
@@ -515,9 +548,7 @@ export function SearchPalette({
               dismiss();
               return;
             }
-            setMode("search");
-            setQuickTaskError(null);
-            window.requestAnimationFrame(() => searchInputRef.current?.focus());
+            returnToSearch();
           }}
           disabled={quickTaskPending}
         >
@@ -604,7 +635,7 @@ export function SearchPalette({
               className="search-palette__secondary motion-interactive"
               onClick={() => {
                 if (taskCreateOnly) dismiss();
-                else setMode("search");
+                else returnToSearch();
               }}
               disabled={quickTaskPending}
             >

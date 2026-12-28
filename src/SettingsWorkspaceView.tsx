@@ -35,7 +35,7 @@ export function SettingsWorkspaceView({ groups, onRequestClose }: {
   };
   useEffect(() => {
     const onOrphanedEscape = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.key !== "Escape" || hasActiveModalShortcutBoundary()) return;
+      if (event.defaultPrevented || event.key !== "Escape" || event.isComposing || hasActiveModalShortcutBoundary()) return;
       if (document.querySelector('[data-search-palette="main"]')) return;
       if (document.activeElement !== document.body || !rootRef.current?.isConnected) return;
       event.preventDefault();
@@ -48,7 +48,7 @@ export function SettingsWorkspaceView({ groups, onRequestClose }: {
   return (
     <section ref={rootRef} className="theme-settings theme-settings--workspace" data-settings-workspace="true"
       aria-labelledby="theme-settings-title" onKeyDown={event => {
-        if (event.defaultPrevented || event.key !== "Escape") return;
+        if (event.defaultPrevented || event.key !== "Escape" || event.nativeEvent.isComposing) return;
         event.preventDefault();
         event.stopPropagation();
         escape();
