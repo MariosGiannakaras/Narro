@@ -21,7 +21,7 @@ use serde::Serialize;
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use tauri::Manager;
+use tauri::{Emitter, Manager};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -271,6 +271,53 @@ pub struct ReportSessionMutationPayload {
     pub source: SessionSource,
     pub created_at: String,
     pub updated_at: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionHistoryRowPayload {
+    pub session: ReportSessionMutationPayload,
+    pub original_source: String,
+    pub legacy: bool,
+    pub unallocated_seconds: String,
+    pub requires_continuous_replacement: bool,
+    pub intervals: Vec<ReportTimeIntervalPayload>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TaskHistoryAdjustmentPayload {
+    pub id: String,
+    pub delta_seconds: String,
+    pub occurred_at: Option<String>,
+    pub provenance: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TaskTimeHistoryPayload {
+    pub task_id: String,
+    pub time_taken_seconds: String,
+    pub sessions: Vec<SessionHistoryRowPayload>,
+    pub adjustments: Vec<TaskHistoryAdjustmentPayload>,
+}
+
+fn history_row_payload(session: SessionRecord, history: crate::persistence::session_intervals::SessionIntervalHistory)
+    -> CommandResult<SessionHistoryRowPayload> {
+    let requires_continuous_replacement = crate::persistence::history_mutations::requires_continuous_replacement(&session, &history)
+        .map_err(map_history_mutation_error)?;
+    Ok(SessionHistoryRowPayload {
+        session: session.into(),
+        original_source: history.original_source,
+        legacy: history.legacy,
+        unallocated_seconds: history.unallocated_seconds.to_string(),
+        requires_continuous_replacement,
+        intervals: history.intervals.into_iter().map(|span| ReportTimeIntervalPayload {
+            id: span.id.to_string(), started_at: span.started_at, ended_at: span.ended_at,
+            elapsed_ms: span.elapsed_ms.map(|n| n.to_string()), credited_seconds: span.credited_seconds.to_string(),
+            observed: span.observed,
+        }).collect(),
+    })
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -956,6 +1003,39 @@ pub async fn get_report_task_sessions(
 }
 
 #[tauri::command(rename_all = "camelCase")]
+pub async fn get_task_time_history(app_handle: tauri::AppHandle, task_id: String) -> CommandResult<TaskTimeHistoryPayload> {
+    let task_id = parse_task_id(&task_id)?;
+    crate::blocking_read::read("REPORT_READ_FAILED", move || {
+        let conn = app_database(&app_handle)?;
+        let history = crate::persistence::task_time_history::task_time_history(&conn, task_id)
+            .map_err(|error| CommandError::new("REPORT_READ_FAILED", error.to_string()))?;
+        Ok(TaskTimeHistoryPayload {
+            task_id: task_id.to_string(),
+            time_taken_seconds: history.time_taken_seconds.to_string(),
+            sessions: history.sessions.into_iter().map(|row| history_row_payload(row.session, row.intervals)).collect::<CommandResult<Vec<_>>>()?,
+            adjustments: history.adjustments.into_iter().map(|row| TaskHistoryAdjustmentPayload {
+                id: row.id.to_string(), delta_seconds: row.delta_seconds().to_string(),
+                occurred_at: row.occurred_at, provenance: row.provenance,
+            }).collect(),
+        })
+    }).await
+}
+
+#[tauri::command(rename_all = "camelCase")]
+pub async fn get_session_history(app_handle: tauri::AppHandle, session_id: String) -> CommandResult<SessionHistoryRowPayload> {
+    let id = parse_session_id(&session_id)?;
+    crate::blocking_read::read("REPORT_READ_FAILED", move || {
+        let conn = app_database(&app_handle)?;
+        let tx = conn.unchecked_transaction().map_err(|error| CommandError::new("REPORT_READ_FAILED", error.to_string()))?;
+        let session = crate::persistence::sessions::get_session(&tx, id).map_err(map_session_error)?;
+        let history = crate::persistence::session_intervals::interval_history(&tx, &session)
+            .map_err(|error| CommandError::new("REPORT_READ_FAILED", error.to_string()))?;
+        tx.commit().map_err(|error| CommandError::new("REPORT_READ_FAILED", error.to_string()))?;
+        history_row_payload(session, history)
+    }).await
+}
+
+#[tauri::command(rename_all = "camelCase")]
 pub async fn create_manual_report_session(
     app_handle: tauri::AppHandle,
     task_id: String,
@@ -1051,6 +1131,9 @@ fn invalidate_live_time_taken(app: &tauri::AppHandle) {
         app.try_state::<crate::persistence::live_time_taken_projection::TimeTakenInvalidation>()
     {
         signal.invalidate();
+    }
+    if let Err(error) = app.emit("board-data-invalidated", ()) {
+        eprintln!("History mutation committed, but board invalidation failed: {error}");
     }
 }
 

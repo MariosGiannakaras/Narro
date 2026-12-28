@@ -203,6 +203,35 @@ export type CreateManualReportSessionRequest = {
   durationSeconds: number;
 };
 
+export type SessionHistoryRow = {
+  session: ReportSessionMutation;
+  originalSource: "focus" | "manual" | "unknown";
+  legacy: boolean;
+  unallocatedSeconds: string;
+  requiresContinuousReplacement: boolean;
+  intervals: ReportTimeInterval[];
+};
+
+export type TaskTimeHistory = {
+  taskId: string;
+  timeTakenSeconds: string;
+  sessions: SessionHistoryRow[];
+  adjustments: {
+    id: string;
+    deltaSeconds: string;
+    occurredAt: string | null;
+    provenance: string;
+  }[];
+};
+
+export function getTaskTimeHistory(taskId: string): Promise<TaskTimeHistory> {
+  return invoke<TaskTimeHistory>("get_task_time_history", { taskId });
+}
+
+export function getSessionHistory(sessionId: string): Promise<SessionHistoryRow> {
+  return invoke<SessionHistoryRow>("get_session_history", { sessionId });
+}
+
 export type EditReportSessionRequest = {
   /** Explicit review and replacement of a non-contiguous/uncertain session. */
   replaceUncertain?: boolean;

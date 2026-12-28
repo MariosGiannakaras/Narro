@@ -54,6 +54,33 @@ pub(crate) fn uncertain_allocation(history: &SessionIntervalHistory) -> bool {
         !span.observed && (span.credited_seconds > 0 || span.elapsed_ms.unwrap_or(0) > 0))
 }
 
+pub(crate) fn requires_continuous_replacement(session: &SessionRecord, history: &SessionIntervalHistory)
+    -> Result<bool, HistoryMutationError> {
+    let observed_ms: u64 = history.intervals.iter().filter(|span| span.observed)
+        .try_fold(0u64, |total, span| total.checked_add(span.elapsed_ms.unwrap_or(0)))
+        .ok_or(SessionStoreError::DurationOverflow)?;
+    let previous_start = stored(&session.started_at)?;
+    let envelope_ms = session.ended_at.as_deref().map(stored).transpose()?
+        .and_then(|end| u64::try_from((end - previous_start).num_milliseconds()).ok());
+    // Clock samples may differ slightly without implying a pause. Check
+    // observed wall endpoints for adjacency as well as cumulative duration.
+    let mut previous_end = None;
+    let mut gap = false;
+    for interval in history.intervals.iter().filter(|span| span.observed) {
+        let start = stored(interval.started_at.as_deref().ok_or(SessionStoreError::InvalidSessionShape)?)?;
+        let end = stored(interval.ended_at.as_deref().ok_or(SessionStoreError::InvalidSessionShape)?)?;
+        if let Some(previous) = previous_end {
+            gap |= start != previous;
+        } else {
+            gap |= start != previous_start;
+        }
+        previous_end = Some(end);
+    }
+    let final_end = session.ended_at.as_deref().map(stored).transpose()?;
+    Ok(uncertain_allocation(history) || gap || previous_end != final_end
+        || envelope_ms.is_none_or(|ms| ms.abs_diff(observed_ms) > 50))
+}
+
 /// Match real instants, not lexical RFC3339 strings or floating Julian dates.
 /// A known paused session's empty gap is available. Unlocated legacy credit
 /// cannot prove a gap is available, so block conservatively inside its envelope.
@@ -122,13 +149,7 @@ pub fn edit_history_session(conn: &mut Connection, id: SessionId, expected_updat
     let history = interval_history(&tx, &current)?;
     // Editing a paused multi-segment session replaces all old credited spans
     // with an explicit interval. Do not silently flatten even a known gap.
-    let observed_ms: u64 = history.intervals.iter().filter(|span| span.observed)
-        .try_fold(0u64, |total, span| total.checked_add(span.elapsed_ms.unwrap_or(0)))
-        .ok_or(SessionStoreError::DurationOverflow)?;
-    let previous_start = stored(&current.started_at)?;
-    let envelope_ms = current.ended_at.as_deref().map(stored).transpose()?
-        .and_then(|end| u64::try_from((end - previous_start).num_milliseconds()).ok());
-    if !replace_uncertain && (uncertain_allocation(&history) || envelope_ms != Some(observed_ms)) {
+    if !replace_uncertain && requires_continuous_replacement(&current, &history)? {
         return Err(HistoryMutationError::ReplaceUncertain(id));
     }
     ensure_no_overlap(&tx, start, end, Some(id))?;

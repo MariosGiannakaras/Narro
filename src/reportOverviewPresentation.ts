@@ -175,11 +175,44 @@ export function reportTimestampInputParts(
   };
 }
 
+/** History fields use explicit seconds. Find every real instant matching the
+ * local wall time, so a repeated DST hour is never silently resolved. */
+export function historyDateTimeCandidates(dateKey: string, timeKey: string, timeZone: string): { iso: string; offset: string }[] {
+  const { year, month, day } = dateParts(dateKey);
+  const match = /^(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(timeKey);
+  if (!match) return [];
+  const hour = Number(match[1]), minute = Number(match[2]), second = Number(match[3] ?? 0);
+  if (hour > 23 || minute > 59 || second > 59) return [];
+  const wall = Date.UTC(year, month - 1, day, hour, minute, second);
+  const offsets = new Set<number>();
+  // Sample both sides of any nearby zone transition, including half-hour
+  // shifts; validate the candidate against the actual formatted instant.
+  for (let h = -48; h <= 48; h += 6) {
+    const sample = wall + h * 3_600_000;
+    const p = zonedParts(sample, timeZone);
+    offsets.add(Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - sample);
+  }
+  return [...offsets].flatMap(offset => {
+    const instant = wall - offset;
+    const p = zonedParts(instant, timeZone);
+    if (p.year !== year || p.month !== month || p.day !== day
+      || p.hour !== hour || p.minute !== minute || p.second !== second) return [];
+    const minutes = Math.abs(Math.trunc(offset / 60_000));
+    return [{ iso: new Date(instant).toISOString(),
+      offset: `UTC${offset < 0 ? "-" : "+"}${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}` }];
+  }).sort((a, b) => a.iso.localeCompare(b.iso));
+}
+
+export function historyTimestampInput(timestamp: string, timeZone: string): string {
+  const p = zonedParts(Date.parse(timestamp), timeZone);
+  return `${String(p.year).padStart(4, "0")}-${String(p.month).padStart(2, "0")}-${String(p.day).padStart(2, "0")}T${String(p.hour).padStart(2, "0")}:${String(p.minute).padStart(2, "0")}:${String(p.second).padStart(2, "0")}`;
+}
+
 export function reportSessionDurationSeconds(startedAt: string, endedAt: string): number | null {
   const startMs = Date.parse(startedAt);
   const endMs = Date.parse(endedAt);
   if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) return null;
-  const seconds = Math.round((endMs - startMs) / 1000);
+  const seconds = Math.floor((endMs - startMs) / 1000);
   return Number.isSafeInteger(seconds) && seconds > 0 && seconds <= 0xFFFF_FFFF
     ? seconds
     : null;
