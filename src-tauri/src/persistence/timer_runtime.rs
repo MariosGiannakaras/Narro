@@ -1,6 +1,7 @@
 use crate::domain::ids::{SessionId, TaskId};
 use crate::domain::sessions::{SessionKind, SessionRecord};
 use crate::persistence::sessions::{get_open_session, get_session, SessionStoreError};
+use crate::persistence::session_intervals::{checkpoint_elapsed_total, record_runtime_interval};
 use crate::persistence::sleep_accounting::{
     policy_token, resolve_task_sleep_accounting_policy, session_sleep_accounting_policy,
     SleepAccountingStoreError,
@@ -316,6 +317,7 @@ pub fn checkpoint_open_session_with_runtime(
         .into());
     }
 
+    record_runtime_interval(&tx, &current, duration_seconds, checkpoint_elapsed_total(payload_json, current.kind), now)?;
     let changed = tx.execute(
         "UPDATE sessions
          SET duration_seconds = ?1, updated_at = ?2
@@ -336,6 +338,7 @@ pub fn replace_open_focus_session_with_checkpoint(
     conn: &mut Connection,
     current_id: SessionId,
     current_duration_seconds: u64,
+    current_total_ms: u64,
     next_kind: SessionKind,
     next_task_id: Option<TaskId>,
     transitioned_at: &str,
@@ -377,6 +380,7 @@ pub fn replace_open_focus_session_with_checkpoint(
         current_sleep_policy
     };
 
+    record_runtime_interval(&tx, &current, current_duration_seconds, Some(current_total_ms), transitioned_at)?;
     let changed = tx.execute(
         "UPDATE sessions
          SET ended_at = ?1, duration_seconds = ?2, updated_at = ?1
@@ -413,6 +417,7 @@ pub(crate) fn close_session_and_clear_runtime_in_transaction(
     tx: &Transaction<'_>,
     id: SessionId,
     duration_seconds: u64,
+    total_ms: u64,
     ended_at: &str,
 ) -> Result<SessionRecord, TimerRuntimeStoreError> {
     validate_mutation_timestamp(ended_at)?;
@@ -433,6 +438,7 @@ pub(crate) fn close_session_and_clear_runtime_in_transaction(
         .into());
     }
 
+    record_runtime_interval(tx, &current, duration_seconds, Some(total_ms), ended_at)?;
     let changed = tx.execute(
         "UPDATE sessions
          SET ended_at = ?1, duration_seconds = ?2, updated_at = ?1
@@ -457,11 +463,12 @@ pub fn close_session_and_clear_runtime(
     conn: &mut Connection,
     id: SessionId,
     duration_seconds: u64,
+    total_ms: u64,
     ended_at: &str,
 ) -> Result<SessionRecord, TimerRuntimeStoreError> {
     let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
     let closed =
-        close_session_and_clear_runtime_in_transaction(&tx, id, duration_seconds, ended_at)?;
+        close_session_and_clear_runtime_in_transaction(&tx, id, duration_seconds, total_ms, ended_at)?;
     tx.commit()?;
     Ok(closed)
 }

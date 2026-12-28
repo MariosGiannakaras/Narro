@@ -725,6 +725,7 @@ impl TimerRuntime {
             conn,
             current.id,
             current_duration,
+            result.previous.work_elapsed_ms,
             SessionKind::Work,
             Some(task_id),
             wall_time,
@@ -775,7 +776,7 @@ impl TimerRuntime {
             .checked_sub(self.closed_work_seconds)
             .ok_or(TimerRuntimeError::DurationAccountingUnderflow)?;
         let closed =
-            close_session_and_clear_runtime(conn, current.id, current_duration, wall_time)?;
+            close_session_and_clear_runtime(conn, current.id, current_duration, exit.work_elapsed_ms, wall_time)?;
 
         self.engine = engine;
         self.binding = None;
@@ -816,7 +817,7 @@ impl TimerRuntime {
                     .engine
                     .rest_elapsed(now_ms)
                     .ok_or(TimerRuntimeError::BindingMismatch)?;
-                close_session_and_clear_runtime(conn, current.id, seconds(elapsed), wall_time)?;
+                close_session_and_clear_runtime(conn, current.id, seconds(elapsed), elapsed, wall_time)?;
                 next_binding = None;
                 checkpoint_written = true;
             }
@@ -865,6 +866,10 @@ impl TimerRuntime {
                     conn,
                     current.id,
                     duration,
+                    match current.kind {
+                        SessionKind::Work => snapshot.work_elapsed_ms,
+                        SessionKind::Break => snapshot.total_break_ms,
+                    },
                     next.kind,
                     next.task_id,
                     wall_time,

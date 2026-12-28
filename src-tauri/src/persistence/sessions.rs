@@ -586,6 +586,7 @@ pub fn create_manual_work_session(
     )?;
 
     let created = load_session(&tx, id)?;
+    crate::persistence::session_intervals::record_explicit_interval(&tx, &created)?;
     tx.commit()?;
     Ok(created)
 }
@@ -686,6 +687,7 @@ pub fn edit_closed_session_if_expected(
 
     preserve_nonnegative_time_taken_after_history_mutation(&tx, &current, now)?;
     let updated = load_session(&tx, id)?;
+    crate::persistence::session_intervals::record_explicit_interval(&tx, &updated)?;
     tx.commit()?;
     Ok(updated)
 }

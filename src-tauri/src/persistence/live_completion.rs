@@ -223,6 +223,7 @@ fn complete_task_and_close_session(
         &tx,
         session_id,
         current_duration,
+        work_elapsed_ms,
         wall_time,
     )?;
     complete_task_in_transaction(&tx, task_id, wall_time)?;
