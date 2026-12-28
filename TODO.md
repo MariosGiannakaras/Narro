@@ -780,7 +780,8 @@ Do **not** analyze/fix findings opportunistically while the capture campaign is 
   - [ ] Integrate the combined source after required validation. Carry visible V01–V04 checks to W4.
 - [ ] W2 · Compact Timer, Panel and Motion v4. V05–V06.
   - [x] [W2 D02](https://github.com/MariosGiannakaras/Narro/commit/f5236cc97da559deca69c9e03c939128b8b55930) source · Explicit six-slot action row with persistent heading and keyboard return. Local checks passed.
-  - [ ] D01/D03 · Native resting height, summary and expanded regions, anchors and Motion v4. Validate V05–V06 physically in W4.
+  - [x] D01/D03 · [W2 Timer geometry](https://github.com/MariosGiannakaras/Narro/commit/939b673c4813bfbed3b5c19ab787a8d523ffca51) source for 56/110/300 px, temporary lift, keyboard and Motion v4 source bounds.
+  - [ ] W2 · Check queue, Notes draft and interrupted transitions before W4 physical V05–V06.
 - [ ] W3 · Home, Board, inline editing, Settings, Search and Reports. V07–V09.
 - [ ] W4 · Integrated Windows paths A/B, local once-only recurrence V10, evidence, candidate and final report.
 
