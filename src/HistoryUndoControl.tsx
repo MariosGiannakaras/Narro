@@ -5,12 +5,12 @@ import { formatInvokeError } from "./diagnosticApi";
 
 type HistoryUndoNotice = {
   token: string;
-  sessionId: string;
+  sessionId: string | null;
   taskId: string | null;
-  operation: "add" | "edit" | "delete";
+  operation: "add" | "edit" | "delete" | "adjustment";
 };
 
-const labels = { add: "Undo added session", edit: "Undo session edit", delete: "Undo session deletion" };
+const labels = { add: "Undo added session", edit: "Undo session edit", delete: "Undo session deletion", adjustment: "Undo Time Taken adjustment" };
 
 /** A native, one-use receipt rather than one client-side inverse per window. */
 export function HistoryUndoControl({ taskId, disabled = false, onBegin, onPendingChange, onCommitted }: {

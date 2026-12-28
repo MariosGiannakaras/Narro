@@ -6,7 +6,7 @@ use crate::persistence::task_estimate_edit::{
 };
 use crate::persistence::task_metadata::TaskMetadataError;
 use crate::persistence::task_time_taken_edit::{
-    set_non_live_task_time_taken_if_expected, TaskTimeTakenEditError,
+    set_non_live_task_time_taken_with_undo, TaskTimeTakenEditError,
 };
 use crate::persistence::tasks::TaskStoreError;
 use rusqlite::Connection;
@@ -227,10 +227,12 @@ pub fn update_list_board_task_time_taken(
     let mut connection = app_database(&app_handle)?;
     commit_metric_draft(&drafts, task_id, MetricField::TimeTaken, draft_revision.as_deref(),
         Some(expected_total_seconds), Some(total_seconds), || {
-            set_non_live_task_time_taken_if_expected(
-                &mut connection, task_id, list_id, expected_total_seconds, total_seconds,
-                &chrono::Utc::now().to_rfc3339(),
-            ).map(|_| ()).map_err(map_time_taken_error)
+            crate::report_commands::with_adjustment_undo(&app_handle, || {
+                set_non_live_task_time_taken_with_undo(
+                    &mut connection, task_id, list_id, expected_total_seconds, total_seconds,
+                    &chrono::Utc::now().to_rfc3339(),
+                ).map(|(_, _, receipt)| ((), receipt)).map_err(map_time_taken_error)
+            })
         })
 }
 

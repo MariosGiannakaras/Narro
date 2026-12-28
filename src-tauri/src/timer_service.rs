@@ -664,14 +664,20 @@ impl TimerService {
         expected_total_seconds: u64,
         total_seconds: u32,
     ) -> CommandResult<TimerSessionPayload> {
-        self.transition_work(app_handle, expected, |controller, now_ms, wall_time| {
-            controller.set_time_taken_while_paused(
-                expected.task_id,
-                expected_total_seconds,
-                SetTaskTimeTakenInput { total_seconds },
-                now_ms,
-                wall_time,
-            )
+        crate::report_commands::with_adjustment_undo(app_handle, || {
+            let mut receipt = None;
+            let payload = self.transition_work(app_handle, expected, |controller, now_ms, wall_time| {
+                let (payload, committed) = controller.set_time_taken_while_paused_with_undo(
+                    expected.task_id,
+                    expected_total_seconds,
+                    SetTaskTimeTakenInput { total_seconds },
+                    now_ms,
+                    wall_time,
+                )?;
+                receipt = committed;
+                Ok(payload)
+            })?;
+            Ok((payload, receipt))
         })
     }
 

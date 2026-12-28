@@ -1040,7 +1040,7 @@ pub async fn get_session_history(app_handle: tauri::AppHandle, session_id: Strin
 #[serde(rename_all = "camelCase")]
 pub struct HistoryUndoNotice {
     token: String,
-    session_id: String,
+    session_id: Option<String>,
     task_id: Option<String>,
     operation: &'static str,
 }
@@ -1063,11 +1063,29 @@ fn lock_history_undo(registry: &HistoryUndoRegistry)
 fn publish_history_undo(slot: &mut Option<PublishedHistoryUndo>, receipt: HistoryUndoReceipt, operation: &'static str) {
     let notice = HistoryUndoNotice {
         token: SessionId::generate().to_string(),
-        session_id: receipt.session_id().to_string(),
+        session_id: receipt.session_id().map(|id| id.to_string()),
         task_id: receipt.task_id().map(|id| id.to_string()),
         operation,
     };
     *slot = Some(PublishedHistoryUndo { notice, receipt });
+}
+
+/// The Board and paused Focus writes use the same latest-receipt owner
+/// as Reports, retaining the native writer and controller admission gates.
+/// On rejection or a no-op, leave the prior meaningful token untouched.
+pub(crate) fn with_adjustment_undo<T>(
+    app: &tauri::AppHandle,
+    operation: impl FnOnce() -> CommandResult<(T, Option<HistoryUndoReceipt>)>,
+) -> CommandResult<T> {
+    let registry = app.state::<HistoryUndoRegistry>();
+    let mut slot = lock_history_undo(&registry)?;
+    let (result, receipt) = operation()?;
+    if let Some(receipt) = receipt {
+        publish_history_undo(&mut slot, receipt, "adjustment");
+        drop(slot);
+        invalidate_live_time_taken(app);
+    }
+    Ok(result)
 }
 
 fn map_history_undo_error(error: HistoryUndoError) -> CommandError {
