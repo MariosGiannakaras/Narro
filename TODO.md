@@ -784,6 +784,9 @@ Do **not** analyze/fix findings opportunistically while the capture campaign is 
   - [x] [W2 Panel and Notes](https://github.com/MariosGiannakaras/Narro/commit/c11ae3d9f125a292782b01c9e19f8d3eeea82e7f) source · Today denominator, eligible Next recheck, separate heading and actions, collapsible metrics, drafts and interrupted Notes requests.
   - [ ] Integrate with W3 and verify native and visual behavior in W4, including V05–V06.
 - [ ] W3 · Home, Board, inline editing, Settings, Search and Reports. V07–V09.
+  - [x] [W3 first batch](https://github.com/MariosGiannakaras/Narro/commit/a7b5e63368b8a5eafa968260fb736cbf3752439e) source · optional last active list on startup, narrow side columns, two-axis drag scrolling with cancel restoration, applied report filter retention across tabs.
+  - [ ] V08 · Search and inline editing, draft identity across Board and Focus, schedule removal, nested Escape, Settings continuity.
+  - [ ] Complete remaining V07 and V09 logic, then verify all affected visual and native paths together in W4.
 - [ ] W4 · Integrated Windows paths A/B, local once-only recurrence V10, evidence, candidate and final report.
 
 **Separate product backlog under D13** · [Dependencies and acceptance](docs/m11-windows/IMPLEMENTATION.md). These packages do not expand M11 or activate M12.
