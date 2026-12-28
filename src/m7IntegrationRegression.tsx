@@ -804,6 +804,47 @@ export async function runM7IntegrationRegression(container: HTMLElement) {
   assert(container.textContent?.includes(tasks[2].title),
     "Q18 stale initial board read replaced the newer event snapshot");
   flushSync(() => root.render(<div data-q18-inversion-done="true" />)); await wait();
+  // M11 D10.3 / V08: a pending search selects the newest exact task, even
+  // in a folded lane; stale/moved IDs must never select a neighbouring card.
+  const searchWidth = container.style.width;
+  const searchBacklog = tasks[1].id;
+  const renderSearchBoard = (listId: string, taskId: string) => flushSync(() => root.render(
+    <ListBoard target={{kind:"list",id:listId}} searchFocusRequest={{listId,taskId}} />
+  ));
+  try {
+    container.style.width = "800px";
+    boardTasks = [tasks[0], tasks[1]];
+    taskLanes.set(searchBacklog, "backlog");
+    deferFocusBoardReads = true;
+    const searchReadStart = focusBoardReadWaiters.length;
+    renderSearchBoard(id, tasks[0].id); await wait(); await wait();
+    renderSearchBoard(id, searchBacklog); await wait();
+    assert(focusBoardReadWaiters.length === searchReadStart + 1,
+      "D10.3 same-list search reset the in-flight authoritative board read");
+    deferFocusBoardReads = false;
+    focusBoardReadWaiters[searchReadStart](board({kind:"list",id})); await wait(); await wait(); await wait();
+    const exact = container.querySelector<HTMLElement>('[data-board-drag-task="' + searchBacklog + '"]');
+    assert(exact?.contains(document.activeElement), "D10.3 newest search task did not receive focus");
+    assert(exact && !exact.closest('[data-folded="true"]'), "D10.3 searched compact lane remained folded");
+    assert(container.querySelector('[data-list-board="main"]')?.getAttribute("data-board-task-editor") === "idle",
+      "D10.3 search unexpectedly opened a mutation editor");
+    renderSearchBoard(id, "missing-task"); await wait(); await wait();
+    assert(container.querySelector("[data-search-task-feedback]")?.textContent?.includes("no longer visible")
+      && document.activeElement === container.querySelector("#list-board-title"),
+      "D10.3 missing task did not report a safe fallback");
+    renderSearchBoard(id, tasks[0].id); await wait(); await wait();
+    assert(container.querySelector('[data-board-drag-task="' + tasks[0].id + '"]')?.contains(document.activeElement),
+      "D10.3 same-list retry did not select the exact task");
+    renderSearchBoard("other", tasks[0].id); await wait(); await wait(); await wait();
+    assert(container.querySelector("[data-search-task-feedback]")?.textContent?.includes("no longer visible")
+      && document.activeElement === container.querySelector("#list-board-title"),
+      "D10.3 task with mismatched list ownership was selected");
+  } finally {
+    deferFocusBoardReads = false;
+    taskLanes.delete(searchBacklog);
+    container.style.width = searchWidth;
+    flushSync(() => root.render(<div data-search-focus-done="true" />)); await wait();
+  }
   boardTasks = [...tasks];
   const shell = (taskId: string) => container.querySelector<HTMLElement>('[data-board-drag-task="' + taskId + '"]')!;
   const sendPointer = (element: EventTarget, type: string, x: number, y: number, pointerId = 7) =>

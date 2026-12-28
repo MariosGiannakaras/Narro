@@ -8,7 +8,7 @@ import { ArchivePanel } from "./ArchivePanel";
 import { listenForBoardInvalidation } from "./boardInvalidation";
 import { formatInvokeError } from "./diagnosticApi";
 import { HomeDashboard, type HomeListCardSnapshot } from "./HomeDashboard";
-import { ListBoard } from "./ListBoard";
+import { ListBoard, type BoardTaskFocusRequest } from "./ListBoard";
 import { MainTitleBar } from "./MainTitleBar";
 import type { ListBoardRequestTarget } from "./listBoardApi";
 import { ListEditorModal } from "./ListEditorModal";
@@ -127,6 +127,7 @@ function NavButton({
 export function AppShell({ children, fixtureMode = false, homeContent }: AppShellProps) {
   const [activeDestination, setActiveDestination] = useState<AppDestination>("home");
   const [boardTarget, setBoardTarget] = useState<ListBoardRequestTarget | null>(null);
+  const [boardTaskFocus, setBoardTaskFocus] = useState<BoardTaskFocusRequest | null>(null);
   const [editorState, setEditorState] = useState<ListEditorState | null>(null);
   const [archivePendingId, setArchivePendingId] = useState<string | null>(null);
   const [duplicatePendingId, setDuplicatePendingId] = useState<string | null>(null);
@@ -201,6 +202,7 @@ export function AppShell({ children, fixtureMode = false, homeContent }: AppShel
         event.preventDefault();
         setShortcutFeedback(null);
         setSearchMode(shortcut === "create-task" ? "task-create" : "search");
+        setBoardTaskFocus(null);
         setSearchOpen(true);
         return;
       }
@@ -276,7 +278,7 @@ export function AppShell({ children, fixtureMode = false, homeContent }: AppShel
     }
   }
 
-  function openBoardTarget(target: ListBoardRequestTarget) {
+  function openBoardTarget(target: ListBoardRequestTarget, taskId?: string) {
     startupPending.current = false;
     if (!fixtureMode && target.kind === "list") {
       // Serialize fast A -> B selections without delaying navigation.
@@ -286,6 +288,7 @@ export function AppShell({ children, fixtureMode = false, homeContent }: AppShel
     }
     setSearchOpen(false);
     setBoardTarget(target);
+    setBoardTaskFocus(target.kind === "list" && taskId ? { listId: target.id, taskId } : null);
     setActiveDestination("all-lists");
   }
 
@@ -309,6 +312,7 @@ export function AppShell({ children, fixtureMode = false, homeContent }: AppShel
     setShortcutsOpen(false);
     if (destination === "search") {
       setSearchMode("search");
+      setBoardTaskFocus(null);
       setSearchOpen(true);
       return;
     }
@@ -322,6 +326,7 @@ export function AppShell({ children, fixtureMode = false, homeContent }: AppShel
     }
     setSearchOpen(false);
     setBoardTarget(null);
+    setBoardTaskFocus(null);
     setActiveDestination(destination);
   }
 
@@ -339,6 +344,7 @@ export function AppShell({ children, fixtureMode = false, homeContent }: AppShel
 
     setEditorState(null);
     setBoardTarget(null);
+    setBoardTaskFocus(null);
     setActiveDestination("home");
     setHomeRefreshKey((value) => value + 1);
   }
@@ -421,7 +427,7 @@ export function AppShell({ children, fixtureMode = false, homeContent }: AppShel
 
           <main className="app-shell__content" id="main-content" tabIndex={-1}>
             {boardTarget ? (
-              <ListBoard target={boardTarget} onTargetChange={openBoardTarget} />
+              <ListBoard target={boardTarget} onTargetChange={openBoardTarget} searchFocusRequest={boardTaskFocus} />
             ) : activeDestination === "home" ? (
               runtimeHome
             ) : activeDestination === "reports" ? (
@@ -496,11 +502,12 @@ export function AppShell({ children, fixtureMode = false, homeContent }: AppShel
         initialMode={searchMode}
         onRequestClose={() => setSearchOpen(false)}
         onOpenList={(listId) => openBoardTarget({ kind: "list", id: listId })}
-        onOpenTask={(task) => openBoardTarget({ kind: "list", id: task.listId })}
+        onOpenTask={(task) => openBoardTarget({ kind: "list", id: task.listId }, task.id)}
         onAddList={openCreateList}
         onGoReports={() => {
           setSearchOpen(false);
           setBoardTarget(null);
+          setBoardTaskFocus(null);
           setActiveDestination("reports");
         }}
         onTaskCreated={(listId, _taskId) => {

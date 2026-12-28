@@ -71,7 +71,10 @@ type PendingLaneKey = Exclude<LaneKey, "done">;
 type WithinLaneDirection = "up" | "down";
 type SubtaskDirection = "up" | "down";
 
+export type BoardTaskFocusRequest = { listId: string; taskId: string };
+
 type ListBoardProps = {
+  searchFocusRequest?: BoardTaskFocusRequest | null;
   target: ListBoardRequestTarget;
   fixtureSnapshot?: ListBoardSnapshot;
   fixtureReorderState?: ListBoardFixtureReorderState;
@@ -363,6 +366,7 @@ function InlineCreateEditor({
 function BoardLane({
   compactSide,
   protectedTaskId,
+  searchFocusTaskId,
   laneKey,
   lane,
   title,
@@ -417,6 +421,7 @@ function BoardLane({
 }: {
   compactSide: boolean;
   protectedTaskId?: string | null;
+  searchFocusTaskId?: string;
   laneKey: LaneKey;
   lane: ListBoardLane;
   title: string;
@@ -493,7 +498,11 @@ function BoardLane({
   const editing = createEditor !== null || (compactSide && lane.tasks.some(({ id }) =>
     (editorState && editorState.kind !== "create" && editorState.taskId === id)
     || noteControls?.taskId === id || subtaskControls?.panel?.taskId === id || protectedTaskId === id));
-  const folded = compactSide && !expanded && !editing;
+  const revealSearchTask = Boolean(searchFocusTaskId && lane.tasks.some(task => task.id === searchFocusTaskId));
+  useLayoutEffect(() => {
+    if (revealSearchTask) setExpanded(true);
+  }, [revealSearchTask]);
+  const folded = compactSide && !expanded && !editing && !revealSearchTask;
   // A Done section is a date-local presentation of immutable completion instants;
   // do not rewrite task ownership, archive history or the authoritative count.
   const doneGroups = pendingLane === null ? groupCompletedBoardTasks(lane.tasks, displayTimezone) : [];
@@ -751,7 +760,7 @@ function BoardLane({
                   data-task-settling={settling ? "true" : "false"}
                   data-task-mutation-pending={pending ? "true" : "false"}
                   draggable={false}
-                  tabIndex={reorderable && interactionReorderEnabled ? 0 : undefined}
+                  tabIndex={reorderable && interactionReorderEnabled ? 0 : -1}
                   aria-describedby={reorderable && interactionReorderEnabled
                     ? "list-board-reorder-instructions"
                     : undefined}
@@ -878,11 +887,13 @@ function fixtureOptions(snapshot: ListBoardSnapshot | undefined): ListBoardOptio
 
 export function ListBoard({
   target,
+  searchFocusRequest = null,
   fixtureSnapshot,
   fixtureReorderState,
   onTargetChange,
 }: ListBoardProps) {
   const [snapshot, setSnapshot] = useState<ListBoardSnapshot | null>(fixtureSnapshot ?? null);
+  const [searchFocusOutcome, setSearchFocusOutcome] = useState<{ request: BoardTaskFocusRequest; message: string | null } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [mutationError, setMutationError] = useState<string | null>(null);
   const [mutationStatus, setMutationStatus] = useState<string>("");
@@ -931,10 +942,12 @@ export function ListBoard({
   // Fence readbacks when a different board target commits, before passive
   // effect cleanup. Old post-write responses must never paint a new target.
   const committedTargetKeyRef = useRef(target.kind === "list" ? `list:${target.id}` : "all");
+  const projectionTargetKeyRef = useRef<string | null>(null);
   useLayoutEffect(() => {
     const committedKey = target.kind === "list" ? `list:${target.id}` : "all";
     if (committedTargetKeyRef.current !== committedKey) {
       committedTargetKeyRef.current = committedKey;
+      projectionTargetKeyRef.current = null;
       ++externalRefreshRevisionRef.current;
     }
   }, [target.kind, target.kind === "list" ? target.id : null]);
@@ -972,6 +985,7 @@ export function ListBoard({
 
   useEffect(() => {
     if (fixtureSnapshot) {
+      projectionTargetKeyRef.current = target.kind === "list" ? `list:${target.id}` : "all";
       setSnapshot(fixtureSnapshot);
       setError(null);
       setMutationError(null);
@@ -1018,12 +1032,14 @@ export function ListBoard({
     void getListBoardSnapshot(target)
       .then((payload) => {
         if (!disposed && initialRevision === externalRefreshRevisionRef.current) {
+          projectionTargetKeyRef.current = target.kind === "list" ? `list:${target.id}` : "all";
           setSnapshot(payload);
           setError(null);
         }
       })
       .catch((failure: unknown) => {
         if (!disposed && initialRevision === externalRefreshRevisionRef.current) {
+          projectionTargetKeyRef.current = target.kind === "list" ? `list:${target.id}` : "all";
           setSnapshot(null);
           setError(formatInvokeError(failure));
         }
@@ -1046,12 +1062,17 @@ export function ListBoard({
       void getListBoardSnapshot(refreshTarget)
         .then((payload) => {
           if (!disposed && revision === externalRefreshRevisionRef.current) {
+            projectionTargetKeyRef.current = refreshTarget.kind === "list" ? `list:${refreshTarget.id}` : "all";
             setSnapshot(payload);
             setError(null);
           }
         })
         .catch((failure: unknown) => {
           if (!disposed && revision === externalRefreshRevisionRef.current) {
+            if (projectionTargetKeyRef.current === null) {
+              projectionTargetKeyRef.current = refreshTarget.kind === "list" ? `list:${refreshTarget.id}` : "all";
+              setError(formatInvokeError(failure));
+            }
             setMutationError(`The board changed, but this view could not refresh. ${formatInvokeError(failure)}`);
           }
         });
@@ -1139,6 +1160,8 @@ export function ListBoard({
   }, [listOptions, snapshot]);
 
   const lanesRef = useRef<HTMLDivElement>(null);
+  const boardHeadingRef = useRef<HTMLHeadingElement>(null);
+  const boardErrorRef = useRef<HTMLElement>(null);
   const [compact, setCompact] = useState(false);
   const boardVisible = !!snapshot && !error;
   useLayoutEffect(() => {
@@ -1151,9 +1174,48 @@ export function ListBoard({
     return () => observer.disconnect();
   }, [boardVisible]);
 
+  // Search navigation is a one-shot intent, independent of board mutations.
+  const searchRequest = searchFocusRequest && searchFocusOutcome?.request !== searchFocusRequest
+    && target.kind === "list" && target.id === searchFocusRequest.listId ? searchFocusRequest : null;
+  const searchTargetKey = searchRequest ? `list:${searchRequest.listId}` : null;
+  const searchProjectionReady = Boolean(searchRequest && snapshot
+    && projectionTargetKeyRef.current === searchTargetKey);
+  const searchTask = searchProjectionReady && snapshot && searchRequest
+    && snapshot.target.kind === "list" && snapshot.target.id === searchRequest.listId
+    ? LANES.flatMap(({ key }) => snapshot[key].tasks).find(task =>
+      task.id === searchRequest.taskId && task.listId === searchRequest.listId)
+    : undefined;
+  useEffect(() => {
+    if (!searchRequest || projectionTargetKeyRef.current !== searchTargetKey) return;
+    if (error) {
+      boardErrorRef.current?.focus();
+      setSearchFocusOutcome({ request: searchRequest, message: null });
+      return;
+    }
+    if (!searchProjectionReady) return;
+    const unavailable = () => {
+      boardHeadingRef.current?.focus();
+      setSearchFocusOutcome({
+        request: searchRequest,
+        message: "This task is no longer visible in this list. Return to Search and try again.",
+      });
+    };
+    if (!searchTask) { unavailable(); return; }
+    // Wait for live task controls to settle; if unavailable, focus the row.
+    if (!fixtureSnapshot && timerPayload === null && !timerProjectionError) return;
+    const row = Array.from(lanesRef.current?.querySelectorAll<HTMLElement>("[data-board-drag-task]") ?? [])
+      .find(node => node.dataset.boardDragTask === searchRequest.taskId);
+    if (!row || row.closest('[data-folded="true"]')) { unavailable(); return; }
+    row.scrollIntoView({ block: "nearest", inline: "nearest" });
+    const title = row.querySelector<HTMLButtonElement>('[data-task-title-control="open"]:not(:disabled)');
+    (title ?? row).focus({ preventScroll: true });
+    setSearchFocusOutcome({ request: searchRequest, message: null });
+  }, [searchRequest, searchTargetKey, searchProjectionReady, searchTask, error,
+    fixtureSnapshot, timerPayload, timerProjectionError, compact]);
+
   if (error) {
     return (
-      <section className="list-board list-board--message" data-list-board="error" role="alert">
+      <section ref={boardErrorRef} tabIndex={-1} className="list-board list-board--message" data-list-board="error" role="alert">
         <strong>List board could not be loaded.</strong>
         <span>{error}</span>
       </section>
@@ -2256,6 +2318,11 @@ export function ListBoard({
       <div className="list-board__reorder-status" aria-live="polite" aria-atomic="true">
         {mutationStatus}
       </div>
+      {searchFocusOutcome?.request === searchFocusRequest && searchFocusOutcome?.message ? (
+        <div className="list-board__mutation-error type-metadata" role="status" data-search-task-feedback="true">
+          {searchFocusOutcome.message}
+        </div>
+      ) : null}
       {mutationError ? (
         <div className="list-board__mutation-error type-metadata" role="alert">
           {mutationError}
@@ -2276,7 +2343,7 @@ export function ListBoard({
           />
           <div>
             <p className="list-board__eyebrow type-metadata">Planning</p>
-            <h1 id="list-board-title" className="list-board__title type-page-title">
+            <h1 ref={boardHeadingRef} tabIndex={-1} id="list-board-title" className="list-board__title type-page-title">
               {snapshot.target.title}
             </h1>
           </div>
@@ -2309,6 +2376,7 @@ export function ListBoard({
             key={key}
             compactSide={compact && (key === "backlog" || key === "done")}
             protectedTaskId={scheduleEditorTaskId}
+            searchFocusTaskId={searchTask?.id}
             laneKey={key}
             lane={snapshot[key]}
             title={title}
