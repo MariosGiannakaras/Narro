@@ -3485,6 +3485,8 @@ pub fn run() {
                 shortcut_settings::get_global_shortcut_settings,
                 shortcut_settings::set_global_shortcut_enabled,
                 timer_session_snapshot,
+                timer_service::get_short_session_notices,
+                timer_service::undo_short_session,
                 timer_start_task,
                 timer_pause,
                 timer_pause_for_focus_home,

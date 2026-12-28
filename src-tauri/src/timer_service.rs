@@ -252,6 +252,32 @@ impl TimerService {
         )
     }
 
+    fn short_session_notices(&self) -> CommandResult<Vec<crate::persistence::short_session_undo::ShortSessionNotice>> {
+        let mut state = self.state.lock().map_err(|_| crate::timer_diagnostics::poisoned("state", "short_session_notices"))?;
+        Ok(state.controller.short_session_notices())
+    }
+
+    fn undo_short_session(&self, app: &tauri::AppHandle, id: SessionId) -> CommandResult<()> {
+        let (mut state, _, wall_time) = self.lock_and_sample("undo_short_session")?;
+        state.controller.undo_short_session(id, &wall_time).map_err(|error| {
+            use crate::persistence::short_session_undo::ShortUndoError;
+            let code = match &error {
+                ShortUndoError::Expired => "SHORT_SESSION_UNDO_EXPIRED",
+                ShortUndoError::Changed => "SHORT_SESSION_UNDO_CHANGED",
+                ShortUndoError::Store(_) => "SHORT_SESSION_UNDO_FAILED",
+            };
+            CommandError::new(code, error.to_string())
+        })?;
+        drop(state);
+        // Both notifications are best-effort projections of committed history.
+        for event in ["board-data-invalidated", "short-session-undo-changed"] {
+            if let Err(error) = app.emit(event, ()) {
+                eprintln!("Short-session Undo committed, but {event} broadcast failed: {error}");
+            }
+        }
+        Ok(())
+    }
+
     pub(crate) fn time_taken_invalidator(
         &self,
     ) -> crate::persistence::live_time_taken_projection::TimeTakenInvalidation {
@@ -1286,6 +1312,22 @@ pub fn timer_session_snapshot(
     timer_service: State<'_, TimerService>,
 ) -> CommandResult<TimerSessionPayload> {
     timer_service.snapshot()
+}
+
+#[tauri::command]
+pub fn get_short_session_notices(timer_service: State<'_, TimerService>)
+    -> CommandResult<Vec<crate::persistence::short_session_undo::ShortSessionNotice>> {
+    timer_service.short_session_notices()
+}
+
+#[tauri::command(rename_all = "camelCase")]
+pub async fn undo_short_session(app_handle: tauri::AppHandle, session_id: String) -> CommandResult<()> {
+    let id = SessionId::parse_str(&session_id)
+        .map_err(|_| CommandError::invalid_argument("sessionId", "must be a session UUID"))?;
+    // SQLite writer acquisition must not block the UI command thread.
+    tauri::async_runtime::spawn_blocking(move || {
+        app_handle.state::<TimerService>().undo_short_session(&app_handle, id)
+    }).await.map_err(|error| CommandError::new("SHORT_SESSION_UNDO_FAILED", error.to_string()))?
 }
 
 #[tauri::command(rename_all = "camelCase")]
