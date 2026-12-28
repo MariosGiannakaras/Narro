@@ -92,6 +92,7 @@ export type TimerSessionPayload = {
 export type SetPausedTimerEstimateRequest = {
   draftRevision?: string | null;
   taskId: string;
+  sessionId: string;
   listId: string;
   expectedEstSeconds: number | null;
   estSeconds: number | null;
@@ -100,6 +101,7 @@ export type SetPausedTimerEstimateRequest = {
 export type SetPausedTimerTimeTakenRequest = {
   draftRevision?: string | null;
   taskId: string;
+  sessionId: string;
   expectedTotalSeconds: string;
   totalSeconds: number;
 };

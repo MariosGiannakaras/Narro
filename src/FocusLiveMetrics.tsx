@@ -22,6 +22,7 @@ export type FocusMetricKind = "estimate" | "time_taken";
 
 type FocusMetricEditor = {
   metric: FocusMetricKind;
+  sessionId: string | null;
   value: string;
   expectedEstSeconds: number | null;
   expectedTimeTakenSeconds: string;
@@ -60,9 +61,10 @@ function timerAllowsMetricEditing(timer: TimerSnapshot, taskId: string): boolean
     && (timer.state === "paused" || timer.state === "overtime_paused");
 }
 
-function editorFor(metric: FocusMetricKind, task: ListBoardTask): FocusMetricEditor {
+function editorFor(metric: FocusMetricKind, task: ListBoardTask, sessionId: string | null): FocusMetricEditor {
   return {
     metric,
+    sessionId,
     value: metric === "estimate" ? estimateDraft(task.estSeconds) : timeTakenDraft(task.timeTakenSeconds),
     expectedEstSeconds: task.estSeconds,
     expectedTimeTakenSeconds: task.timeTakenSeconds,
@@ -78,7 +80,7 @@ function fixtureEditorFor(
   if (!fixtureMode) return null;
   const metric = fixtureEditor
     ?? (timerAllowsMetricEditing(timer.runtime.timer, task.id) ? "estimate" : null);
-  return metric ? editorFor(metric, task) : null;
+  return metric ? editorFor(metric, task, timer.runtime.open_session_id) : null;
 }
 
 function displayValue(metric: FocusMetricKind, task: ListBoardTask, timer: TimerSessionPayload): string {
@@ -118,17 +120,19 @@ export function FocusLiveMetrics({
   const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const pausedEditable = timerAllowsMetricEditing(timer.runtime.timer, task.id);
-  const sharedMetric = useSharedTitleDraft(!fixtureMode && pausedEditable && editor ? {
+  const sessionId = timer.runtime.open_session_id;
+  const pausedEditable = timerAllowsMetricEditing(timer.runtime.timer, task.id) && (fixtureMode || sessionId !== null);
+  const editorMatchesSession = editor !== null && editor.sessionId === sessionId;
+  const sharedMetric = useSharedTitleDraft(!fixtureMode && pausedEditable && editorMatchesSession && editor ? {
     taskId: task.id, listId: task.listId, metric: editor.metric,
     saved: editor.metric === "estimate" ? estimateDraft(task.estSeconds) : timeTakenDraft(task.timeTakenSeconds),
   } : null);
-  const ownerKey = JSON.stringify([task.id, task.listId]);
+  const ownerKey = JSON.stringify([task.id, task.listId, sessionId]);
   const ownerRef = useRef(ownerKey);
-  ownerRef.current = ownerKey;
+  useLayoutEffect(() => { ownerRef.current = ownerKey; }, [ownerKey]);
   const mountedRef = useRef(false);
   useEffect(() => { mountedRef.current = true; return () => { mountedRef.current = false; }; }, []);
-  const canEdit = pausedEditable && !pending && !refreshBlocked && !interactionBlocked;
+  const canEdit = pausedEditable && !pending && !metricMutationInFlightRef.current && !refreshBlocked && !interactionBlocked;
   const metricInputRef = useRef<HTMLInputElement>(null);
   const focusedMetricRef = useRef<FocusMetricKind | null>(null);
   useLayoutEffect(() => {
@@ -145,15 +149,15 @@ export function FocusLiveMetrics({
     setRefreshBlocked(false);
     setStatus(null);
     setError(null);
-  }, [task.id, task.listId, fixtureEditor, fixtureMode]);
+  }, [task.id, task.listId, sessionId, fixtureEditor, fixtureMode]);
 
   useEffect(() => {
     if (!editor && !pending && !refreshBlocked) setProjection(task);
   }, [editor, pending, refreshBlocked, task.estSeconds, task.timeTakenSeconds]);
 
   useEffect(() => {
-    if (!pausedEditable && editor) setEditor(null);
-  }, [editor, pausedEditable]);
+    if ((!pausedEditable || !editorMatchesSession) && editor) setEditor(null);
+  }, [editor, pausedEditable, editorMatchesSession]);
 
   const values = {
     estimate: displayValue("estimate", projection, timer),
@@ -164,7 +168,7 @@ export function FocusLiveMetrics({
 
   const startEdit = (metric: FocusMetricKind) => {
     if (!canEdit) return;
-    setEditor(editorFor(metric, projection));
+    setEditor(editorFor(metric, projection, sessionId));
     setStatus(null);
     setError(null);
   };
@@ -174,6 +178,7 @@ export function FocusLiveMetrics({
     savedSeconds: number | null,
   ) => {
     const board = await getListBoardSnapshot(target);
+    if (!mountedRef.current || ownerRef.current !== ownerKey) return;
     const refreshed = board.today.tasks.find((candidate) => candidate.id === task.id);
     if (!refreshed || refreshed.listId !== task.listId) {
       throw new Error("The live task was missing from the authoritative Focus board refresh.");
@@ -197,7 +202,8 @@ export function FocusLiveMetrics({
 
   const save = async () => {
     if (fixtureMode || !editor || pending || metricMutationInFlightRef.current
-      || refreshBlocked || interactionBlocked || !pausedEditable || !sharedMetric.ready || sharedMetric.conflict || sharedMetric.error) return;
+      || refreshBlocked || interactionBlocked || !pausedEditable || !editorMatchesSession || !editor.sessionId
+      || !sharedMetric.ready || sharedMetric.conflict || sharedMetric.error) return;
     const parsed = parseMetricDuration(sharedMetric.text, editor.metric);
     if (!parsed.ok) {
       setStatus(null);
@@ -211,6 +217,7 @@ export function FocusLiveMetrics({
     }
 
     const metric = editor.metric;
+    const expectedSessionId = editor.sessionId;
     metricMutationInFlightRef.current = true;
     setPending(true);
     setStatus(null);
@@ -222,6 +229,7 @@ export function FocusLiveMetrics({
       const payload = metric === "estimate"
         ? await setPausedTimerEstimate({
             taskId: task.id,
+            sessionId: expectedSessionId,
             listId: task.listId,
             expectedEstSeconds: base === null ? null : Number(base),
             estSeconds: parsed.seconds,
@@ -229,6 +237,7 @@ export function FocusLiveMetrics({
           })
         : await setPausedTimerTimeTaken({
             taskId: task.id,
+            sessionId: expectedSessionId,
             expectedTotalSeconds: base?.toString() ?? "",
             totalSeconds: parsed.seconds ?? 0,
             draftRevision: staged.request.draftRevision,
@@ -243,8 +252,9 @@ export function FocusLiveMetrics({
 
       try {
         await refreshAfterCommittedMutation(metric, parsed.seconds);
-        setStatus(`${metricLabel(metric)} saved.`);
+        if (mountedRef.current && ownerRef.current === ownerKey) setStatus(`${metricLabel(metric)} saved.`);
       } catch (refreshFailure: unknown) {
+        if (!mountedRef.current || ownerRef.current !== ownerKey) return;
         setRefreshBlocked(true);
         setStatus(`${metricLabel(metric)} was saved, but Focus could not refresh the task details.`);
         setError(
@@ -259,7 +269,7 @@ export function FocusLiveMetrics({
       }
     } finally {
       metricMutationInFlightRef.current = false;
-      if (mountedRef.current && ownerRef.current === ownerKey) setPending(false);
+      if (mountedRef.current) setPending(false);
     }
   };
 
@@ -273,7 +283,7 @@ export function FocusLiveMetrics({
       aria-label="Live task time details"
     >
       {(["estimate", "time_taken"] as FocusMetricKind[]).map((metric) => {
-        const editing = editor?.metric === metric;
+        const editing = editorMatchesSession && editor?.metric === metric;
         return (
           <div className="focus-panel__metric-row" data-focus-metric={metric} key={metric}>
             <span className="focus-panel__metric-label type-metadata">{metricLabel(metric)}</span>

@@ -638,14 +638,16 @@ impl TimerService {
     pub fn set_estimate_while_paused(
         &self,
         app_handle: &tauri::AppHandle,
-        expected_task_id: TaskId,
+        expected: ExpectedWorkSession,
         expected_list_id: ListId,
         expected_est_seconds: Option<u32>,
         est_seconds: Option<u32>,
     ) -> CommandResult<TimerSessionPayload> {
-        self.transition(app_handle, |controller, now_ms, wall_time| {
+        // The editor's captured ID is checked under the same controller gate
+        // as the runtime write; that write rechecks the SQLite open binding.
+        self.transition_work(app_handle, expected, |controller, now_ms, wall_time| {
             controller.set_estimate_while_paused(
-                expected_task_id,
+                expected.task_id,
                 expected_list_id,
                 expected_est_seconds,
                 est_seconds,
@@ -658,13 +660,13 @@ impl TimerService {
     pub fn set_time_taken_while_paused(
         &self,
         app_handle: &tauri::AppHandle,
-        expected_task_id: TaskId,
+        expected: ExpectedWorkSession,
         expected_total_seconds: u64,
         total_seconds: u32,
     ) -> CommandResult<TimerSessionPayload> {
-        self.transition(app_handle, |controller, now_ms, wall_time| {
+        self.transition_work(app_handle, expected, |controller, now_ms, wall_time| {
             controller.set_time_taken_while_paused(
-                expected_task_id,
+                expected.task_id,
                 expected_total_seconds,
                 SetTaskTimeTakenInput { total_seconds },
                 now_ms,
@@ -1526,12 +1528,16 @@ pub fn timer_set_estimate(
     drafts: State<'_, crate::title_draft_registry::MetricDraftRegistry>,
     app_handle: tauri::AppHandle,
     task_id: String,
+    session_id: String,
     list_id: String,
     expected_est_seconds: Option<u32>,
     est_seconds: Option<u32>,
     draft_revision: Option<String>,
 ) -> CommandResult<TimerSessionPayload> {
     let task_id = parse_task_id(&task_id)?;
+    let session_id = SessionId::parse_str(&session_id)
+        .map_err(|_| CommandError::invalid_argument("sessionId", "must be a session UUID"))?;
+    let expected = ExpectedWorkSession { task_id, session_id };
     let list_id = parse_list_id(&list_id)?;
     if est_seconds == Some(0) {
         return Err(CommandError::invalid_argument(
@@ -1544,7 +1550,7 @@ pub fn timer_set_estimate(
         expected_est_seconds.map(u64::from), est_seconds, || {
         timer_service.set_estimate_while_paused(
             &app_handle,
-            task_id,
+            expected,
             list_id,
             expected_est_seconds,
             est_seconds,
@@ -1558,18 +1564,22 @@ pub fn timer_set_time_taken(
     drafts: State<'_, crate::title_draft_registry::MetricDraftRegistry>,
     app_handle: tauri::AppHandle,
     task_id: String,
+    session_id: String,
     expected_total_seconds: String,
     total_seconds: u32,
     draft_revision: Option<String>,
 ) -> CommandResult<TimerSessionPayload> {
     let task_id = parse_task_id(&task_id)?;
+    let session_id = SessionId::parse_str(&session_id)
+        .map_err(|_| CommandError::invalid_argument("sessionId", "must be a session UUID"))?;
+    let expected = ExpectedWorkSession { task_id, session_id };
     let expected_total_seconds = parse_expected_total_seconds(&expected_total_seconds)?;
     crate::board_task_metrics::commit_metric_draft(&drafts, task_id,
         crate::title_draft_registry::MetricField::TimeTaken, draft_revision.as_deref(),
         Some(expected_total_seconds), Some(total_seconds), || {
         timer_service.set_time_taken_while_paused(
             &app_handle,
-            task_id,
+            expected,
             expected_total_seconds,
             total_seconds,
         )

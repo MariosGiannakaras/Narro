@@ -123,6 +123,7 @@ type TaskEditorState =
       expectedEstSeconds: number | null;
       expectedTimeTakenSeconds: string;
       live: boolean;
+      sessionId: string | null;
     };
 
 type SubtaskPanelState = {
@@ -978,6 +979,8 @@ export function ListBoard({
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [settlingTaskId, setSettlingTaskId] = useState<string | null>(null);
   const [timerPayload, setTimerPayload] = useState<TimerSessionPayload | null>(null);
+  const committedTimerRef = useRef<TimerSessionPayload | null>(null);
+  useLayoutEffect(() => { committedTimerRef.current = timerPayload; }, [timerPayload]);
   const [timerProjectionError, setTimerProjectionError] = useState<string | null>(null);
   const settleTimer = useRef<number | null>(null);
   const externalRefreshRevisionRef = useRef(0);
@@ -1878,20 +1881,25 @@ export function ListBoard({
       if (!staged || epoch !== targetEpochRef.current) return;
       const base = metricBaseSeconds(staged.request.expectedTitle);
       const draftRevision = staged.request.draftRevision;
-      const liveState = liveStateForTask(timerPayload, taskId);
+      const currentTimer = committedTimerRef.current;
+      const liveState = liveStateForTask(currentTimer, taskId);
       const isLive = liveState !== null && liveState !== "idle";
-      if (isLive && liveState !== "paused" && liveState !== "overtime_paused") throw new Error("Pause the active task before editing its duration.");
+      if (owner.live !== isLive || (owner.live && (!owner.sessionId
+        || owner.sessionId !== currentTimer?.runtime.open_session_id
+        || (liveState !== "paused" && liveState !== "overtime_paused")))) {
+        throw new Error("The active session changed. Reopen the duration editor before saving.");
+      }
       if (owner.metric === "estimate") {
         const request = { taskId, listId: owner.listId, expectedEstSeconds: base === null ? null : Number(base), estSeconds: parsed.seconds, draftRevision };
-        if (isLive) {
-          const payload = await setPausedTimerEstimate(request);
+        if (owner.live && owner.sessionId) {
+          const payload = await setPausedTimerEstimate({ ...request, sessionId: owner.sessionId });
           setTimerPayload(current => applyTimerSessionProjection(current, payload));
-        } else await updateListBoardTaskEstimate(request);
+        } else await updateListBoardTaskEstimate({ ...request });
       } else {
         if (base === null || parsed.seconds === null) throw new Error("Time Taken must not be blank.");
         const request = { taskId, expectedTotalSeconds: base.toString(), totalSeconds: parsed.seconds, draftRevision };
-        if (isLive) {
-          const payload = await setPausedTimerTimeTaken(request);
+        if (owner.live && owner.sessionId) {
+          const payload = await setPausedTimerTimeTaken({ ...request, sessionId: owner.sessionId });
           setTimerPayload(current => applyTimerSessionProjection(current, payload));
         } else await updateListBoardTaskTimeTaken({ ...request, listId: owner.listId });
       }
@@ -2509,6 +2517,8 @@ export function ListBoard({
             onSubmitTitleEdit={() => void submitTitleEdit()}
             onStartMetricEdit={(task, metric, live) => {
               if (!canStartTaskEditor) return;
+              const sessionId = live ? timerPayload?.runtime.open_session_id ?? null : null;
+              if (live && !sessionId) return;
               const initialValue = metric === "estimate"
                 ? estimateDraft(task.estSeconds)
                 : timeTakenDraft(task.timeTakenSeconds);
@@ -2524,6 +2534,7 @@ export function ListBoard({
                 expectedEstSeconds: task.estSeconds,
                 expectedTimeTakenSeconds: task.timeTakenSeconds,
                 live,
+                sessionId,
               });
             }}
             onMetricValueChange={sharedMetric.change}
