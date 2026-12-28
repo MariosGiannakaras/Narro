@@ -1,11 +1,13 @@
-import type { NoteDocument } from "./listBoardApi";
+import type { NoteDocument, SharedNoteDraft, SharedNoteDraftSlot } from "./listBoardApi";
 
 type Version = string | null;
-type Draft = { base: Version; document: NoteDocument; owner: symbol };
+type Draft = { base: Version; document: NoteDocument; owner: number };
 
 // A Focus host has one JS realm across Panel / Timer switches. Keep rich
 // documents in memory only, never raw HTML or editor DOM references.
 const drafts = new Map<string, Draft>();
+const latestOwners = new Map<string, number>();
+let nextOwner = 0;
 const writes = new Set<string>();
 
 export function beginNoteWrite(taskId: string): boolean {
@@ -18,29 +20,82 @@ export function endNoteWrite(taskId: string) {
   writes.delete(taskId);
 }
 
-export function openNoteDraft(taskId: string, version: Version, saved: NoteDocument) {
+function sameDraft(a: SharedNoteDraft, b: SharedNoteDraft): boolean {
+  // Native serde omits null links and false flags; compare the rich document
+  // semantically rather than treating those equivalent representations as edits.
+  const normalize = (value: SharedNoteDraft) => JSON.stringify(value.document, (key, field) =>
+    (key === "link" && field === null)
+      || (["bold", "italic", "strikethrough"].includes(key) && field === false) ? undefined : field);
+  return a.base === b.base && normalize(a) === normalize(b);
+}
+
+export function openNoteDraft(taskId: string, version: Version, saved: NoteDocument, shared?: SharedNoteDraftSlot) {
   const prior = drafts.get(taskId);
-  const owner = Symbol();
-  let base = prior ? prior.base : version;
+  const remote = shared?.draft;
+  const initial = prior ?? remote;
+  const owner = ++nextOwner;
+  let base = initial ? initial.base : version;
   let changed = false;
   let committed = false;
+  const sharedConflict = Boolean(shared && prior && (!remote || !sameDraft(prior, remote)));
+  const owns = () => (latestOwners.get(taskId) ?? 0) <= owner;
   const clearOwnDraft = () => {
+    if (!owns()) return;
+    latestOwners.set(taskId, owner);
     const current = drafts.get(taskId);
     if (current === prior || current?.owner === owner) drafts.delete(taskId);
   };
+  const checkpoint = (document: NoteDocument) => {
+    if (!owns()) return;
+    latestOwners.set(taskId, owner);
+    drafts.set(taskId, { base, owner, document });
+  };
   return {
-    document: prior?.document ?? saved,
-    restored: Boolean(prior),
-    conflict: base !== version,
-    markChanged() { changed = true; committed = false; },
+    document: initial?.document ?? saved,
+    restored: Boolean(initial),
+    conflict: base !== version || sharedConflict,
+    sharedConflict,
+    baseVersion: () => base,
+    markChanged(document?: NoteDocument) {
+      changed = true;
+      committed = false;
+      if (document) checkpoint(document);
+    },
     acceptVersion() { base = version; changed = true; },
     detach(read: () => NoteDocument) {
-      // Serialize once at the presentation boundary, even for long notes.
-      if (changed && !committed) drafts.set(taskId, { base, owner, document: read() });
+      if (changed && !committed && owns()) checkpoint(read());
     },
     finish() {
       committed = true;
       clearOwnDraft();
+    },
+  };
+}
+
+/** A writer belongs to one editor. All writes are serialized on its last
+ * acknowledged native revision. A failed CAS stops the writer; no blind retry. */
+export function createSharedNoteDraftWriter(
+  slot: SharedNoteDraftSlot,
+  replace: (revision: string | null, draft: SharedNoteDraft | null) => Promise<SharedNoteDraftSlot>,
+) {
+  let revision = slot.revision;
+  let tail = Promise.resolve();
+  let failed: unknown;
+  return {
+    stage(value: SharedNoteDraft | null): Promise<string | null> {
+      const result = tail.then(async () => {
+        if (failed !== undefined) throw failed;
+        try {
+          const next = await replace(revision, value);
+          revision = next.revision;
+          return revision;
+        } catch (error) {
+          failed = error ?? new Error("Shared draft update failed");
+          throw failed;
+        }
+      });
+      tail = result.then(() => undefined, () => undefined);
+      return result;
     },
   };
 }

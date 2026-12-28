@@ -133,7 +133,7 @@ const { default: assert } = await import("node:assert/strict");
 const source = ts.transpileModule(read("src/noteDraft.ts"), {
   compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext },
 }).outputText;
-const { openNoteDraft, beginNoteWrite, endNoteWrite, readTitleDraft, editTitleDraft, finishTitleDraft } = await import("data:text/javascript;base64," + Buffer.from(source).toString("base64"));
+const { openNoteDraft, beginNoteWrite, endNoteWrite, readTitleDraft, editTitleDraft, finishTitleDraft, createSharedNoteDraftWriter } = await import("data:text/javascript;base64," + Buffer.from(source).toString("base64"));
 const saved = { blocks: [] };
 const rich = { blocks: [{ kind: "paragraph", runs: [{ text: "Δοκιμή", bold: true }] }] };
 const panelDraft = openNoteDraft("a", null, saved);
@@ -179,3 +179,33 @@ finishTitleDraft("a", "Draft");
 assert.equal(readTitleDraft("a", "New").text, "Second draft");
 finishTitleDraft("a", "Second draft");
 assert.equal(readTitleDraft("a", "Final").text, "Final");
+
+ // M11 D09.4: native snapshots can restore rich text in an independent editor.
+const shared = { revision: "r1", draft: { base: "v1", document: rich } };
+const handoff = openNoteDraft("shared", "v1", saved, shared);
+assert.equal(handoff.restored, true);
+assert.equal(handoff.conflict, false);
+assert.deepEqual(handoff.document, rich);
+assert.equal(openNoteDraft("shared", "v2", saved, shared).conflict, true);
+const oldOwner = openNoteDraft("owner", null, saved);
+oldOwner.markChanged(rich);
+const newerOwner = openNoteDraft("owner", null, saved);
+newerOwner.markChanged(saved);
+newerOwner.finish();
+oldOwner.detach(() => assert.fail("stale editor must not resurrect its draft"));
+assert.equal(openNoteDraft("owner", null, saved).restored, false);
+const calls = [];
+const writer = createSharedNoteDraftWriter(shared, async (revision, value) => {
+  calls.push({ revision, value });
+  return { revision: "r" + (calls.length + 1), draft: value };
+});
+await Promise.all([writer.stage({ base: "v1", document: rich }), writer.stage({ base: "v1", document: saved })]);
+assert.deepEqual(calls.map(call => call.revision), ["r1", "r2"]);
+let staleCalls = 0;
+const staleWriter = createSharedNoteDraftWriter(shared, async () => {
+  staleCalls++;
+  throw new Error("NOTE_DRAFT_STALE");
+});
+await assert.rejects(staleWriter.stage({ base: "v1", document: rich }), /NOTE_DRAFT_STALE/);
+await assert.rejects(staleWriter.stage(null), /NOTE_DRAFT_STALE/);
+assert.equal(staleCalls, 1, "failed revision cannot be blindly retried");

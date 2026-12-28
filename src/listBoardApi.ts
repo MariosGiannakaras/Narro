@@ -86,11 +86,16 @@ export type BoardTaskNote = {
   updatedAt: string;
 };
 
+export type SharedNoteDraft = { base: string | null; document: NoteDocument };
+export type SharedNoteDraftSlot = { revision: string | null; draft: SharedNoteDraft | null };
+
 export type BoardTaskNoteSnapshot = {
   taskId: string;
   listId: string;
   mutable: boolean;
   note: BoardTaskNote | null;
+  /** Optional for existing renderer fixtures; native snapshots always include this. */
+  draftSlot?: SharedNoteDraftSlot;
 };
 
 export type BoardSubtask = {
@@ -179,6 +184,7 @@ export type SaveListBoardTaskNoteRequest = {
   taskId: string;
   listId: string;
   expectedUpdatedAt: string | null;
+  draftRevision?: string | null;
   document: NoteDocument;
 };
 
@@ -303,6 +309,14 @@ export function getListBoardTaskNote(
   listId: string,
 ): Promise<BoardTaskNoteSnapshot> {
   return invoke<BoardTaskNoteSnapshot>("get_list_board_task_note", { taskId, listId });
+}
+
+export function replaceSharedNoteDraft(
+  taskId: string,
+  expectedRevision: string | null,
+  draft: SharedNoteDraft | null,
+): Promise<SharedNoteDraftSlot> {
+  return invoke<SharedNoteDraftSlot>("replace_note_draft", { taskId, expectedRevision, draft });
 }
 
 export function saveListBoardTaskNote(

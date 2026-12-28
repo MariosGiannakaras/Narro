@@ -1,6 +1,7 @@
 use crate::domain::ids::{ListId, TaskId};
 use crate::domain::notes::{NoteDocument, TaskNoteRecord};
 use crate::error::{CommandError, CommandResult};
+use crate::note_draft_registry::{NoteDraftRegistry, NoteDraftSlot};
 use crate::persistence;
 use crate::persistence::lists::{get_list, ListStoreError};
 use crate::persistence::note_board::{
@@ -41,6 +42,7 @@ pub struct BoardTaskNoteSnapshot {
     pub list_id: String,
     pub mutable: bool,
     pub note: Option<BoardTaskNote>,
+    pub draft_slot: NoteDraftSlot,
 }
 
 fn app_database(app_handle: &tauri::AppHandle) -> CommandResult<Connection> {
@@ -117,47 +119,62 @@ fn snapshot(
         list_id: list_id.to_string(),
         mutable: task.archived_at.is_none() && list.archived_at.is_none(),
         note: note.map(BoardTaskNote::from),
+        draft_slot: NoteDraftSlot::default(),
     })
 }
 
 #[tauri::command(rename_all = "camelCase")]
 pub fn get_list_board_task_note(
     app_handle: tauri::AppHandle,
+    drafts: tauri::State<'_, NoteDraftRegistry>,
     task_id: String,
     list_id: String,
 ) -> CommandResult<BoardTaskNoteSnapshot> {
     let task_id = parse_task_id("taskId", &task_id)?;
     let list_id = parse_list_id("listId", &list_id)?;
     let connection = app_database(&app_handle)?;
-    snapshot(&connection, task_id, list_id).map_err(map_note_error)
+    let mut result = snapshot(&connection, task_id, list_id).map_err(map_note_error)?;
+    result.draft_slot = drafts.read(task_id)?;
+    Ok(result)
 }
 
 #[tauri::command(rename_all = "camelCase")]
 pub fn save_list_board_task_note(
     app_handle: tauri::AppHandle,
+    drafts: tauri::State<'_, NoteDraftRegistry>,
     task_id: String,
     list_id: String,
     expected_updated_at: Option<String>,
+    draft_revision: Option<String>,
     document: NoteDocument,
 ) -> CommandResult<BoardTaskNote> {
     let task_id = parse_task_id("taskId", &task_id)?;
     let list_id = parse_list_id("listId", &list_id)?;
     let mut connection = app_database(&app_handle)?;
-    set_board_task_note_if_expected(
-        &mut connection,
+    drafts.commit(
         task_id,
-        list_id,
+        draft_revision.as_deref(),
         expected_updated_at.as_deref(),
-        document,
-        &chrono::Utc::now().to_rfc3339(),
+        &document,
+        || {
+            set_board_task_note_if_expected(
+                &mut connection,
+                task_id,
+                list_id,
+                expected_updated_at.as_deref(),
+                document.clone(),
+                &chrono::Utc::now().to_rfc3339(),
+            )
+            .map(BoardTaskNote::from)
+            .map_err(map_note_error)
+        },
     )
-    .map(BoardTaskNote::from)
-    .map_err(map_note_error)
 }
 
 #[tauri::command(rename_all = "camelCase")]
 pub fn delete_list_board_task_note(
     app_handle: tauri::AppHandle,
+    drafts: tauri::State<'_, NoteDraftRegistry>,
     task_id: String,
     list_id: String,
     expected_updated_at: String,
@@ -165,14 +182,16 @@ pub fn delete_list_board_task_note(
     let task_id = parse_task_id("taskId", &task_id)?;
     let list_id = parse_list_id("listId", &list_id)?;
     let mut connection = app_database(&app_handle)?;
-    delete_board_task_note_if_expected(
-        &mut connection,
-        task_id,
-        list_id,
-        &expected_updated_at,
-        &chrono::Utc::now().to_rfc3339(),
-    )
-    .map_err(map_note_error)
+    drafts.delete_saved(task_id, || {
+        delete_board_task_note_if_expected(
+            &mut connection,
+            task_id,
+            list_id,
+            &expected_updated_at,
+            &chrono::Utc::now().to_rfc3339(),
+        )
+        .map_err(map_note_error)
+    })
 }
 
 #[cfg(test)]
