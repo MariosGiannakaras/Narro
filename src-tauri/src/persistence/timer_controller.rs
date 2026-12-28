@@ -1,4 +1,6 @@
-use crate::domain::ids::{ListId, TaskId};
+use crate::domain::ids::{ListId, SessionId, TaskId};
+use crate::persistence::short_session_undo::{ShortSessionNotice, ShortSessionUndo, ShortUndoError};
+use std::time::Instant;
 use crate::domain::tasks::SetTaskTimeTakenInput;
 use crate::domain::timer_events::{TimerSessionChange, TimerSessionPayload};
 use crate::persistence::live_completion::LiveTaskCompletionError;
@@ -86,6 +88,7 @@ pub struct TimerController {
     time_taken_cache: TimeTakenProjectionCache,
     time_taken_invalidation: TimeTakenInvalidation,
     time_taken_history_dirty: bool,
+    short_session_undo: ShortSessionUndo,
 }
 
 impl TimerController {
@@ -104,6 +107,7 @@ impl TimerController {
             time_taken_cache: TimeTakenProjectionCache::default(),
             time_taken_invalidation: TimeTakenInvalidation::default(),
             time_taken_history_dirty: false,
+            short_session_undo: ShortSessionUndo::default(),
         };
         controller.refresh_time_taken_basis();
         Ok(controller)
@@ -548,6 +552,38 @@ impl TimerController {
         Ok(self.publish(next_revision, after, change))
     }
 
+    pub(crate) fn short_session_notices(&mut self) -> Vec<ShortSessionNotice> {
+        self.short_session_undo.notices(Instant::now())
+    }
+
+    pub(crate) fn undo_short_session(&mut self, id: SessionId, wall_time: &str) -> Result<(), ShortUndoError> {
+        self.short_session_undo.undo(&mut self.connection, id, Instant::now, wall_time)?;
+        self.time_taken_invalidation.invalidate();
+        self.refresh_time_taken_basis();
+        Ok(())
+    }
+
+    fn remember_short_session(&mut self, change: &TimerSessionChange) {
+        let closed = match change {
+            TimerSessionChange::TaskCompleted { closed_session_id, .. }
+            | TimerSessionChange::TaskSkipped { closed_session_id, .. } => Some(*closed_session_id),
+            TimerSessionChange::TaskSwitched { previous_session_id, .. } => Some(*previous_session_id),
+            TimerSessionChange::ManualBreakStarted { closed_work_session_id, .. } => Some(*closed_work_session_id),
+            TimerSessionChange::BreakFinished { closed_break_session_id, .. }
+            | TimerSessionChange::BreakSkipped { closed_break_session_id, .. }
+            | TimerSessionChange::PostCompletionBreakEnded { closed_break_session_id, .. } => Some(*closed_break_session_id),
+            TimerSessionChange::AutomaticBoundary { closed_session_id, .. } => *closed_session_id,
+            _ => None,
+        };
+        if let Some(id) = closed {
+            let committed_at = Instant::now();
+            match crate::persistence::sessions::get_session(&self.connection, id) {
+                Ok(session) => self.short_session_undo.record(session, committed_at),
+                Err(error) => eprintln!("Committed session {id} could not be offered for Undo: {error}"),
+            }
+        }
+    }
+
     fn next_revision(&self) -> Result<u64, TimerControllerError> {
         self.revision
             .checked_add(1)
@@ -560,6 +596,7 @@ impl TimerController {
         runtime: TimerRuntimeSnapshot,
         change: TimerSessionChange,
     ) -> TimerSessionPayload {
+        self.remember_short_session(&change);
         self.revision = revision;
         self.published_runtime = runtime.clone();
         self.refresh_time_taken_basis();

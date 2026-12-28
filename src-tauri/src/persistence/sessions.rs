@@ -698,7 +698,19 @@ pub fn delete_closed_session_if_expected(
     expected_updated_at: &str,
 ) -> Result<SessionRecord, SessionStoreError> {
     let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    let current = load_session(&tx, id)?;
+    let current = delete_closed_session_in_transaction(&tx, id, expected_updated_at, &chrono::Utc::now().to_rfc3339())?;
+    tx.commit()?;
+    Ok(current)
+}
+
+pub(crate) fn delete_closed_session_in_transaction(
+    tx: &Connection,
+    id: SessionId,
+    expected_updated_at: &str,
+    now: &str,
+) -> Result<SessionRecord, SessionStoreError> {
+    validate_mutation_timestamp(now)?;
+    let current = load_session(tx, id)?;
     if current.is_open() {
         return Err(SessionStoreError::OpenSessionMutation(id));
     }
@@ -718,8 +730,7 @@ pub fn delete_closed_session_if_expected(
         });
     }
 
-    preserve_nonnegative_time_taken_after_history_mutation(&tx, &current, &chrono::Utc::now().to_rfc3339())?;
-    tx.commit()?;
+    preserve_nonnegative_time_taken_after_history_mutation(tx, &current, now)?;
     Ok(current)
 }
 
