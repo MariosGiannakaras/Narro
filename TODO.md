@@ -787,7 +787,7 @@ Do **not** analyze/fix findings opportunistically while the capture campaign is 
   - [x] [W3 first batch](https://github.com/MariosGiannakaras/Narro/commit/a7b5e63368b8a5eafa968260fb736cbf3752439e) source · optional last active list on startup, narrow side columns, two-axis drag scrolling with cancel restoration, applied report filter retention across tabs.
   - [ ] V08 · Search and inline editing, draft identity across Board and Focus, schedule removal, nested Escape, Settings continuity.
   - [ ] Complete remaining V07 and V09 logic, then verify all affected visual and native paths together in W4.
-- [ ] [M11 execution order](docs/m11-windows/IMPLEMENTATION.md#m11-order) · current stage 1/5.
+- [ ] [M11 execution order](docs/m11-windows/IMPLEMENTATION.md#m11-order) · current stage 1/5. See the [single decision tracker](docs/m11-windows/IMPLEMENTATION.md#delivery) for per-decision status and evidence.
   - [ ] 1. Complete W1–W3 implementation and test definitions.
   - [ ] 2. Run consolidated local logic and automated tests, reconcile required CI and record gaps.
   - [ ] 3. Complete deep pre-physical review and prepare the combined Windows checklist.
