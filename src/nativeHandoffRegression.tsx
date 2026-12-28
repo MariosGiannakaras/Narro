@@ -96,6 +96,7 @@ export async function runNativeHandoffRegression(container: HTMLElement) {
         return { lists: [], doneTasks: [], filterLists: [] };
       }
       if (command === "get_focus_done_breaks") return [];
+      if (command === "get_title_draft") return { taskId: args.taskId, listId, savedTitle: tasks.find(task => task.id === args.taskId)?.title ?? "", slot: { revision: null, draft: null } };
       if (command === "get_list_board_task_note") return { taskId: args.taskId, listId, mutable: true,
         note: { taskId: args.taskId, editorFormatVersion: 1, updatedAt: "2026-10-19T00:00:00Z",
           document: { blocks: [{ kind: "paragraph", runs: [{ text: "Draft must survive rejected completion" }] }] } } };

@@ -52,6 +52,7 @@ const find = <T extends HTMLElement>(selector: string): T => {
 (window as unknown as { __TAURI_INTERNALS__: { invoke: (command: string) => Promise<unknown> } }).__TAURI_INTERNALS__ = {
   invoke: async (command) => {
     if (command === "get_archived_lists_for_settings") return {lists: [], doneTasks: [], filterLists: []};
+    if (command === "get_title_draft") return { taskId, listId, savedTitle: "Long validation task title for keyboard and editor overflow", slot: { revision: null, draft: null } };
     if (command === "get_list_board_task_note") return {
       taskId, listId, mutable: true,
       note: {taskId, editorFormatVersion: 1, updatedAt: "2026-10-03T00:00:00Z",

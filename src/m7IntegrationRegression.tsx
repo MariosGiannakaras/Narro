@@ -110,6 +110,8 @@ export async function runM7IntegrationRegression(container: HTMLElement) {
     backlog: laneSnapshot("backlog"), thisWeek: laneSnapshot("thisWeek"), today: laneSnapshot("today"),
     done: { tasks: boardDoneTasks, count: boardDoneTasks.length, aggregateEstSeconds: 0 }, todayCompletionCount: 0, thisWeekCompletionCount: 0, doneMonthCompletionCount: boardDoneTasks.length,
   });
+  const titleDraftSlots = new Map<string, { revision: string | null; draft: { base: string; text: string } | null }>();
+  let titleDraftRevision = 0;
   const callbacks = new Map<number, (value: unknown) => void>();
   let archiveRestoreCalls = 0, archiveDeleteCalls = 0;
   const listeners = new Map<number, { event: string; handler: number }>();
@@ -157,6 +159,30 @@ export async function runM7IntegrationRegression(container: HTMLElement) {
           aggregateEstSeconds: 0,
         };
         return { lists: [...lists], pendingCount: boardTasks.length, aggregateEstSeconds: 0 };
+      }
+      if (command === "get_title_draft") {
+        const task = boardTasks.find(task => task.id === args.taskId && task.listId === args.listId);
+        if (!task) throw new Error("stale title task");
+        return { taskId: task.id, listId: task.listId, savedTitle: task.title,
+          slot: titleDraftSlots.get(task.id) ?? { revision: null, draft: null } };
+      }
+      if (command === "replace_title_draft") {
+        const task = boardTasks.find(task => task.id === args.taskId);
+        if (!task) throw new Error("stale title task");
+        const current = titleDraftSlots.get(task.id);
+        if ((current?.revision ?? null) !== args.expectedRevision) throw new Error("TITLE_DRAFT_STALE");
+        const next = { revision: String(++titleDraftRevision), draft: args.draft as { base: string; text: string } | null };
+        titleDraftSlots.set(task.id, next);
+        return next;
+      }
+      if (command === "update_list_board_task_title") {
+        const task = boardTasks.find(task => task.id === args.taskId && task.listId === args.listId);
+        const slot = task && titleDraftSlots.get(task.id);
+        if (!task || !slot || slot.revision !== args.draftRevision || slot.draft?.base !== task.title
+          || args.expectedTitle !== task.title || slot.draft?.text.trim() !== args.title) throw new Error("TASK_EDIT_STALE");
+        boardTasks = boardTasks.map(item => item.id === task.id ? { ...item, title: String(args.title) } : item);
+        titleDraftSlots.set(task.id, { revision: String(++titleDraftRevision), draft: null });
+        return;
       }
       if (command === "get_preference_settings") return {
         general: { hideTaskTimes: false },
@@ -847,6 +873,21 @@ export async function runM7IntegrationRegression(container: HTMLElement) {
   }
   boardTasks = [...tasks];
   const shell = (taskId: string) => container.querySelector<HTMLElement>('[data-board-drag-task="' + taskId + '"]')!;
+  // D09.4: recover a shared Focus title in the real Board editor and commit
+  // only the exact staged draft, not the neighbouring task.
+  const titleTask = tasks[0];
+  const titleControl = (kind: string) => shell(titleTask.id)?.querySelector<HTMLElement>('[data-task-title-control="' + kind + '"]');
+  titleDraftSlots.set(titleTask.id, { revision: String(++titleDraftRevision), draft: { base: titleTask.title, text: "Shared Focus title draft" } });
+  renderBoard("shared-title-board"); await wait(); await wait(); await wait();
+  titleControl("open")!.click(); await wait(); await wait();
+  assert((titleControl("input") as HTMLInputElement)?.value === "Shared Focus title draft",
+    "D09.4 Board did not restore the shared Focus title");
+  titleControl("save")!.click(); await wait(); await wait(); await wait();
+  assert(boardTasks[0].title === "Shared Focus title draft" && boardTasks[1].title === tasks[1].title
+    && titleDraftSlots.get(titleTask.id)?.draft === null, "D09.4 title commit lost shared draft identity");
+  flushSync(() => root.render(<div data-shared-title-done="true" />)); await wait();
+  boardTasks = [...tasks];
+  titleDraftSlots.clear();
   const sendPointer = (element: EventTarget, type: string, x: number, y: number, pointerId = 7) =>
     element.dispatchEvent(new PointerEvent(type, {bubbles:true, cancelable:true, isPrimary:true, pointerId,
       pointerType:"mouse", button:0, buttons:type === "pointerup" ? 0 : 1, clientX:x, clientY:y}));

@@ -25,8 +25,9 @@ import {
   type NoteTextRun,
   type SharedNoteDraftSlot,
 } from "./listBoardApi";
-import { beginNoteWrite, createSharedNoteDraftWriter, editTitleDraft, endNoteWrite, finishTitleDraft, openNoteDraft, readTitleDraft } from "./noteDraft";
+import { beginNoteWrite, createSharedNoteDraftWriter, endNoteWrite, openNoteDraft } from "./noteDraft";
 import { Tooltip } from "./overlayPrimitives";
+import { useSharedTitleDraft } from "./useSharedTitleDraft";
 import "./taskNotes.css";
 
 type TaskNotesProps = {
@@ -769,14 +770,11 @@ export function TaskNotes({
     panelGeneration.current += 1;
     return () => { panelGeneration.current += 1; };
   }, [expanded, taskId, listId]);
-  const [titleDraft, setTitleDraft] = useState(() => readTitleDraft(taskId, taskTitle).text);
-  const titleConflict = allowTitleEdit && readTitleDraft(taskId, taskTitle).conflict;
+  const sharedTitle = useSharedTitleDraft(allowTitleEdit && expanded && !readOnly ? { taskId, listId, saved: taskTitle } : null);
+  const titleDraft = sharedTitle.text;
+  const titleConflict = sharedTitle.conflict;
   const [titleError, setTitleError] = useState<string | null>(null);
-
-  useEffect(() => {
-    setTitleDraft(readTitleDraft(taskId, taskTitle).text);
-    setTitleError(null);
-  }, [taskId, taskTitle, expanded]);
+  const titleSaveInFlight = useRef(false);
 
   useEffect(() => {
     if (!expanded) return;
@@ -827,48 +825,43 @@ export function TaskNotes({
   };
 
   const saveTitle = async () => {
-    if (!allowTitleEdit || titleConflict || readOnly || pending || locallyBlocked) return;
+    if (!allowTitleEdit || titleConflict || readOnly || pending || locallyBlocked || titleSaveInFlight.current || !sharedTitle.ready || sharedTitle.error) return;
     const title = titleDraft.trim();
-    if (!title) {
-      setTitleError("Task title must not be empty.");
-      return;
-    }
-    if (title === taskTitle) {
-      setTitleError(null);
-      return;
-    }
-
+    if (!title || title === sharedTitle.saved) return;
+    const generation = panelGeneration.current;
+    titleSaveInFlight.current = true;
     setPending(true);
     setTitleError(null);
     onMutationStatus("", null);
     try {
-      await updateListBoardTaskTitle({
-        taskId,
-        listId,
-        expectedTitle: taskTitle,
-        title,
-      });
-    } catch (failure: unknown) {
-      const detail = formatInvokeError(failure);
-      setTitleError(detail);
-      onMutationStatus("Could not save task title.", detail);
-      setPending(false);
-      return;
-    }
-
-    finishTitleDraft(taskId, titleDraft);
-    onMutationStatus("Task title saved.", null);
-    try {
-      await onTitleCommitted?.(title);
-    } catch (failure: unknown) {
-      const detail = formatInvokeError(failure);
-      setLocallyBlocked(true);
-      setTitleError("Title changed, but this Focus view is stale. Reopen Focus before editing again.");
-      onRefreshBlocked(
-        `Task title was saved, but authoritative Focus details could not refresh. ${detail}`,
-      );
+      const staged = await sharedTitle.prepareSave();
+      if (!staged || generation !== panelGeneration.current) return;
+      try {
+        await updateListBoardTaskTitle({ ...staged.request });
+      } catch (failure: unknown) {
+        if (generation === panelGeneration.current) {
+          const detail = formatInvokeError(failure);
+          setTitleError(detail);
+          onMutationStatus("Could not save task title.", detail);
+          sharedTitle.refresh();
+        }
+        return;
+      }
+      staged.committed();
+      if (generation !== panelGeneration.current) return;
+      onMutationStatus("Task title saved.", null);
+      try {
+        await onTitleCommitted?.(title);
+        sharedTitle.refresh();
+      } catch (failure: unknown) {
+        const detail = formatInvokeError(failure);
+        setLocallyBlocked(true);
+        setTitleError("Title changed, but this Focus view is stale. Reopen Focus before editing again.");
+        onRefreshBlocked("Task title was saved, but authoritative Focus details could not refresh. " + detail);
+      }
     } finally {
-      setPending(false);
+      titleSaveInFlight.current = false;
+      if (generation === panelGeneration.current) setPending(false);
     }
   };
 
@@ -996,11 +989,10 @@ export function TaskNotes({
                     <span className="type-metadata">Live task title</span>
                     <input
                       value={titleDraft}
-                      disabled={pending}
+                      disabled={pending || sharedTitle.busy || !sharedTitle.ready}
                       aria-label="Live task title"
                       onChange={(event) => {
-                        editTitleDraft(taskId, taskTitle, event.target.value);
-                        setTitleDraft(event.target.value);
+                        sharedTitle.change(event.target.value);
                         setTitleError(null);
                       }}
                     />
@@ -1009,18 +1001,20 @@ export function TaskNotes({
                     type="submit"
                     className="task-notes__save motion-interactive"
                     data-task-note-control="save-title"
-                    disabled={pending || titleConflict || titleDraft.trim().length === 0 || titleDraft.trim() === taskTitle}
+                    disabled={pending || sharedTitle.busy || !sharedTitle.ready || titleConflict || Boolean(sharedTitle.error) || titleDraft.trim().length === 0 || titleDraft.trim() === sharedTitle.saved}
                   >
                     Save title
                   </button>
-                  {titleConflict && (
+                  {(titleConflict || sharedTitle.error) && (
                     <span className="task-notes__error type-metadata" role="alert">
-                      Title changed to “{taskTitle}”. Edit your draft to confirm or
-                      {" "}<button type="button" onClick={() => {
-                        editTitleDraft(taskId, taskTitle, taskTitle);
-                        setTitleDraft(taskTitle);
-                      }}>Use saved title</button>
+                      {sharedTitle.error ?? ("Review your draft against “" + sharedTitle.saved + "”.")}
+                      {" "}<button type="button" disabled={pending || sharedTitle.busy} onClick={sharedTitle.error ? sharedTitle.refresh : sharedTitle.keep}>{sharedTitle.error ? "Reload draft" : "Keep draft"}</button>
                     </span>
+                  )}
+                  {sharedTitle.ready && titleDraft !== sharedTitle.saved && (
+                    <button type="button" disabled={pending || sharedTitle.busy} onClick={() => {
+                      void sharedTitle.discard().then(discarded => { if (discarded) sharedTitle.refresh(); });
+                    }}>Discard title draft</button>
                   )}
                   {titleError ? (
                     <span className="task-notes__error type-metadata" role="alert">{titleError}</span>
