@@ -291,7 +291,15 @@ pub fn update_task_schedule_if_expected(
     schedule: TaskSchedule,
     now: &str,
 ) -> Result<TaskRecord, TaskScheduleEditError> {
-    update_task_schedule_with_movement(conn, task_id, expected_list_id, expected_schedule, schedule, None, now)
+    update_task_schedule_with_movement(
+        conn,
+        task_id,
+        expected_list_id,
+        expected_schedule,
+        schedule,
+        None,
+        now,
+    )
 }
 
 pub fn update_task_schedule_with_movement(
@@ -311,15 +319,18 @@ pub fn update_task_schedule_with_movement(
     let current = validate_task_context(&tx, task_id, expected_list_id)?;
     if normalized_schedule_from_task(&current)? != expected_schedule
         || movement.is_some_and(|change| change.expected != current.auto_move_do_date)
-        || details.as_ref().is_some_and(|edit| edit.expected_deadline != current.deadline)
+        || details
+            .as_ref()
+            .is_some_and(|edit| edit.expected_deadline != current.deadline)
     {
         return Err(TaskScheduleEditError::ExpectedScheduleMismatch(task_id));
     }
 
     if let Some(edit) = &details {
-        crate::task_alerts::replace(&tx,task_id,&edit.expected_reminders,&edit.reminders)?;
+        crate::task_alerts::replace(&tx, task_id, &edit.expected_reminders, &edit.reminders)?;
     }
-    let deadline = normalize_schedule(details.map_or_else(|| current.deadline.clone(), |edit| edit.deadline))?;
+    let deadline =
+        normalize_schedule(details.map_or_else(|| current.deadline.clone(), |edit| edit.deadline))?;
     let changed = tx.execute(
         "UPDATE tasks
          SET schedule_kind = ?1,
@@ -462,9 +473,13 @@ mod tests {
 
     fn options(enabled: bool) -> ScheduleDetails {
         ScheduleDetails {
-            movement: DoDateMovement { expected: true, enabled },
+            movement: DoDateMovement {
+                expected: true,
+                enabled,
+            },
             expected_deadline: TaskSchedule::None,
-            expected_reminders: vec![], reminders: vec![],
+            expected_reminders: vec![],
+            reminders: vec![],
             deadline: TaskSchedule::None,
         }
     }
@@ -472,30 +487,84 @@ mod tests {
     #[test]
     fn deadline_is_independent_and_stale_or_invalid_edits_roll_back_every_field() {
         let (mut conn, list, id) = fixture();
-        let due = TaskSchedule::DateOnly { local_date: "2026-09-10".into() };
-        let details = ScheduleDetails { deadline: due.clone(), ..options(true) };
-        let initial = update_task_schedule_with_movement(&mut conn, id, list, TaskSchedule::None,
-            TaskSchedule::None, Some(details), T1).unwrap();
+        let due = TaskSchedule::DateOnly {
+            local_date: "2026-09-10".into(),
+        };
+        let details = ScheduleDetails {
+            deadline: due.clone(),
+            ..options(true)
+        };
+        let initial = update_task_schedule_with_movement(
+            &mut conn,
+            id,
+            list,
+            TaskSchedule::None,
+            TaskSchedule::None,
+            Some(details),
+            T1,
+        )
+        .unwrap();
         assert_eq!(initial.deadline, due);
         assert_eq!(initial.schedule_kind, ScheduleKind::None);
         assert_eq!(initial.manual_lane, PlanningLane::Backlog);
-        let change = TaskSchedule::DateOnly { local_date: "2026-09-14".into() };
-        assert!(update_task_schedule_with_movement(&mut conn, id, list, TaskSchedule::None,
-            change.clone(), Some(options(false)), T1).is_err());
+        let change = TaskSchedule::DateOnly {
+            local_date: "2026-09-14".into(),
+        };
+        assert!(update_task_schedule_with_movement(
+            &mut conn,
+            id,
+            list,
+            TaskSchedule::None,
+            change.clone(),
+            Some(options(false)),
+            T1
+        )
+        .is_err());
         for day in ["2026-03-29", "2026-10-25"] {
             let invalid = ScheduleDetails {
                 expected_deadline: due.clone(),
-                deadline: TaskSchedule::LocalDateTime { local_date: day.into(), local_time: "03:30".into(),
-                    timezone: "Europe/Athens".into() }, ..options(false)
+                deadline: TaskSchedule::LocalDateTime {
+                    local_date: day.into(),
+                    local_time: "03:30".into(),
+                    timezone: "Europe/Athens".into(),
+                },
+                ..options(false)
             };
-            assert!(update_task_schedule_with_movement(&mut conn, id, list, TaskSchedule::None,
-                change.clone(), Some(invalid), T1).is_err());
+            assert!(update_task_schedule_with_movement(
+                &mut conn,
+                id,
+                list,
+                TaskSchedule::None,
+                change.clone(),
+                Some(invalid),
+                T1
+            )
+            .is_err());
         }
         assert_eq!(get_task(&conn, id).unwrap(), initial);
-        let moved = update_task_schedule_if_expected(&mut conn, id, list, TaskSchedule::None, change.clone(), T1).unwrap();
+        let moved = update_task_schedule_if_expected(
+            &mut conn,
+            id,
+            list,
+            TaskSchedule::None,
+            change.clone(),
+            T1,
+        )
+        .unwrap();
         assert_eq!(moved.deadline, due);
-        let cleared = update_task_schedule_with_movement(&mut conn, id, list, change.clone(), change,
-            Some(ScheduleDetails { expected_deadline: due, ..options(true) }), T1).unwrap();
+        let cleared = update_task_schedule_with_movement(
+            &mut conn,
+            id,
+            list,
+            change.clone(),
+            change,
+            Some(ScheduleDetails {
+                expected_deadline: due,
+                ..options(true)
+            }),
+            T1,
+        )
+        .unwrap();
         assert_eq!(cleared.deadline, TaskSchedule::None);
         assert_eq!(cleared.scheduled_local_date.as_deref(), Some("2026-09-14"));
     }
@@ -505,39 +574,84 @@ mod tests {
         let (mut conn, list, id) = fixture();
         let original = get_task(&conn, id).unwrap();
         assert!(original.auto_move_do_date);
-        let date = TaskSchedule::DateOnly { local_date: "2026-09-10".into() };
-        let saved = update_task_schedule_with_movement(&mut conn, id, list, TaskSchedule::None,
-            date.clone(), Some(options(false)), T1).unwrap();
+        let date = TaskSchedule::DateOnly {
+            local_date: "2026-09-10".into(),
+        };
+        let saved = update_task_schedule_with_movement(
+            &mut conn,
+            id,
+            list,
+            TaskSchedule::None,
+            date.clone(),
+            Some(options(false)),
+            T1,
+        )
+        .unwrap();
         assert!(!saved.auto_move_do_date);
         assert_eq!(saved.sort_rank, original.sort_rank);
-        let rejected = update_task_schedule_with_movement(&mut conn, id, list, date.clone(),
-            TaskSchedule::None, Some(options(true)), T1);
-        assert!(matches!(rejected, Err(TaskScheduleEditError::ExpectedScheduleMismatch(_))));
+        let rejected = update_task_schedule_with_movement(
+            &mut conn,
+            id,
+            list,
+            date.clone(),
+            TaskSchedule::None,
+            Some(options(true)),
+            T1,
+        );
+        assert!(matches!(
+            rejected,
+            Err(TaskScheduleEditError::ExpectedScheduleMismatch(_))
+        ));
         assert_eq!(get_task(&conn, id).unwrap(), saved);
-        let cleared = update_task_schedule_if_expected(&mut conn, id, list, date, TaskSchedule::None, T1).unwrap();
+        let cleared =
+            update_task_schedule_if_expected(&mut conn, id, list, date, TaskSchedule::None, T1)
+                .unwrap();
         assert_eq!(cleared.manual_lane, original.manual_lane);
         assert!(!cleared.auto_move_do_date);
     }
 
     #[test]
     fn reminder_only_edit_is_atomic_and_rejects_stale_or_invalid_rules() {
-        use crate::task_alerts::{rules,AlertRule};
-        let (mut conn,list,id)=fixture();
-        let rule=AlertRule::Absolute{date:"2026-09-10".into(),time:"10:00".into(),timezone:"Europe/Athens".into()};
-        let mut save=|next:Vec<AlertRule>,expected:Vec<AlertRule>|{
-            update_task_schedule_with_movement(&mut conn,id,list,TaskSchedule::None,TaskSchedule::None,
-                Some(ScheduleDetails{reminders:next,expected_reminders:expected,..options(true)}),T1)
+        use crate::task_alerts::{rules, AlertRule};
+        let (mut conn, list, id) = fixture();
+        let rule = AlertRule::Absolute {
+            date: "2026-09-10".into(),
+            time: "10:00".into(),
+            timezone: "Europe/Athens".into(),
         };
-        let row=save(vec![rule.clone()],vec![]).unwrap();
-        assert_eq!(row.manual_lane,PlanningLane::Backlog);
-        assert_eq!(row.schedule_kind,ScheduleKind::None);
-        assert!(save(vec![],vec![]).is_err());
-        assert!(save(vec![rule.clone(),rule.clone()],vec![rule.clone()]).is_err());
-        for date in ["2026-03-29","2026-10-25"]{
-            let invalid=AlertRule::Absolute{date:date.into(),time:"03:30".into(),timezone:"Europe/Athens".into()};
-            assert!(save(vec![AlertRule::Deadline{minutes:5},invalid],vec![rule.clone()]).is_err());
+        let mut save = |next: Vec<AlertRule>, expected: Vec<AlertRule>| {
+            update_task_schedule_with_movement(
+                &mut conn,
+                id,
+                list,
+                TaskSchedule::None,
+                TaskSchedule::None,
+                Some(ScheduleDetails {
+                    reminders: next,
+                    expected_reminders: expected,
+                    ..options(true)
+                }),
+                T1,
+            )
+        };
+        let row = save(vec![rule.clone()], vec![]).unwrap();
+        assert_eq!(row.manual_lane, PlanningLane::Backlog);
+        assert_eq!(row.schedule_kind, ScheduleKind::None);
+        assert!(save(vec![], vec![]).is_err());
+        assert!(save(vec![rule.clone(), rule.clone()], vec![rule.clone()]).is_err());
+        for date in ["2026-03-29", "2026-10-25"] {
+            let invalid = AlertRule::Absolute {
+                date: date.into(),
+                time: "03:30".into(),
+                timezone: "Europe/Athens".into(),
+            };
+            assert!(save(
+                vec![AlertRule::Deadline { minutes: 5 }, invalid],
+                vec![rule.clone()]
+            )
+            .is_err());
         }
-        assert_eq!(rules(&conn,id).unwrap(),vec![rule]);
+        assert_eq!(rules(&conn, id).unwrap(), vec![rule]);
     }
 
     #[test]

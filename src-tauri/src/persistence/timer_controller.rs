@@ -1,15 +1,16 @@
 use crate::domain::ids::{ListId, SessionId, TaskId};
-use crate::focus_entry::FocusQueueAdmission;
-use crate::persistence::short_session_undo::{ShortSessionNotice, ShortSessionUndo, ShortUndoError};
-use std::time::Instant;
 use crate::domain::tasks::SetTaskTimeTakenInput;
 use crate::domain::timer_events::{TimerSessionChange, TimerSessionPayload};
+use crate::focus_entry::FocusQueueAdmission;
 use crate::persistence::live_completion::LiveTaskCompletionError;
 use crate::persistence::live_time_taken::LiveTimeTakenError;
 use crate::persistence::live_time_taken_projection::{
     BasisKey, TimeTakenInvalidation, TimeTakenProjectionCache,
 };
 use crate::persistence::preferences::{get_preferences, PreferenceStoreError};
+use crate::persistence::short_session_undo::{
+    ShortSessionNotice, ShortSessionUndo, ShortUndoError,
+};
 use crate::persistence::task_metadata::task_time_taken_seconds;
 use crate::timer::runtime::{
     LiveEstimateEditError, LiveEstimateEditInput, TimerRuntime, TimerRuntimeError,
@@ -18,6 +19,7 @@ use crate::timer::runtime::{
 use crate::timer::TimerMode;
 use rusqlite::Connection;
 use std::fmt::{Display, Formatter};
+use std::time::Instant;
 
 #[derive(Debug)]
 pub enum TimerControllerError {
@@ -199,16 +201,26 @@ impl TimerController {
         now_ms: u64,
         wall_time: &str,
     ) -> Result<TimerSessionPayload, TimerControllerError> {
-        self.start_task_with_admission(task_id,mode,now_ms,wall_time,None)
+        self.start_task_with_admission(task_id, mode, now_ms, wall_time, None)
     }
 
     pub(crate) fn start_task_with_admission(
-        &mut self, task_id: TaskId, mode: TimerMode, now_ms: u64, wall_time: &str,
+        &mut self,
+        task_id: TaskId,
+        mode: TimerMode,
+        now_ms: u64,
+        wall_time: &str,
         admission: Option<&FocusQueueAdmission>,
     ) -> Result<TimerSessionPayload, TimerControllerError> {
         let next_revision = self.next_revision()?;
         let runtime = self.runtime.start_task_with_admission(
-            &mut self.connection, task_id, mode, now_ms, wall_time, admission)?;
+            &mut self.connection,
+            task_id,
+            mode,
+            now_ms,
+            wall_time,
+            admission,
+        )?;
         let session_id = runtime
             .open_session_id
             .expect("successful timer start must publish an open work session");
@@ -410,16 +422,26 @@ impl TimerController {
         now_ms: u64,
         wall_time: &str,
     ) -> Result<TimerSessionPayload, TimerControllerError> {
-        self.switch_task_with_admission(task_id,mode,now_ms,wall_time,None)
+        self.switch_task_with_admission(task_id, mode, now_ms, wall_time, None)
     }
 
     pub(crate) fn switch_task_with_admission(
-        &mut self, task_id: TaskId, mode: TimerMode, now_ms: u64, wall_time: &str,
+        &mut self,
+        task_id: TaskId,
+        mode: TimerMode,
+        now_ms: u64,
+        wall_time: &str,
         admission: Option<&FocusQueueAdmission>,
     ) -> Result<TimerSessionPayload, TimerControllerError> {
         let next_revision = self.next_revision()?;
         let switched = self.runtime.switch_task_with_admission(
-            &mut self.connection, task_id, mode, now_ms, wall_time, admission)?;
+            &mut self.connection,
+            task_id,
+            mode,
+            now_ms,
+            wall_time,
+            admission,
+        )?;
         let runtime = TimerRuntimeSnapshot {
             timer: switched.timer.current.clone(),
             open_session_id: Some(switched.current_session.id),
@@ -479,8 +501,14 @@ impl TimerController {
         now_ms: u64,
         wall_time: &str,
     ) -> Result<TimerSessionPayload, TimerControllerError> {
-        self.set_time_taken_while_paused_with_undo(expected_task_id, expected_total_seconds, input, now_ms, wall_time)
-            .map(|(payload, _)| payload)
+        self.set_time_taken_while_paused_with_undo(
+            expected_task_id,
+            expected_total_seconds,
+            input,
+            now_ms,
+            wall_time,
+        )
+        .map(|(payload, _)| payload)
     }
 
     pub(crate) fn set_time_taken_while_paused_with_undo(
@@ -490,7 +518,13 @@ impl TimerController {
         input: SetTaskTimeTakenInput,
         now_ms: u64,
         wall_time: &str,
-    ) -> Result<(TimerSessionPayload, Option<crate::persistence::history_undo::HistoryUndoReceipt>), TimerControllerError> {
+    ) -> Result<
+        (
+            TimerSessionPayload,
+            Option<crate::persistence::history_undo::HistoryUndoReceipt>,
+        ),
+        TimerControllerError,
+    > {
         let next_revision = self.next_revision()?;
         let updated = self.runtime.set_time_taken_while_paused(
             &mut self.connection,
@@ -582,8 +616,13 @@ impl TimerController {
         self.short_session_undo.notices(Instant::now())
     }
 
-    pub(crate) fn undo_short_session(&mut self, id: SessionId, wall_time: &str) -> Result<(), ShortUndoError> {
-        self.short_session_undo.undo(&mut self.connection, id, Instant::now, wall_time)?;
+    pub(crate) fn undo_short_session(
+        &mut self,
+        id: SessionId,
+        wall_time: &str,
+    ) -> Result<(), ShortUndoError> {
+        self.short_session_undo
+            .undo(&mut self.connection, id, Instant::now, wall_time)?;
         self.time_taken_invalidation.invalidate();
         self.refresh_time_taken_basis();
         Ok(())
@@ -591,21 +630,44 @@ impl TimerController {
 
     fn remember_short_session(&mut self, change: &TimerSessionChange) {
         let closed = match change {
-            TimerSessionChange::TaskCompleted { closed_session_id, .. }
-            | TimerSessionChange::TaskSkipped { closed_session_id, .. } => Some(*closed_session_id),
-            TimerSessionChange::TaskSwitched { previous_session_id, .. } => Some(*previous_session_id),
-            TimerSessionChange::ManualBreakStarted { closed_work_session_id, .. } => Some(*closed_work_session_id),
-            TimerSessionChange::BreakFinished { closed_break_session_id, .. }
-            | TimerSessionChange::BreakSkipped { closed_break_session_id, .. }
-            | TimerSessionChange::PostCompletionBreakEnded { closed_break_session_id, .. } => Some(*closed_break_session_id),
-            TimerSessionChange::AutomaticBoundary { closed_session_id, .. } => *closed_session_id,
+            TimerSessionChange::TaskCompleted {
+                closed_session_id, ..
+            }
+            | TimerSessionChange::TaskSkipped {
+                closed_session_id, ..
+            } => Some(*closed_session_id),
+            TimerSessionChange::TaskSwitched {
+                previous_session_id,
+                ..
+            } => Some(*previous_session_id),
+            TimerSessionChange::ManualBreakStarted {
+                closed_work_session_id,
+                ..
+            } => Some(*closed_work_session_id),
+            TimerSessionChange::BreakFinished {
+                closed_break_session_id,
+                ..
+            }
+            | TimerSessionChange::BreakSkipped {
+                closed_break_session_id,
+                ..
+            }
+            | TimerSessionChange::PostCompletionBreakEnded {
+                closed_break_session_id,
+                ..
+            } => Some(*closed_break_session_id),
+            TimerSessionChange::AutomaticBoundary {
+                closed_session_id, ..
+            } => *closed_session_id,
             _ => None,
         };
         if let Some(id) = closed {
             let committed_at = Instant::now();
             match crate::persistence::sessions::get_session(&self.connection, id) {
                 Ok(session) => self.short_session_undo.record(session, committed_at),
-                Err(error) => eprintln!("Committed session {id} could not be offered for Undo: {error}"),
+                Err(error) => {
+                    eprintln!("Committed session {id} could not be offered for Undo: {error}")
+                }
             }
         }
     }
@@ -1050,62 +1112,140 @@ mod tests {
         use crate::focus_entry::FocusEntryError;
         use crate::persistence::timer_runtime::{load_runtime_checkpoint, TimerRuntimeStoreError};
         let (connection, list, first, next) = fixture();
-        let mut controller = TimerController::recover(connection,0,T0).unwrap();
-        let admission_for = |controller: &TimerController, task_id: TaskId, first_in_queue: bool| FocusQueueAdmission {
-            scope_list_id: Some(list), display_timezone: "UTC".into(), expected_list_id: list,
-            expected_updated_at: get_task(&controller.connection,task_id).unwrap().updated_at,
-            first_in_queue, calendar_start: false,
-        };
-        let stale = admission_for(&controller,first,false);
-        controller.connection.execute("UPDATE tasks SET schedule_kind='date_only',scheduled_local_date='2099-12-31'
-            WHERE id=?1",[first.to_string()]).unwrap();
+        let mut controller = TimerController::recover(connection, 0, T0).unwrap();
+        let admission_for =
+            |controller: &TimerController, task_id: TaskId, first_in_queue: bool| {
+                FocusQueueAdmission {
+                    scope_list_id: Some(list),
+                    display_timezone: "UTC".into(),
+                    expected_list_id: list,
+                    expected_updated_at: get_task(&controller.connection, task_id)
+                        .unwrap()
+                        .updated_at,
+                    first_in_queue,
+                    calendar_start: false,
+                }
+            };
+        let stale = admission_for(&controller, first, false);
+        controller
+            .connection
+            .execute(
+                "UPDATE tasks SET schedule_kind='date_only',scheduled_local_date='2099-12-31'
+            WHERE id=?1",
+                [first.to_string()],
+            )
+            .unwrap();
         let idle = controller.snapshot();
-        assert!(matches!(controller.start_task_with_admission(first,TimerMode::CountUp,0,T0,Some(&stale)),
-            Err(TimerControllerError::Runtime(TimerRuntimeError::Store(TimerRuntimeStoreError::QueueAdmission(FocusEntryError::QueueChanged))))));
-        assert_eq!(controller.snapshot(),idle);
+        assert!(matches!(
+            controller.start_task_with_admission(first, TimerMode::CountUp, 0, T0, Some(&stale)),
+            Err(TimerControllerError::Runtime(TimerRuntimeError::Store(
+                TimerRuntimeStoreError::QueueAdmission(FocusEntryError::QueueChanged)
+            )))
+        ));
+        assert_eq!(controller.snapshot(), idle);
         assert!(get_open_session(&controller.connection).unwrap().is_none());
-        assert!(load_runtime_checkpoint(&controller.connection).unwrap().is_none());
+        assert!(load_runtime_checkpoint(&controller.connection)
+            .unwrap()
+            .is_none());
 
-        controller.connection.execute("UPDATE tasks SET schedule_kind='none',scheduled_local_date=NULL WHERE id=?1",[first.to_string()]).unwrap();
-        let current = admission_for(&controller,first,false);
-        controller.start_task_with_admission(first,TimerMode::CountUp,0,T0,Some(&current)).unwrap();
-        let candidate = admission_for(&controller,next,true);
-        controller.connection.execute("UPDATE tasks SET schedule_kind='date_only',scheduled_local_date='2099-12-31'
-            WHERE id=?1",[next.to_string()]).unwrap();
+        controller
+            .connection
+            .execute(
+                "UPDATE tasks SET schedule_kind='none',scheduled_local_date=NULL WHERE id=?1",
+                [first.to_string()],
+            )
+            .unwrap();
+        let current = admission_for(&controller, first, false);
+        controller
+            .start_task_with_admission(first, TimerMode::CountUp, 0, T0, Some(&current))
+            .unwrap();
+        let candidate = admission_for(&controller, next, true);
+        controller
+            .connection
+            .execute(
+                "UPDATE tasks SET schedule_kind='date_only',scheduled_local_date='2099-12-31'
+            WHERE id=?1",
+                [next.to_string()],
+            )
+            .unwrap();
         let before = controller.snapshot();
         let open = get_open_session(&controller.connection).unwrap().unwrap();
         let checkpoint = load_runtime_checkpoint(&controller.connection).unwrap();
-        assert!(matches!(controller.switch_task_with_admission(next,TimerMode::CountUp,1000,T1,Some(&candidate)),
-            Err(TimerControllerError::Runtime(TimerRuntimeError::Store(TimerRuntimeStoreError::QueueAdmission(FocusEntryError::QueueChanged))))));
-        assert_eq!(controller.snapshot(),before);
-        assert_eq!(get_open_session(&controller.connection).unwrap(),Some(open));
-        assert_eq!(load_runtime_checkpoint(&controller.connection).unwrap(),checkpoint);
+        assert!(matches!(
+            controller.switch_task_with_admission(
+                next,
+                TimerMode::CountUp,
+                1000,
+                T1,
+                Some(&candidate)
+            ),
+            Err(TimerControllerError::Runtime(TimerRuntimeError::Store(
+                TimerRuntimeStoreError::QueueAdmission(FocusEntryError::QueueChanged)
+            )))
+        ));
+        assert_eq!(controller.snapshot(), before);
+        assert_eq!(
+            get_open_session(&controller.connection).unwrap(),
+            Some(open)
+        );
+        assert_eq!(
+            load_runtime_checkpoint(&controller.connection).unwrap(),
+            checkpoint
+        );
         assert!(controller.short_session_notices().is_empty());
         controller.connection.execute("UPDATE tasks SET schedule_kind='none',scheduled_local_date=NULL,updated_at=?2 WHERE id=?1",
             rusqlite::params![next.to_string(),T1]).unwrap();
-        let fresh = admission_for(&controller,next,true);
-        let committed = controller.switch_task_with_admission(next,TimerMode::CountUp,1000,T1,Some(&fresh)).unwrap();
-        assert_eq!(committed.runtime.timer.task_id,Some(next));
-        assert_ne!(committed.runtime.open_session_id,before.runtime.open_session_id);
+        let fresh = admission_for(&controller, next, true);
+        let committed = controller
+            .switch_task_with_admission(next, TimerMode::CountUp, 1000, T1, Some(&fresh))
+            .unwrap();
+        assert_eq!(committed.runtime.timer.task_id, Some(next));
+        assert_ne!(
+            committed.runtime.open_session_id,
+            before.runtime.open_session_id
+        );
     }
 
     #[test]
     fn short_undo_deletes_only_committed_receipt_and_does_not_undo_done_or_next_task() {
         let (connection, _, task, next) = fixture();
         let mut controller = TimerController::recover(connection, 0, T0).unwrap();
-        let started = controller.start_task(task, TimerMode::CountUp, 0, T0).unwrap();
+        let started = controller
+            .start_task(task, TimerMode::CountUp, 0, T0)
+            .unwrap();
         let id = started.runtime.open_session_id.unwrap();
-        controller.complete_task(1_000, "2026-09-05T12:00:01Z").unwrap();
-        let next_payload = controller.start_task(next, TimerMode::CountUp, 1_000, "2026-09-05T12:00:01Z").unwrap();
+        controller
+            .complete_task(1_000, "2026-09-05T12:00:01Z")
+            .unwrap();
+        let next_payload = controller
+            .start_task(next, TimerMode::CountUp, 1_000, "2026-09-05T12:00:01Z")
+            .unwrap();
         assert_eq!(controller.short_session_notices().len(), 1);
         assert_eq!(controller.short_session_notices()[0].session_id, id);
-        controller.undo_short_session(id, "2026-09-05T12:00:02Z").unwrap();
-        assert!(get_task(&controller.connection, task).unwrap().completed_at.is_some());
-        assert_eq!(task_time_taken_seconds(&controller.connection, task).unwrap(), 0);
+        controller
+            .undo_short_session(id, "2026-09-05T12:00:02Z")
+            .unwrap();
+        assert!(get_task(&controller.connection, task)
+            .unwrap()
+            .completed_at
+            .is_some());
+        assert_eq!(
+            task_time_taken_seconds(&controller.connection, task).unwrap(),
+            0
+        );
         assert_eq!(controller.snapshot().runtime, next_payload.runtime);
-        assert_eq!(get_open_session(&controller.connection).unwrap().unwrap().id, next_payload.runtime.open_session_id.unwrap());
+        assert_eq!(
+            get_open_session(&controller.connection)
+                .unwrap()
+                .unwrap()
+                .id,
+            next_payload.runtime.open_session_id.unwrap()
+        );
         assert!(controller.short_session_notices().is_empty());
-        assert!(matches!(controller.undo_short_session(id, "2026-09-05T12:00:02Z"), Err(ShortUndoError::Expired)));
+        assert!(matches!(
+            controller.undo_short_session(id, "2026-09-05T12:00:02Z"),
+            Err(ShortUndoError::Expired)
+        ));
     }
 
     #[test]
@@ -1113,12 +1253,18 @@ mod tests {
         for seconds in [0u64, 1, 59, 60] {
             let (connection, _, task, _) = fixture();
             let mut controller = TimerController::recover(connection, 0, T0).unwrap();
-            controller.start_task(task, TimerMode::CountUp, 0, T0).unwrap();
+            controller
+                .start_task(task, TimerMode::CountUp, 0, T0)
+                .unwrap();
             let end = (chrono::DateTime::parse_from_rfc3339(T0).unwrap()
-                + chrono::Duration::seconds(seconds as i64)).to_rfc3339();
+                + chrono::Duration::seconds(seconds as i64))
+            .to_rfc3339();
             controller.skip_task(seconds * 1000, &end).unwrap();
             let notices = controller.short_session_notices();
-            assert_eq!(notices.len(), if (1..60).contains(&seconds) { 1 } else { 0 });
+            assert_eq!(
+                notices.len(),
+                if (1..60).contains(&seconds) { 1 } else { 0 }
+            );
             if let Some(notice) = notices.first() {
                 assert_eq!(notice.duration_seconds, seconds);
             }

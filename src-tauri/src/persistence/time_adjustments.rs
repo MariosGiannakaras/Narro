@@ -32,7 +32,9 @@ pub(crate) fn annotate_adjustment(
     if before == after {
         return Ok(());
     }
-    if DateTime::parse_from_rfc3339(now).is_err() || !matches!(provenance, "manual" | "history_floor") {
+    if DateTime::parse_from_rfc3339(now).is_err()
+        || !matches!(provenance, "manual" | "history_floor")
+    {
         return Err(rusqlite::Error::InvalidQuery);
     }
     let changed = conn.execute(
@@ -48,25 +50,38 @@ pub(crate) fn annotate_adjustment(
     Ok(())
 }
 
-pub fn adjustments_for_task(conn: &Connection, task_id: TaskId) -> rusqlite::Result<Vec<TimeAdjustment>> {
+pub fn adjustments_for_task(
+    conn: &Connection,
+    task_id: TaskId,
+) -> rusqlite::Result<Vec<TimeAdjustment>> {
     let current: i64 = conn.query_row(
         "SELECT manual_time_adjustment_seconds FROM tasks WHERE id = ?1",
-        [task_id.to_string()], |row| row.get(0),
+        [task_id.to_string()],
+        |row| row.get(0),
     )?;
     let mut statement = conn.prepare(
         "SELECT id, balance_before, balance_after, occurred_at, provenance
          FROM task_time_adjustments WHERE task_id = ?1 ORDER BY id",
     )?;
-    let rows = statement.query_map([task_id.to_string()], |row| Ok(TimeAdjustment {
-        id: row.get(0)?, task_id, balance_before: row.get(1)?, balance_after: row.get(2)?,
-        occurred_at: row.get(3)?, provenance: row.get(4)?,
-    }))?;
+    let rows = statement.query_map([task_id.to_string()], |row| {
+        Ok(TimeAdjustment {
+            id: row.get(0)?,
+            task_id,
+            balance_before: row.get(1)?,
+            balance_after: row.get(2)?,
+            occurred_at: row.get(3)?,
+            provenance: row.get(4)?,
+        })
+    })?;
     let mut history = Vec::new();
     let mut balance = 0;
     for row in rows {
         let row = row?;
         if row.balance_before != balance
-            || row.occurred_at.as_ref().is_some_and(|date| DateTime::parse_from_rfc3339(date).is_err())
+            || row
+                .occurred_at
+                .as_ref()
+                .is_some_and(|date| DateTime::parse_from_rfc3339(date).is_err())
         {
             return Err(rusqlite::Error::InvalidQuery);
         }

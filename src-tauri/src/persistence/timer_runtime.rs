@@ -1,8 +1,8 @@
 use crate::domain::ids::{SessionId, TaskId};
 use crate::domain::sessions::{SessionKind, SessionRecord};
 use crate::focus_entry::{FocusEntryError, FocusQueueAdmission};
-use crate::persistence::sessions::{get_open_session, get_session, SessionStoreError};
 use crate::persistence::session_intervals::{checkpoint_elapsed_total, record_runtime_interval};
+use crate::persistence::sessions::{get_open_session, get_session, SessionStoreError};
 use crate::persistence::sleep_accounting::{
     policy_token, resolve_task_sleep_accounting_policy, session_sleep_accounting_policy,
     SleepAccountingStoreError,
@@ -233,23 +233,30 @@ pub fn open_focus_work_session_with_checkpoint(
     started_at: &str,
     payload_json: &str,
 ) -> Result<SessionRecord, TimerRuntimeStoreError> {
-    open_focus_work_session_with_admission(conn,task_id,started_at,payload_json,None)
+    open_focus_work_session_with_admission(conn, task_id, started_at, payload_json, None)
 }
 
 // This check runs after acquisition of the SQLite write reservation. The
 // semantic timer sample predates that lock; also require eligibility at the
 // session's actual persisted start so a lock wait cannot backdate new work.
 fn validate_queue_admission(
-    conn: &Connection, task_id: TaskId, excluded: Option<TaskId>,
-    started_at: &str, admission: Option<&FocusQueueAdmission>,
+    conn: &Connection,
+    task_id: TaskId,
+    excluded: Option<TaskId>,
+    started_at: &str,
+    admission: Option<&FocusQueueAdmission>,
 ) -> Result<(), TimerRuntimeStoreError> {
     if !crate::habit_focus::admits(conn, task_id, admission.is_some(), jiff::Timestamp::now())? {
-        return Err(TimerRuntimeStoreError::QueueAdmission(crate::focus_entry::FocusEntryError::QueueChanged));
+        return Err(TimerRuntimeStoreError::QueueAdmission(
+            crate::focus_entry::FocusEntryError::QueueChanged,
+        ));
     }
     if let Some(admission) = admission {
-        let start = started_at.parse::<jiff::Timestamp>()
+        let start = started_at
+            .parse::<jiff::Timestamp>()
             .map_err(|_| SessionStoreError::InvalidMutationTimestamp)?;
-        admission.validate_at(conn,task_id,excluded,jiff::Timestamp::now(),start)
+        admission
+            .validate_at(conn, task_id, excluded, jiff::Timestamp::now(), start)
             .map_err(TimerRuntimeStoreError::QueueAdmission)?;
     }
     Ok(())
@@ -351,7 +358,13 @@ pub fn checkpoint_open_session_with_runtime(
         .into());
     }
 
-    record_runtime_interval(&tx, &current, duration_seconds, checkpoint_elapsed_total(payload_json, current.kind), now)?;
+    record_runtime_interval(
+        &tx,
+        &current,
+        duration_seconds,
+        checkpoint_elapsed_total(payload_json, current.kind),
+        now,
+    )?;
     let changed = tx.execute(
         "UPDATE sessions
          SET duration_seconds = ?1, updated_at = ?2
@@ -378,8 +391,17 @@ pub fn replace_open_focus_session_with_checkpoint(
     transitioned_at: &str,
     payload_json: &str,
 ) -> Result<(SessionRecord, SessionRecord), TimerRuntimeStoreError> {
-    replace_open_focus_session_with_admission(conn,current_id,current_duration_seconds,current_total_ms,
-        next_kind,next_task_id,transitioned_at,payload_json,None)
+    replace_open_focus_session_with_admission(
+        conn,
+        current_id,
+        current_duration_seconds,
+        current_total_ms,
+        next_kind,
+        next_task_id,
+        transitioned_at,
+        payload_json,
+        None,
+    )
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -434,7 +456,13 @@ pub(crate) fn replace_open_focus_session_with_admission(
         current_sleep_policy
     };
 
-    record_runtime_interval(&tx, &current, current_duration_seconds, Some(current_total_ms), transitioned_at)?;
+    record_runtime_interval(
+        &tx,
+        &current,
+        current_duration_seconds,
+        Some(current_total_ms),
+        transitioned_at,
+    )?;
     let changed = tx.execute(
         "UPDATE sessions
          SET ended_at = ?1, duration_seconds = ?2, updated_at = ?1
@@ -521,8 +549,13 @@ pub fn close_session_and_clear_runtime(
     ended_at: &str,
 ) -> Result<SessionRecord, TimerRuntimeStoreError> {
     let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    let closed =
-        close_session_and_clear_runtime_in_transaction(&tx, id, duration_seconds, total_ms, ended_at)?;
+    let closed = close_session_and_clear_runtime_in_transaction(
+        &tx,
+        id,
+        duration_seconds,
+        total_ms,
+        ended_at,
+    )?;
     tx.commit()?;
     Ok(closed)
 }

@@ -95,8 +95,15 @@ pub fn set_non_live_task_time_taken_if_expected(
     total_seconds: u32,
     now: &str,
 ) -> Result<(TaskRecord, u64), TaskTimeTakenEditError> {
-    set_non_live_task_time_taken_with_undo(conn, task_id, expected_list_id, expected_total_seconds, total_seconds, now)
-        .map(|(task, effective, _)| (task, effective))
+    set_non_live_task_time_taken_with_undo(
+        conn,
+        task_id,
+        expected_list_id,
+        expected_total_seconds,
+        total_seconds,
+        now,
+    )
+    .map(|(task, effective, _)| (task, effective))
 }
 
 pub(crate) fn set_non_live_task_time_taken_with_undo(
@@ -106,7 +113,14 @@ pub(crate) fn set_non_live_task_time_taken_with_undo(
     expected_total_seconds: u64,
     total_seconds: u32,
     now: &str,
-) -> Result<(TaskRecord, u64, Option<crate::persistence::history_undo::HistoryUndoReceipt>), TaskTimeTakenEditError> {
+) -> Result<
+    (
+        TaskRecord,
+        u64,
+        Option<crate::persistence::history_undo::HistoryUndoReceipt>,
+    ),
+    TaskTimeTakenEditError,
+> {
     let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
     let current = get_task(&tx, task_id)?;
     if current.list_id != expected_list_id {
@@ -187,37 +201,62 @@ mod tests {
 
     #[test]
     fn manual_adjustment_undo_restores_exact_chain_and_noop_keeps_receipt() {
-        use crate::persistence::{history_undo::HistoryUndoError, time_adjustments::adjustments_for_task};
-        let (mut conn,list,task) = fixture();
-        let opened = open_focus_work_session(&mut conn,task,T0).unwrap();
-        let original = close_session(&mut conn,opened.id,60,T1).unwrap();
-        let before = adjustments_for_task(&conn,task).unwrap();
-        let (_, effective, receipt) = set_non_live_task_time_taken_with_undo(&mut conn,task,list,60,10,T2).unwrap();
-        assert_eq!(effective,10);
+        use crate::persistence::{
+            history_undo::HistoryUndoError, time_adjustments::adjustments_for_task,
+        };
+        let (mut conn, list, task) = fixture();
+        let opened = open_focus_work_session(&mut conn, task, T0).unwrap();
+        let original = close_session(&mut conn, opened.id, 60, T1).unwrap();
+        let before = adjustments_for_task(&conn, task).unwrap();
+        let (_, effective, receipt) =
+            set_non_live_task_time_taken_with_undo(&mut conn, task, list, 60, 10, T2).unwrap();
+        assert_eq!(effective, 10);
         let receipt = receipt.unwrap();
-        assert_eq!(receipt.task_id(),Some(task));
+        assert_eq!(receipt.task_id(), Some(task));
         assert!(receipt.session_id().is_none());
         let t3 = "2026-09-09T12:03:00Z";
         let t4 = "2026-09-09T12:04:00Z";
         let t5 = "2026-09-09T12:05:00Z";
-        let (_, _, noop) = set_non_live_task_time_taken_with_undo(&mut conn,task,list,10,10,t3).unwrap();
+        let (_, _, noop) =
+            set_non_live_task_time_taken_with_undo(&mut conn, task, list, 10, 10, t3).unwrap();
         assert!(noop.is_none());
-        let changed = adjustments_for_task(&conn,task).unwrap();
-        conn.execute_batch("CREATE TRIGGER reject_undo BEFORE UPDATE OF manual_time_adjustment_seconds ON tasks
-            BEGIN SELECT RAISE(ABORT,'forced Undo failure'); END;").unwrap();
-        assert!(receipt.undo(&mut conn,t4).is_err());
-        assert_eq!(adjustments_for_task(&conn,task).unwrap(),changed);
-        assert_eq!(task_time_taken_seconds(&conn,task).unwrap(),10);
+        let changed = adjustments_for_task(&conn, task).unwrap();
+        conn.execute_batch(
+            "CREATE TRIGGER reject_undo BEFORE UPDATE OF manual_time_adjustment_seconds ON tasks
+            BEGIN SELECT RAISE(ABORT,'forced Undo failure'); END;",
+        )
+        .unwrap();
+        assert!(receipt.undo(&mut conn, t4).is_err());
+        assert_eq!(adjustments_for_task(&conn, task).unwrap(), changed);
+        assert_eq!(task_time_taken_seconds(&conn, task).unwrap(), 10);
         conn.execute_batch("DROP TRIGGER reject_undo").unwrap();
-        receipt.undo(&mut conn,t4).unwrap();
-        assert_eq!(task_time_taken_seconds(&conn,task).unwrap(),60);
-        assert_eq!(adjustments_for_task(&conn,task).unwrap(),before);
-        assert_eq!(crate::persistence::sessions::get_session(&conn,original.id).unwrap(),original);
-        assert!(matches!(receipt.undo(&mut conn,t5),Err(HistoryUndoError::Changed)));
-        let (_, _, stale) = set_non_live_task_time_taken_with_undo(&mut conn,task,list,60,20,t5).unwrap();
-        set_non_live_task_time_taken_with_undo(&mut conn,task,list,20,30,"2026-09-09T12:06:00Z").unwrap();
-        assert!(matches!(stale.unwrap().undo(&mut conn,"2026-09-09T12:07:00Z"),Err(HistoryUndoError::Changed)));
-        assert_eq!(task_time_taken_seconds(&conn,task).unwrap(),30);
+        receipt.undo(&mut conn, t4).unwrap();
+        assert_eq!(task_time_taken_seconds(&conn, task).unwrap(), 60);
+        assert_eq!(adjustments_for_task(&conn, task).unwrap(), before);
+        assert_eq!(
+            crate::persistence::sessions::get_session(&conn, original.id).unwrap(),
+            original
+        );
+        assert!(matches!(
+            receipt.undo(&mut conn, t5),
+            Err(HistoryUndoError::Changed)
+        ));
+        let (_, _, stale) =
+            set_non_live_task_time_taken_with_undo(&mut conn, task, list, 60, 20, t5).unwrap();
+        set_non_live_task_time_taken_with_undo(
+            &mut conn,
+            task,
+            list,
+            20,
+            30,
+            "2026-09-09T12:06:00Z",
+        )
+        .unwrap();
+        assert!(matches!(
+            stale.unwrap().undo(&mut conn, "2026-09-09T12:07:00Z"),
+            Err(HistoryUndoError::Changed)
+        ));
+        assert_eq!(task_time_taken_seconds(&conn, task).unwrap(), 30);
     }
 
     #[test]

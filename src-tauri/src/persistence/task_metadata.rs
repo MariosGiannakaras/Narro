@@ -271,7 +271,12 @@ pub(crate) fn set_task_time_taken_in_transaction(
     }
 
     crate::persistence::time_adjustments::annotate_adjustment(
-        conn, id, current.manual_time_adjustment_seconds, adjustment, now, "manual",
+        conn,
+        id,
+        current.manual_time_adjustment_seconds,
+        adjustment,
+        now,
+        "manual",
     )?;
     get_task(conn, id).map_err(TaskMetadataError::from)
 }
@@ -279,14 +284,26 @@ pub(crate) fn set_task_time_taken_in_transaction(
 /// Production Board and paused Focus share the same receipt capture. The
 /// caller holds the authoritative transaction and publishes only after commit.
 pub(super) fn set_task_time_taken_with_undo_in_transaction(
-    conn: &Connection, id: TaskId, input: SetTaskTimeTakenInput, now: &str,
-) -> Result<(TaskRecord, Option<crate::persistence::history_undo::HistoryUndoReceipt>), TaskMetadataError> {
+    conn: &Connection,
+    id: TaskId,
+    input: SetTaskTimeTakenInput,
+    now: &str,
+) -> Result<
+    (
+        TaskRecord,
+        Option<crate::persistence::history_undo::HistoryUndoReceipt>,
+    ),
+    TaskMetadataError,
+> {
     use crate::persistence::history_undo::{HistoryUndoReceipt, TaskSnapshot};
-    let snapshot_error = |error| TaskMetadataError::Sqlite(rusqlite::Error::ToSqlConversionFailure(Box::new(error)));
-    let before = TaskSnapshot::read(conn, Some(id)).map_err(snapshot_error)?
+    let snapshot_error =
+        |error| TaskMetadataError::Sqlite(rusqlite::Error::ToSqlConversionFailure(Box::new(error)));
+    let before = TaskSnapshot::read(conn, Some(id))
+        .map_err(snapshot_error)?
         .ok_or(TaskStoreError::NotFound(id))?;
     let task = set_task_time_taken_in_transaction(conn, id, input, now)?;
-    let receipt = HistoryUndoReceipt::capture_adjustment(conn, before, now).map_err(snapshot_error)?;
+    let receipt =
+        HistoryUndoReceipt::capture_adjustment(conn, before, now).map_err(snapshot_error)?;
     Ok((task, receipt))
 }
 

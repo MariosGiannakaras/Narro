@@ -1,6 +1,8 @@
 use crate::domain::ids::{ListId, RecurrenceRuleId, TaskId};
 use crate::domain::model::{DomainValueError, PlanningLane, ScheduleKind};
-use crate::domain::tasks::{NewTaskInput, TaskDestination, TaskRecord, TaskSchedule, UpdateTaskInput};
+use crate::domain::tasks::{
+    NewTaskInput, TaskDestination, TaskRecord, TaskSchedule, UpdateTaskInput,
+};
 use chrono::DateTime;
 use rusqlite::{params, Connection, OptionalExtension, Row, Transaction};
 use std::fmt::{Display, Formatter};
@@ -136,9 +138,11 @@ fn raw_task_from_row(row: &Row<'_>) -> rusqlite::Result<RawTask> {
         deadline: match (row.get(18)?, row.get(19)?, row.get(20)?) {
             (None, None, None) => TaskSchedule::None,
             (Some(local_date), None, None) => TaskSchedule::DateOnly { local_date },
-            (Some(local_date), Some(local_time), Some(timezone)) => {
-                TaskSchedule::LocalDateTime { local_date, local_time, timezone }
-            }
+            (Some(local_date), Some(local_time), Some(timezone)) => TaskSchedule::LocalDateTime {
+                local_date,
+                local_time,
+                timezone,
+            },
             _ => return Err(rusqlite::Error::InvalidQuery),
         },
     })
