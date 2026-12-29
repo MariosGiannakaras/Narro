@@ -181,8 +181,8 @@ fn fired_and_dismissed_transitions_are_idempotent_and_exclude_due_rows() {
     )
     .unwrap();
 
-    let fired_once = mark_reminder_fired(&mut conn, fired.id, T2).unwrap();
-    let fired_twice = mark_reminder_fired(&mut conn, fired.id, "2026-09-05T18:40:00Z").unwrap();
+    let fired_once = mark_reminder_fired(&conn, fired.id, T2).unwrap();
+    let fired_twice = mark_reminder_fired(&conn, fired.id, "2026-09-05T18:40:00Z").unwrap();
     assert_eq!(fired_once.fired_at.as_deref(), Some(T2));
     assert_eq!(fired_twice.fired_at.as_deref(), Some(T2));
 
@@ -200,7 +200,7 @@ fn fired_and_dismissed_transitions_are_idempotent_and_exclude_due_rows() {
         Err(ReminderStoreError::Terminal(id)) if id == fired.id
     ));
     assert!(matches!(
-        mark_reminder_fired(&mut conn, dismissed.id, T2),
+        mark_reminder_fired(&conn, dismissed.id, T2),
         Err(ReminderStoreError::Terminal(id)) if id == dismissed.id
     ));
 }

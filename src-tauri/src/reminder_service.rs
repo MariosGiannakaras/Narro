@@ -248,8 +248,8 @@ where
     Submit: FnMut(&ReminderRecord, &str) -> bool,
     Acknowledge: FnMut(&Connection, ReminderId, &str) -> Result<(), ReminderStoreError>,
 {
-    let mut connection = open_delivery_connection(database_path)?;
-    dispatch_due_with(&mut connection, now, submit, acknowledge)
+    let connection = open_delivery_connection(database_path)?;
+    dispatch_due_with(&connection, now, submit, acknowledge)
         .map_err(ReminderDeliveryCycleError::Dispatch)
 }
 
@@ -495,7 +495,7 @@ mod tests {
         schedule_task(&conn, task.id, "2026-09-05", "15:10", "Europe/Athens");
         let mut called = false;
 
-        let report = dispatch_schedule_preference_due_with(&mut conn, T1, |_| {
+        let report = dispatch_schedule_preference_due_with(&conn, T1, |_| {
             called = true;
             true
         })
@@ -513,7 +513,7 @@ mod tests {
         set_schedule_reminder_preferences(&mut conn, true, 10 * 60);
         let mut submissions = Vec::new();
 
-        let first = dispatch_schedule_preference_due_with(&mut conn, T1, |candidate| {
+        let first = dispatch_schedule_preference_due_with(&conn, T1, |candidate| {
             submissions.push(candidate.task_title.clone());
             true
         })
@@ -522,7 +522,7 @@ mod tests {
         assert_eq!(first.submitted_count, 1);
         assert_eq!(submissions, vec!["Preference reminder"]);
 
-        let second = dispatch_schedule_preference_due_with(&mut conn, T1, |candidate| {
+        let second = dispatch_schedule_preference_due_with(&conn, T1, |candidate| {
             submissions.push(candidate.task_title.clone());
             true
         })
@@ -538,11 +538,11 @@ mod tests {
         schedule_task(&conn, task.id, "2026-09-05", "15:10", "Europe/Athens");
         set_schedule_reminder_preferences(&mut conn, true, 10 * 60);
 
-        let failed = dispatch_schedule_preference_due_with(&mut conn, T1, |_| false)
+        let failed = dispatch_schedule_preference_due_with(&conn, T1, |_| false)
             .expect("failed preference notification remains retryable");
         assert_eq!(failed.submission_failed_count, 1);
 
-        let retried = dispatch_schedule_preference_due_with(&mut conn, T1, |_| true)
+        let retried = dispatch_schedule_preference_due_with(&conn, T1, |_| true)
             .expect("retry preference notification");
         assert_eq!(retried.submitted_count, 1);
     }
@@ -556,7 +556,7 @@ mod tests {
         let mut submissions = Vec::new();
 
         let first = dispatch_due_with(
-            &mut conn,
+            &conn,
             T1,
             |_, title| {
                 submissions.push(title.to_owned());
@@ -577,7 +577,7 @@ mod tests {
         );
 
         let second = dispatch_due_with(
-            &mut conn,
+            &conn,
             T1,
             |_, title| {
                 submissions.push(title.to_owned());
@@ -597,12 +597,12 @@ mod tests {
         let reminder =
             create_due_reminder(&mut conn, task.id, "2026-09-05", "10:00", "Europe/Athens");
 
-        let failed = dispatch_due_with(&mut conn, T1, |_, _| false, acknowledge_fired)
+        let failed = dispatch_due_with(&conn, T1, |_, _| false, acknowledge_fired)
             .expect("failed delivery cycle remains valid");
         assert_eq!(failed.submission_failed_count, 1);
         assert!(get_reminder(&conn, reminder.id).unwrap().fired_at.is_none());
 
-        let retried = dispatch_due_with(&mut conn, T1, |_, _| true, acknowledge_fired)
+        let retried = dispatch_due_with(&conn, T1, |_, _| true, acknowledge_fired)
             .expect("retry delivery");
         assert_eq!(retried.submitted_count, 1);
         assert_eq!(
@@ -630,7 +630,7 @@ mod tests {
         let mut titles = Vec::new();
 
         let report = dispatch_due_with(
-            &mut conn,
+            &conn,
             T1,
             |_, title| {
                 titles.push(title.to_owned());
@@ -653,7 +653,7 @@ mod tests {
         let mut called = false;
 
         let report = dispatch_due_with(
-            &mut conn,
+            &conn,
             T1,
             |_, _| {
                 called = true;
@@ -676,7 +676,7 @@ mod tests {
         let mut submitted = 0;
 
         let error = dispatch_due_with(
-            &mut conn,
+            &conn,
             T1,
             |_, _| {
                 submitted += 1;
