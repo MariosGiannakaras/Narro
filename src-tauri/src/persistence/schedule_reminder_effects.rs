@@ -290,12 +290,16 @@ mod tests {
     }
 
     #[test]
-    fn schedule_change_cleanup_allows_a_new_schedule_effect() {
+    fn schedule_change_trigger_clears_old_effect_and_allows_new_effect() {
         let (conn, task_id) = fixture();
         let due =
             pending_schedule_preference_reminders(&conn, "2026-09-05T12:00:00Z", 600).unwrap();
-        mark_schedule_preference_reminder_submitted(&conn, &due[0], "2026-09-05T12:00:01Z")
-            .unwrap();
+        assert!(mark_schedule_preference_reminder_submitted(
+            &conn,
+            &due[0],
+            "2026-09-05T12:00:01Z",
+        )
+        .unwrap());
 
         conn.execute(
             "UPDATE tasks
@@ -304,11 +308,32 @@ mod tests {
             [task_id.to_string()],
         )
         .unwrap();
-        assert_eq!(cleanup_stale_schedule_preference_effects(&conn).unwrap(), 1);
+        // Migration 0018 invalidates the effect in the same schedule UPDATE.
+        // The fallback cleanup remains safe and idempotent.
+        let remaining: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM schedule_preference_reminder_effects WHERE task_id = ?1",
+                [task_id.to_string()],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(remaining, 0);
+        assert_eq!(cleanup_stale_schedule_preference_effects(&conn).unwrap(), 0);
 
         let next =
             pending_schedule_preference_reminders(&conn, "2026-09-05T13:00:00Z", 600).unwrap();
         assert_eq!(next.len(), 1);
         assert_eq!(next[0].scheduled_local_time, "16:10");
+        assert!(mark_schedule_preference_reminder_submitted(
+            &conn,
+            &next[0],
+            "2026-09-05T13:00:01Z",
+        )
+        .unwrap());
+        assert!(
+            pending_schedule_preference_reminders(&conn, "2026-09-05T13:00:02Z", 600)
+                .unwrap()
+                .is_empty()
+        );
     }
 }

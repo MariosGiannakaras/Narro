@@ -53,7 +53,9 @@ export async function runNativeHandoffRegression(container: HTMLElement) {
   let completionReplyDelivered = false, privateReadClaimed = false, parentReadCount = 0;
   let privateRead = deferred(), lateRead = deferred();
   let captureStaleNextRead = false;
-  let completeCalls = 0, startCalls = 0, breakCalls = 0, writeCalls = 0;
+  let completeCalls = 0, startCalls = 0, breakCalls = 0, skipBreakCalls = 0, writeCalls = 0;
+  let noteSlot: { revision: string | null; draft: unknown } = { revision: null, draft: null };
+  let noteRevision = 0;
   let completion = deferred(), write = deferred(), read = deferred();
   const callbacks = new Map<number, (event: unknown) => void>();
   const listeners = new Map<number, { event: string; handler: number }>();
@@ -88,7 +90,7 @@ export async function runNativeHandoffRegression(container: HTMLElement) {
         // here, where emitted-listener context is still synchronous, so the
         // independent private read is deterministic in dev AND minified builds.
         if (holdRead) {
-          if (success && completionReplyDelivered && !dispatchingEvent && !privateReadClaimed) {
+          if (completionReplyDelivered && !dispatchingEvent && !privateReadClaimed) {
             privateReadClaimed = true;
             if (failPrivateRead) throw new Error("controlled private success read failure");
             await privateRead.promise;
@@ -98,9 +100,14 @@ export async function runNativeHandoffRegression(container: HTMLElement) {
       }
       if (command === "get_focus_done_breaks") return [];
       if (command === "get_title_draft") return { taskId: args.taskId, listId, savedTitle: tasks.find(task => task.id === args.taskId)?.title ?? "", slot: { revision: null, draft: null } };
-      if (command === "get_list_board_task_note") return { taskId: args.taskId, listId, mutable: true,
+      if (command === "get_list_board_task_note") return { taskId: args.taskId, listId, mutable: true, draftSlot: noteSlot,
         note: { taskId: args.taskId, editorFormatVersion: 1, updatedAt: "2026-10-19T00:00:00Z",
           document: { blocks: [{ kind: "paragraph", runs: [{ text: "Draft must survive rejected completion" }] }] } } };
+      if (command === "replace_note_draft") {
+        assert(args.expectedRevision === noteSlot.revision, "note draft revision is current");
+        noteSlot = { revision: String(++noteRevision), draft: args.draft };
+        return noteSlot;
+      }
       if (command === "get_preference_settings") return { general: { hideTaskTimes: false },
         focus: { scrollingTitle: false, defaultBreakSeconds: 300 },
         celebration: { showSuccessScreen: success, successSoundEnabled: false, funGif: false } };
@@ -118,6 +125,10 @@ export async function runNativeHandoffRegression(container: HTMLElement) {
       if (command === "timer_session_snapshot") return timer;
       if (command === "timer_start_task") {
         startCalls++;
+        const admission = args.queueAdmission as { expectedListId?: string; firstInQueue?: boolean } | undefined;
+        assert(admission?.expectedListId === listId, "start admission retains selected list");
+        if (completed.length > 0) assert(admission?.firstInQueue === true && args.taskId === order[0]?.id,
+          "explicit Next validates the first eligible task");
         if (failNext && completed.length > 0) throw new Error("controlled next-start failure");
         const snapshot = idle(), taskId = String(args.taskId), sessionId = "session-" + revision;
         timer = { ...snapshot, change: { type: "started", task_id: taskId, session_id: sessionId },
@@ -137,7 +148,25 @@ export async function runNativeHandoffRegression(container: HTMLElement) {
         emit("timer-session-changed", result);
         await completion.promise; completionReplyDelivered = true; return result;
       }
-      if (command === "timer_start_manual_break") { breakCalls++; throw new Error("untimed rest cannot start break"); }
+      if (command === "timer_start_manual_break") throw new Error("Done break must use standalone post-completion break");
+      if (command === "timer_start_post_completion_break") {
+        assert(args.taskId === completed[0]?.id && timer.runtime.timer.state === "idle",
+          "post-completion break uses committed task and idle timer");
+        breakCalls++;
+        const snapshot = idle(), sessionId = "rest-" + revision;
+        timer = { ...snapshot, change: { type: "post_completion_break_started", break_session_id: sessionId },
+          runtime: { open_session_id: sessionId, timer: { ...snapshot.runtime.timer, state: "break",
+            break_kind: "post_completion", break_remaining_ms: 300_000, break_planned_ms: 300_000 } } };
+        emit("timer-session-changed", timer); return timer;
+      }
+      if (command === "timer_skip_post_completion_break") {
+        assert(args.sessionId === timer.runtime.open_session_id && timer.runtime.timer.break_kind === "post_completion",
+          "skip owns the exact standalone break");
+        skipBreakCalls++;
+        timer = { ...idle(), change: { type: "post_completion_break_ended",
+          closed_break_session_id: String(args.sessionId), skipped: true } };
+        emit("timer-session-changed", timer); return timer;
+      }
       if (command === "move_list_board_task" || command === "reorder_list_board_task") {
         writeCalls++; await write.promise;
         crossLane = command === "move_list_board_task";
@@ -214,6 +243,7 @@ export async function runNativeHandoffRegression(container: HTMLElement) {
       order = variant === "on-next" ? [...tasks]
         : ["off-next", "on-read-failed", "on-stale-read", "on-target-aba", "next-failed", "refresh-failed"].includes(variant) ? tasks.slice(0, 2) : tasks.slice(0, 1);
       completed = []; timer = idle(); holdRead = false; read = deferred(); completion = deferred(); crossLane = false;
+      noteSlot = { revision: null, draft: null };
       flushSync(() => root.render(<FocusSurfaceCoordinator />));
       await until(() => query<HTMLButtonElement>('[data-focus-row-action="make-live"]')?.disabled === false, "make-live enabled");
       await chooseTarget(listId);
@@ -265,75 +295,84 @@ export async function runNativeHandoffRegression(container: HTMLElement) {
           && rejectedDraft.textContent === "Unsaved rejected-completion draft", "uncommitted rejection must preserve the mounted notes draft");
       } else {
         completion.resolve(); await wait();
-        if (success) {
-          if (variant === "on-target-aba") {
-            await until(() => privateReadClaimed, "old target private read in flight");
-            holdRead = false; read.resolve();
-            await chooseTarget("__all_lists__"); await chooseTarget(listId);
-            privateRead.resolve(); await wait(); await wait();
-            assert(!query('[data-focus-completion-success]'), "old target continuation cannot publish success after target ABA");
-            assert(query('[data-focus-group="done"]')?.textContent?.includes(tasks[0].title), "ABA retains authoritative completed task");
-            await clear(); continue;
+        // M11 D06: both full and compact success require an explicit choice.
+        // Preserve the original adversarial event/read ordering in both modes.
+        if (variant === "on-target-aba") {
+          await until(() => privateReadClaimed, "old target private read in flight");
+          holdRead = false; read.resolve();
+          await chooseTarget("__all_lists__"); await chooseTarget(listId);
+          privateRead.resolve(); await wait(); await wait();
+          assert(!query('[data-focus-completion-success]'), "old target continuation cannot publish success after target ABA");
+          assert(query('[data-focus-group="done"]')?.textContent?.includes(tasks[0].title), "ABA retains authoritative completed task");
+          await clear(); continue;
+        }
+        if (!failPrivateRead) privateRead.resolve();
+        await until(() => query('[data-focus-completion-success]'), "success private read independent of parent board read");
+        await Promise.resolve();
+        successObserver.disconnect();
+        const firstSuccess = successCommits[0];
+        assert(firstSuccess, "first success DOM commit observed");
+        assert(parentReadCount > 0, "independent parent board remains held");
+        assert(query('[data-focus-completion-success]')?.getAttribute("data-compact") === (success ? null : "true"),
+          "preference selects full or compact success, not automatic Next");
+        assert(startCalls === initialStarts && timer.runtime.timer.task_id === null, "Done never starts Next without explicit choice");
+        if (failPrivateRead || failRead) {
+          assert(firstSuccess.pending && firstSuccess.remaining.length === 0 && firstSuccess.done === "",
+            "FIRST failed-read success commit must stay fail-closed, not expose stale board");
+          assert(!query('[data-focus-task-row="remaining"]')
+            && !query('[data-focus-group="done"]') && !query('[data-focus-group="scheduled"]')
+            && query('[data-focus-advance-summary="pending"]')
+            && !query('[data-focus-success-action="next-task"]'), "failed read hides stale queue and Next");
+        } else {
+          assert(!firstSuccess.pending && firstSuccess.count.startsWith("1/")
+            && firstSuccess.done.includes(tasks[0].title)
+            && firstSuccess.remaining.length === order.length
+            && order.every(task => firstSuccess.remaining.some(row => row.includes(task.title))),
+          "FIRST success commit must expose every authoritative next row and ready summary: " + JSON.stringify(firstSuccess));
+          assert(!Array.from(container.querySelectorAll('[data-focus-task-row="remaining"]')).some(row => row.textContent?.includes(tasks[0].title)), "success must never re-offer completed task while parent board read is held");
+          assert(query('[data-focus-done-count]')?.textContent?.startsWith("1/"), "success header must use same postcompletion board");
+          assert(query('[data-focus-group="done"]')?.textContent?.includes(tasks[0].title), "success Done rows must use same postcompletion board");
+          if (variant === "on-stale-read") {
+            lateRead.resolve(); await wait(); await wait();
+            assert(query('[data-focus-done-count]')?.textContent?.startsWith("1/")
+              && !Array.from(container.querySelectorAll('[data-focus-task-row="remaining"]')).some(row => row.textContent?.includes(tasks[0].title)), "late stale parent reply cannot undo adopted completion board");
           }
-          if (!failPrivateRead) privateRead.resolve();
-          await until(() => query('[data-focus-completion-success]'), "success private read independent of parent board read");
-          await Promise.resolve();
-          successObserver.disconnect();
-          const firstSuccess = successCommits[0];
-          assert(firstSuccess, "first success DOM commit observed");
-          assert(parentReadCount > 0, "independent parent board remains held");
-          if (failPrivateRead) {
-            assert(firstSuccess.pending && firstSuccess.remaining.length === 0 && firstSuccess.done === "",
-              "FIRST failed-read success commit must stay fail-closed, not expose stale board");
-            assert(!query('[data-focus-task-row="remaining"]')
-              && !query('[data-focus-group="done"]') && !query('[data-focus-group="scheduled"]')
-              && query('[data-focus-advance-summary="pending"]'), "private read failure must hide stale queue/header/done without retrying Done");
-          } else {
-            assert(!firstSuccess.pending && firstSuccess.count.startsWith("1/")
-              && firstSuccess.done.includes(tasks[0].title)
-              && firstSuccess.remaining.length === order.length
-              && order.every(task => firstSuccess.remaining.some(row => row.includes(task.title))),
-            "FIRST success commit must expose every authoritative next row and ready summary: " + JSON.stringify(firstSuccess));
-            assert(!Array.from(container.querySelectorAll('[data-focus-task-row="remaining"]')).some(row => row.textContent?.includes(tasks[0].title)), "success must never re-offer completed task while parent board read is held");
-            assert(query('[data-focus-done-count]')?.textContent?.startsWith("1/"), "success header must use same postcompletion board");
-            assert(query('[data-focus-group="done"]')?.textContent?.includes(tasks[0].title), "success Done rows must use same postcompletion board");
-            if (variant === "on-stale-read") {
-              lateRead.resolve(); await wait(); await wait();
-              assert(query('[data-focus-done-count]')?.textContent?.startsWith("1/")
-                && !Array.from(container.querySelectorAll('[data-focus-task-row="remaining"]')).some(row => row.textContent?.includes(tasks[0].title)), "late stale parent reply cannot undo adopted completion board");
-            }
-          }
-        } else assert(query('[data-focus-live-card="advancing"]'), "pending retained through delayed board read");
+        }
         holdRead = false; read.resolve();
         if (failPrivateRead) await until(() => query('[data-focus-done-count]')?.textContent?.startsWith("1/")
           && query('[data-focus-group="done"]'), "private-read failure recovers only on authoritative board");
         if (variant === "refresh-failed") {
-          await until(() => query('[data-focus-advance-phase="refresh-blocked"]'), "committed failure stays fail-closed");
-          assert(completed.length === 1 && !query('[data-focus-action="done"]'), "committed Done cannot be offered for retry");
+          assert(completed.length === 1 && !query('[data-focus-action="done"]')
+            && !query('[data-focus-success-action="next-task"]'), "committed Done cannot be retried or start stale Next");
+          failRead = false;
+          query<HTMLButtonElement>('[data-focus-success-action="close"]')!.click();
+          await until(() => !query('[data-focus-completion-success]') && query('[data-focus-group="done"]'), "close recovers authoritative queue");
         } else if (variant === "next-failed") {
-          await until(() => !query('[data-focus-live-card="advancing"]'), "partial commit reconciles");
-          assert(timer.runtime.timer.task_id === null && completed.length === 1
-            && container.textContent?.includes("next task could not start automatically"), "failed next never claims Running or rejects saved Done");
-        } else if (success) {
-          await until(() => query('[data-focus-completion-success]'), "actual success card replaces intent");
-          assert(startCalls === initialStarts, "Success ON never automatic next");
-          if (variant === "on-next") {
-            query<HTMLButtonElement>('[data-focus-success-action="next-task"]')!.click();
-            await until(() => query('[data-focus-live-card="true"]')?.textContent?.includes(tasks[1].title), "explicit success Next starts eligible task");
-            assert(startCalls === initialStarts + 1 && completed.length === 1, "explicit Next exactly once");
-            await clear();
-            continue;
-          }
+          query<HTMLButtonElement>('[data-focus-success-action="next-task"]')!.click();
+          await until(() => query('[data-focus-completion-success] [role="alert"]')?.textContent?.includes("controlled next-start failure"), "explicit Next failure is visible");
+          assert(timer.runtime.timer.task_id === null && completed.length === 1 && startCalls === initialStarts + 1
+            && completeCalls === initialCompletes + 1, "failed Next never claims Running or retries saved Done");
+          query<HTMLButtonElement>('[data-focus-success-action="close"]')!.click();
+          await until(() => !query('[data-focus-completion-success]'), "failed Next can close");
+        } else if (variant === "off-next" || variant === "on-next") {
+          query<HTMLButtonElement>('[data-focus-success-action="next-task"]')!.click();
+          await until(() => query('[data-focus-live-card="true"]')?.textContent?.includes(tasks[1].title), "explicit Next starts eligible task");
+          assert(startCalls === initialStarts + 1 && completed.length === 1, "explicit Next exactly once");
+        } else if (variant === "on-rest") {
+          const initialBreaks = breakCalls, initialSkips = skipBreakCalls;
           query<HTMLButtonElement>('[data-focus-success-action="take-break"]')!.click();
-          await until(() => container.textContent?.includes("Break time."), "actual coordinator rest status");
-          await wait(2500);
-          assert(!container.textContent?.includes(`${tasks[0].title} is now live.`), "timeout cannot reveal obsolete live status");
-          assert(timer.runtime.timer.task_id === null && breakCalls === 0, "rest stays untimed and idle");
-        } else if (variant === "off-next") {
-          await until(() => query('[data-focus-live-card="true"]')?.textContent?.includes(tasks[1].title), "next live with settled board");
-          assert(startCalls === initialStarts + 1 && completed.length === 1, "one next start and one completion");
+          await until(() => query('[aria-label="Break between tasks"] [role="timer"]'), "actual standalone timed break");
+          assert(timer.runtime.timer.task_id === null && timer.runtime.timer.break_kind === "post_completion"
+            && breakCalls === initialBreaks + 1 && startCalls === initialStarts, "break has no active work task");
+          const skip = Array.from(container.querySelectorAll<HTMLButtonElement>('[aria-label="Break between tasks"] button'))
+            .find(button => button.textContent?.trim() === "Skip break")!;
+          skip.click();
+          await until(() => timer.runtime.timer.state === "idle" && !query('[aria-label="Break between tasks"]'), "skip returns to idle queue");
+          assert(skipBreakCalls === initialSkips + 1 && startCalls === initialStarts, "no automatic start after break");
         } else {
-          await until(() => query('[data-focus-live-card="false"]'), "honest settled empty view");
+          if (variant === "off-last") assert(!query('[data-focus-success-action="next-task"]'), "no phantom Next in empty queue");
+          query<HTMLButtonElement>('[data-focus-success-action="close"]')!.click();
+          await until(() => !query('[data-focus-completion-success]') && query('[data-focus-live-card="false"]'), "explicit close returns to idle queue");
           assert(startCalls === initialStarts && timer.runtime.timer.task_id === null, "no phantom next start");
         }
       }

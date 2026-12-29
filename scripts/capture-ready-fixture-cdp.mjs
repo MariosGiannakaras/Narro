@@ -111,7 +111,13 @@ function complete(value) {
   const d = value?.dataset ?? {};
   const error = d.themeSettingsKeyboardError ?? d.reportsFixtureError;
   if (error) throw new Error(`Ready-fixture assertion: ${error}`);
-  if (events.length) throw new Error("Ready-fixture renderer/network failure (see diagnostics)");
+  if (integration && value.contract?.error) throw new Error(`M7 integration assertion: ${value.contract.error}`);
+  if (events.length) {
+    const first = events[0];
+    const description = first.params?.exceptionDetails?.exception?.description
+      ?? first.params?.exceptionDetails?.text ?? first.params?.errorText ?? first.method;
+    throw new Error(`Ready-fixture renderer/network failure: ${String(description).slice(0, 4000)} (see diagnostics)`);
+  }
   if (d.themeSettingsModalCloseGeometryPass === "false") {
     throw new Error("Rendered modal close icon is not centered in its actual 2rem hitbox");
   }
@@ -123,7 +129,6 @@ function complete(value) {
       && d.themeSettingsModalCloseGeometryPass === "true";
   }
   if (integration) {
-    if (value.contract?.error) throw new Error(`M7 integration assertion: ${value.contract.error}`);
     if (d.focusEditorFixtureReady !== "true") return false;
     const contract = value.contract;
     if (contract?.scenario !== "m7-integration" || contract.theme !== fixtureUrl.searchParams.get("theme")
@@ -135,7 +140,7 @@ function complete(value) {
       "nativeHandoffExplicitNext", "nativeHandoffPartialFailure",
       "nativeHandoffSuccessBoardAtomic", "nativeHandoffSuccessReadRecovery", "nativeHandoffFirstSuccessCommit",
       "historyUndoLatestToken", "historyUndoStaleRead", "historyUndoSingleFlight", "historyUndoLostEventRecovery",
-      "historyUndoMountedDeleteRestore", "historyUndoListenerCleanup"]) {
+      "historyUndoMountedDeleteRestore", "historySplitMoveSharedEditor", "historyUndoListenerCleanup"]) {
       if (contract[key] !== true) throw new Error(`M7 completed fixture lacks ${key}`);
     }
     return true;
