@@ -208,7 +208,10 @@ pub fn resolve_local_datetime_strict(
         })
 }
 
-pub(crate) fn local_date_at(timestamp: Timestamp, timezone: &str) -> Result<NaiveDate, SchedulingError> {
+pub(crate) fn local_date_at(
+    timestamp: Timestamp,
+    timezone: &str,
+) -> Result<NaiveDate, SchedulingError> {
     let zone = resolve_timezone(timezone)?;
     let date = zone.to_datetime(timestamp).date().to_string();
     parse_local_date(&date).map_err(|_| SchedulingError::TimezoneConversionFailed)
@@ -216,7 +219,10 @@ pub(crate) fn local_date_at(timestamp: Timestamp, timezone: &str) -> Result<Naiv
 
 /// The next civil day can be shorter, longer or skipped entirely. A gap at
 /// midnight advances to the first compatible instant, a fold uses the first.
-pub(crate) fn next_day_boundary(now: Timestamp, timezone: &str) -> Result<Timestamp, SchedulingError> {
+pub(crate) fn next_day_boundary(
+    now: Timestamp,
+    timezone: &str,
+) -> Result<Timestamp, SchedulingError> {
     let tomorrow = checked_add_days(local_date_at(now, timezone)?, 1)?;
     day_start(tomorrow, timezone)
 }
@@ -237,12 +243,21 @@ pub(crate) fn deadline_instant(
 ) -> Result<Option<Timestamp>, SchedulingError> {
     match value {
         TaskSchedule::None => Ok(None),
-        TaskSchedule::DateOnly { local_date } => {
-            day_start(checked_add_days(parse_local_date(local_date)?, 1)?, display_timezone).map(Some)
-        }
-        TaskSchedule::LocalDateTime { local_date, local_time, timezone } => {
-            resolve_local_datetime_strict(parse_local_date(local_date)?, parse_local_time(local_time)?, timezone).map(Some)
-        }
+        TaskSchedule::DateOnly { local_date } => day_start(
+            checked_add_days(parse_local_date(local_date)?, 1)?,
+            display_timezone,
+        )
+        .map(Some),
+        TaskSchedule::LocalDateTime {
+            local_date,
+            local_time,
+            timezone,
+        } => resolve_local_datetime_strict(
+            parse_local_date(local_date)?,
+            parse_local_time(local_time)?,
+            timezone,
+        )
+        .map(Some),
     }
 }
 
@@ -251,13 +266,23 @@ pub(crate) fn do_date_after_deadline(
     deadline: &TaskSchedule,
     display_timezone: &str,
 ) -> Result<bool, SchedulingError> {
-    let Some(end) = deadline_instant(deadline, display_timezone)? else { return Ok(false); };
+    let Some(end) = deadline_instant(deadline, display_timezone)? else {
+        return Ok(false);
+    };
     let start = match schedule {
         TaskSchedule::None => return Ok(false),
-        TaskSchedule::DateOnly { local_date } => day_start(parse_local_date(local_date)?, display_timezone)?,
-        TaskSchedule::LocalDateTime { local_date, local_time, timezone } => {
-            resolve_local_datetime_strict(parse_local_date(local_date)?, parse_local_time(local_time)?, timezone)?
+        TaskSchedule::DateOnly { local_date } => {
+            day_start(parse_local_date(local_date)?, display_timezone)?
         }
+        TaskSchedule::LocalDateTime {
+            local_date,
+            local_time,
+            timezone,
+        } => resolve_local_datetime_strict(
+            parse_local_date(local_date)?,
+            parse_local_time(local_time)?,
+            timezone,
+        )?,
     };
     Ok(start > end || (start == end && matches!(deadline, TaskSchedule::DateOnly { .. })))
 }
@@ -277,13 +302,16 @@ pub fn classify_scheduled_date(
 }
 
 pub(crate) fn week_start(date: NaiveDate, starts_on: u8) -> Result<NaiveDate, SchedulingError> {
-    let offset = (i64::from(date.weekday().num_days_from_sunday()) - i64::from(starts_on)).rem_euclid(7);
+    let offset =
+        (i64::from(date.weekday().num_days_from_sunday()) - i64::from(starts_on)).rem_euclid(7);
     checked_add_days(date, -offset)
 }
 
-fn classify_in_week(scheduled_local_date: NaiveDate, today_local: NaiveDate, starts_on: u8)
-    -> Result<PlanningLane, SchedulingError>
-{
+fn classify_in_week(
+    scheduled_local_date: NaiveDate,
+    today_local: NaiveDate,
+    starts_on: u8,
+) -> Result<PlanningLane, SchedulingError> {
     if scheduled_local_date <= today_local {
         return Ok(PlanningLane::Today);
     }
@@ -335,7 +363,10 @@ pub fn task_planning_at(
 }
 
 pub(crate) fn task_planning_in_week(
-    task: &TaskRecord, now: Timestamp, display_timezone: &str, starts_on: u8,
+    task: &TaskRecord,
+    now: Timestamp,
+    display_timezone: &str,
+    starts_on: u8,
 ) -> Result<TaskPlanningProjection, SchedulingError> {
     let today = local_date_at(now, display_timezone)?;
     let mut next_do_transition_ms = None;
@@ -347,20 +378,36 @@ pub(crate) fn task_planning_in_week(
             local_date < today,
             Some(local_date),
         ),
-        ParsedTaskSchedule::LocalDateTime { local_date, local_time, timezone } => {
+        ParsedTaskSchedule::LocalDateTime {
+            local_date,
+            local_time,
+            timezone,
+        } => {
             let scheduled = resolve_local_datetime_strict(local_date, local_time, &timezone)?;
             let scheduled_day = local_date_at(scheduled, display_timezone)?;
-            if scheduled >= now && task.completed_at.is_none() && task.archived_at.is_none()
+            if scheduled >= now
+                && task.completed_at.is_none()
+                && task.archived_at.is_none()
                 && task.recurrence_rule_id.is_none()
             {
                 // Equality admits Focus. Strict lateness starts just after the due instant.
-                next_do_transition_ms = Some(scheduled.as_millisecond() + i64::from(scheduled == now));
+                next_do_transition_ms =
+                    Some(scheduled.as_millisecond() + i64::from(scheduled == now));
             }
-            (classify_in_week(scheduled_day, today, starts_on)?, scheduled > now, scheduled < now, Some(scheduled_day))
+            (
+                classify_in_week(scheduled_day, today, starts_on)?,
+                scheduled > now,
+                scheduled < now,
+                Some(scheduled_day),
+            )
         }
     };
     // Disabling automatic placement never releases a future Do Date early.
-    let lane = if task.auto_move_do_date { lane } else { task.manual_lane };
+    let lane = if task.auto_move_do_date {
+        lane
+    } else {
+        task.manual_lane
+    };
     let focus_eligibility = if task.archived_at.is_some() {
         FocusEligibility::Archived
     } else if task.completed_at.is_some() {
@@ -375,8 +422,13 @@ pub(crate) fn task_planning_in_week(
         FocusEligibility::Eligible
     };
     Ok(TaskPlanningProjection {
-        lane, focus_eligibility, next_do_transition_ms, do_display_date,
-        do_date_late: late && task.completed_at.is_none() && task.archived_at.is_none()
+        lane,
+        focus_eligibility,
+        next_do_transition_ms,
+        do_display_date,
+        do_date_late: late
+            && task.completed_at.is_none()
+            && task.archived_at.is_none()
             && task.recurrence_rule_id.is_none(),
     })
 }
@@ -396,9 +448,15 @@ pub fn focus_eligibility_at(
 ) -> Result<FocusEligibility, SchedulingError> {
     // Preserve the existing fail-closed eligibility of inactive identities
     // without requiring a meaningful schedule on an inactive task.
-    if task.archived_at.is_some() { return Ok(FocusEligibility::Archived); }
-    if task.completed_at.is_some() { return Ok(FocusEligibility::Completed); }
-    if task.recurrence_rule_id.is_some() { return Ok(FocusEligibility::RecurrenceTemplate); }
+    if task.archived_at.is_some() {
+        return Ok(FocusEligibility::Archived);
+    }
+    if task.completed_at.is_some() {
+        return Ok(FocusEligibility::Completed);
+    }
+    if task.recurrence_rule_id.is_some() {
+        return Ok(FocusEligibility::RecurrenceTemplate);
+    }
     Ok(task_planning_at(task, now, display_timezone)?.focus_eligibility)
 }
 
@@ -454,13 +512,20 @@ mod tests {
 
     #[test]
     fn compare_planning_dates_at_their_actual_boundaries() {
-        let day = |s: &str| TaskSchedule::DateOnly { local_date: s.into() };
+        let day = |s: &str| TaskSchedule::DateOnly {
+            local_date: s.into(),
+        };
         let timed = |time: &str, zone: &str| TaskSchedule::LocalDateTime {
-            local_date: "2026-03-29".into(), local_time: time.into(), timezone: zone.into(),
+            local_date: "2026-03-29".into(),
+            local_time: time.into(),
+            timezone: zone.into(),
         };
         let zone = "Europe/Athens";
         let due = day("2026-03-29");
-        assert_eq!(deadline_instant(&due, zone).unwrap(), Some(timestamp("2026-03-29T21:00:00Z")));
+        assert_eq!(
+            deadline_instant(&due, zone).unwrap(),
+            Some(timestamp("2026-03-29T21:00:00Z"))
+        );
         assert!(!do_date_after_deadline(&due, &due, zone).unwrap());
         assert!(do_date_after_deadline(&day("2026-03-30"), &due, zone).unwrap());
         assert!(!do_date_after_deadline(&TaskSchedule::None, &due, zone).unwrap());
@@ -532,11 +597,26 @@ mod tests {
     #[test]
     fn next_day_observes_short_long_and_skipped_local_days() {
         for (start, zone, end) in [
-            ("2026-03-28T22:00:00Z", "Europe/Athens", "2026-03-29T21:00:00Z"),
-            ("2026-10-24T21:00:00Z", "Europe/Athens", "2026-10-25T22:00:00Z"),
-            ("2011-12-30T09:00:00Z", "Pacific/Apia", "2011-12-30T10:00:00Z"),
+            (
+                "2026-03-28T22:00:00Z",
+                "Europe/Athens",
+                "2026-03-29T21:00:00Z",
+            ),
+            (
+                "2026-10-24T21:00:00Z",
+                "Europe/Athens",
+                "2026-10-25T22:00:00Z",
+            ),
+            (
+                "2011-12-30T09:00:00Z",
+                "Pacific/Apia",
+                "2011-12-30T10:00:00Z",
+            ),
         ] {
-            assert_eq!(next_day_boundary(timestamp(start), zone).unwrap(), timestamp(end));
+            assert_eq!(
+                next_day_boundary(timestamp(start), zone).unwrap(),
+                timestamp(end)
+            );
         }
     }
 
@@ -606,12 +686,24 @@ mod tests {
         let p = task_planning_at(&scheduled, now, "UTC").unwrap();
         assert_eq!(p.lane, PlanningLane::Today);
         assert_eq!(p.focus_eligibility, FocusEligibility::FutureScheduledTime);
-        assert!(is_focus_eligible_at(&scheduled, timestamp("2026-09-10T00:00:00Z"), "UTC").unwrap());
+        assert!(
+            is_focus_eligible_at(&scheduled, timestamp("2026-09-10T00:00:00Z"), "UTC").unwrap()
+        );
         scheduled.manual_lane = PlanningLane::Backlog;
         let later = timestamp("2026-09-11T00:00:00Z");
-        assert_eq!(effective_planning_lane(&scheduled, date("2026-09-11")).unwrap(), PlanningLane::Backlog);
-        assert_eq!(focus_eligibility_at(&scheduled, later, "UTC").unwrap(), FocusEligibility::NotToday);
-        assert!(task_planning_at(&scheduled, later, "UTC").unwrap().do_date_late);
+        assert_eq!(
+            effective_planning_lane(&scheduled, date("2026-09-11")).unwrap(),
+            PlanningLane::Backlog
+        );
+        assert_eq!(
+            focus_eligibility_at(&scheduled, later, "UTC").unwrap(),
+            FocusEligibility::NotToday
+        );
+        assert!(
+            task_planning_at(&scheduled, later, "UTC")
+                .unwrap()
+                .do_date_late
+        );
     }
 
     #[test]
@@ -691,7 +783,11 @@ mod tests {
     fn do_date_projection_separates_lane_readiness_and_lateness() {
         let scheduled = local_datetime(task(PlanningLane::Backlog), "2026-09-09", "09:00");
         for (now, eligibility, late) in [
-            ("2026-09-09T05:59:59Z", FocusEligibility::FutureScheduledTime, false),
+            (
+                "2026-09-09T05:59:59Z",
+                FocusEligibility::FutureScheduledTime,
+                false,
+            ),
             ("2026-09-09T06:00:00Z", FocusEligibility::Eligible, false),
             ("2026-09-09T06:00:01Z", FocusEligibility::Eligible, true),
         ] {
@@ -701,13 +797,16 @@ mod tests {
             assert_eq!(projection.do_date_late, late);
         }
         let undated = task(PlanningLane::Today);
-        let projection = task_planning_at(&undated, timestamp("2026-09-09T06:00:00Z"), "UTC").unwrap();
+        let projection =
+            task_planning_at(&undated, timestamp("2026-09-09T06:00:00Z"), "UTC").unwrap();
         assert_eq!(projection.focus_eligibility, FocusEligibility::Eligible);
         assert!(!projection.do_date_late);
         let mut template = undated;
         template.recurrence_rule_id = Some(crate::domain::ids::RecurrenceRuleId::generate());
-        assert_eq!(focus_eligibility_at(&template, timestamp("2026-09-09T06:00:00Z"), "UTC").unwrap(),
-            FocusEligibility::RecurrenceTemplate);
+        assert_eq!(
+            focus_eligibility_at(&template, timestamp("2026-09-09T06:00:00Z"), "UTC").unwrap(),
+            FocusEligibility::RecurrenceTemplate
+        );
     }
 
     #[test]

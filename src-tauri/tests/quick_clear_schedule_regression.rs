@@ -94,7 +94,10 @@ fn future_do_date_clear_reveals_original_this_week_and_survives_reopen_without_d
         .collect();
     assert_eq!(ids, vec![backlog.id]);
     let ids: Vec<_> = active_tasks_in_bucket(&conn, target.list_id, PlanningLane::ThisWeek)
-        .unwrap().into_iter().map(|t| t.id).collect();
+        .unwrap()
+        .into_iter()
+        .map(|t| t.id)
+        .collect();
     assert_eq!(ids, vec![target.id, week.id]);
     drop(conn);
     let conn = Connection::open(&path).unwrap();
@@ -193,10 +196,17 @@ fn clearing_different_projected_lanes_always_reveals_original_manual_lane() {
             fixture.date_only(date)
         }
         .insert(&conn);
-        assert_eq!(effective_planning_lane_at(&task, now.parse().unwrap(), "UTC").unwrap(), expected,
-            "{date}/{time:?}/{now} before clear");
+        assert_eq!(
+            effective_planning_lane_at(&task, now.parse().unwrap(), "UTC").unwrap(),
+            expected,
+            "{date}/{time:?}/{now} before clear"
+        );
         let updated = clear(&mut conn, request(&task), now).unwrap();
-        assert_eq!(updated.manual_lane, PlanningLane::ThisWeek, "{date}/{time:?}/{now}");
+        assert_eq!(
+            updated.manual_lane,
+            PlanningLane::ThisWeek,
+            "{date}/{time:?}/{now}"
+        );
         assert_eq!(updated.sort_rank, task.sort_rank);
         assert_eq!(
             effective_planning_lane_at(&updated, now.parse().unwrap(), "UTC").unwrap(),
@@ -384,7 +394,11 @@ fn invalid_mutation_time_and_ambiguous_expected_schedule_fail_but_fallback_zone_
         let result = clear(
             &mut conn,
             req,
-            if case == "timestamp" { "bad timestamp" } else { MUTATED_AT },
+            if case == "timestamp" {
+                "bad timestamp"
+            } else {
+                MUTATED_AT
+            },
         );
         if case == "timezone" {
             assert_eq!(result.unwrap().manual_lane, task.manual_lane);

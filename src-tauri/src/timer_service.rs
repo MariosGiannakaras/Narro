@@ -1,7 +1,4 @@
 use crate::domain::ids::{ListId, SessionId, TaskId};
-use crate::focus_entry::{FocusEntryError, FocusQueueAdmission};
-use crate::persistence::timer_runtime::TimerRuntimeStoreError;
-use crate::timer::runtime::TimerRuntimeError;
 use crate::domain::preferences::SleepAccountingPolicy;
 use crate::domain::tasks::SetTaskTimeTakenInput;
 use crate::domain::timed_alert_events::{TimedAlertEffectPayload, TIMED_ALERT_EFFECT_EVENT_NAME};
@@ -9,6 +6,7 @@ use crate::domain::timer_events::{
     TimerSessionChange, TimerSessionPayload, TIMER_SESSION_EVENT_NAME,
 };
 use crate::error::{CommandError, CommandResult};
+use crate::focus_entry::{FocusEntryError, FocusQueueAdmission};
 use crate::notifications;
 use crate::persistence::pomodoro_effects::{
     awaiting_resume_for_current_open_work_session, awaiting_resume_for_open_work_session,
@@ -23,7 +21,9 @@ use crate::persistence::timed_alert_effects::{
     TimedAlertEffect, TimedAlertObservation,
 };
 use crate::persistence::timer_controller::{TimerController, TimerControllerError};
+use crate::persistence::timer_runtime::TimerRuntimeStoreError;
 use crate::persistence::{configure_connection, PersistenceError};
+use crate::timer::runtime::TimerRuntimeError;
 use crate::timer::{BreakKind, TimerMode, TimerSnapshot, TimerStateKind};
 use chrono::{DateTime, Duration as ChronoDuration, SecondsFormat, Utc};
 use rusqlite::Connection;
@@ -255,22 +255,30 @@ impl TimerService {
         )
     }
 
-    fn short_session_notices(&self) -> CommandResult<Vec<crate::persistence::short_session_undo::ShortSessionNotice>> {
-        let mut state = self.state.lock().map_err(|_| crate::timer_diagnostics::poisoned("state", "short_session_notices"))?;
+    fn short_session_notices(
+        &self,
+    ) -> CommandResult<Vec<crate::persistence::short_session_undo::ShortSessionNotice>> {
+        let mut state = self
+            .state
+            .lock()
+            .map_err(|_| crate::timer_diagnostics::poisoned("state", "short_session_notices"))?;
         Ok(state.controller.short_session_notices())
     }
 
     fn undo_short_session(&self, app: &tauri::AppHandle, id: SessionId) -> CommandResult<()> {
         let (mut state, _, wall_time) = self.lock_and_sample("undo_short_session")?;
-        state.controller.undo_short_session(id, &wall_time).map_err(|error| {
-            use crate::persistence::short_session_undo::ShortUndoError;
-            let code = match &error {
-                ShortUndoError::Expired => "SHORT_SESSION_UNDO_EXPIRED",
-                ShortUndoError::Changed => "SHORT_SESSION_UNDO_CHANGED",
-                ShortUndoError::Store(_) => "SHORT_SESSION_UNDO_FAILED",
-            };
-            CommandError::new(code, error.to_string())
-        })?;
+        state
+            .controller
+            .undo_short_session(id, &wall_time)
+            .map_err(|error| {
+                use crate::persistence::short_session_undo::ShortUndoError;
+                let code = match &error {
+                    ShortUndoError::Expired => "SHORT_SESSION_UNDO_EXPIRED",
+                    ShortUndoError::Changed => "SHORT_SESSION_UNDO_CHANGED",
+                    ShortUndoError::Store(_) => "SHORT_SESSION_UNDO_FAILED",
+                };
+                CommandError::new(code, error.to_string())
+            })?;
         drop(state);
         // Both notifications are best-effort projections of committed history.
         for event in ["board-data-invalidated", "short-session-undo-changed"] {
@@ -475,11 +483,14 @@ impl TimerService {
         task_id: TaskId,
         mode: TimerMode,
     ) -> CommandResult<TimerSessionPayload> {
-        self.start_task_with_admission(app_handle,task_id,mode,None)
+        self.start_task_with_admission(app_handle, task_id, mode, None)
     }
 
     pub(crate) fn start_task_with_admission(
-        &self, app_handle: &tauri::AppHandle, task_id: TaskId, mode: TimerMode,
+        &self,
+        app_handle: &tauri::AppHandle,
+        task_id: TaskId,
+        mode: TimerMode,
         admission: Option<&FocusQueueAdmission>,
     ) -> CommandResult<TimerSessionPayload> {
         self.transition(app_handle, |controller, now_ms, wall_time| {
@@ -676,17 +687,18 @@ impl TimerService {
     ) -> CommandResult<TimerSessionPayload> {
         crate::report_commands::with_adjustment_undo(app_handle, || {
             let mut receipt = None;
-            let payload = self.transition_work(app_handle, expected, |controller, now_ms, wall_time| {
-                let (payload, committed) = controller.set_time_taken_while_paused_with_undo(
-                    expected.task_id,
-                    expected_total_seconds,
-                    SetTaskTimeTakenInput { total_seconds },
-                    now_ms,
-                    wall_time,
-                )?;
-                receipt = committed;
-                Ok(payload)
-            })?;
+            let payload =
+                self.transition_work(app_handle, expected, |controller, now_ms, wall_time| {
+                    let (payload, committed) = controller.set_time_taken_while_paused_with_undo(
+                        expected.task_id,
+                        expected_total_seconds,
+                        SetTaskTimeTakenInput { total_seconds },
+                        now_ms,
+                        wall_time,
+                    )?;
+                    receipt = committed;
+                    Ok(payload)
+                })?;
             Ok((payload, receipt))
         })
     }
@@ -789,10 +801,19 @@ impl TimerService {
             trace.stage("apply-authoritative-transition");
             transition(controller, now_ms, &wall_time)
                 .map_err(|error| {
-                    if matches!(&error, TimerControllerError::Runtime(TimerRuntimeError::Store(
-                        TimerRuntimeStoreError::QueueAdmission(FocusEntryError::QueueChanged)))) {
-                        CommandError::new("FOCUS_QUEUE_CHANGED", "The Focus queue changed. Confirm an eligible task again.")
-                    } else { CommandError::timer_operation(error) }
+                    if matches!(
+                        &error,
+                        TimerControllerError::Runtime(TimerRuntimeError::Store(
+                            TimerRuntimeStoreError::QueueAdmission(FocusEntryError::QueueChanged)
+                        ))
+                    ) {
+                        CommandError::new(
+                            "FOCUS_QUEUE_CHANGED",
+                            "The Focus queue changed. Confirm an eligible task again.",
+                        )
+                    } else {
+                        CommandError::timer_operation(error)
+                    }
                 })
                 .map(|payload| {
                     trace.stage("reconcile-after-commit");
@@ -1338,19 +1359,27 @@ pub fn timer_session_snapshot(
 }
 
 #[tauri::command]
-pub fn get_short_session_notices(timer_service: State<'_, TimerService>)
-    -> CommandResult<Vec<crate::persistence::short_session_undo::ShortSessionNotice>> {
+pub fn get_short_session_notices(
+    timer_service: State<'_, TimerService>,
+) -> CommandResult<Vec<crate::persistence::short_session_undo::ShortSessionNotice>> {
     timer_service.short_session_notices()
 }
 
 #[tauri::command(rename_all = "camelCase")]
-pub async fn undo_short_session(app_handle: tauri::AppHandle, session_id: String) -> CommandResult<()> {
+pub async fn undo_short_session(
+    app_handle: tauri::AppHandle,
+    session_id: String,
+) -> CommandResult<()> {
     let id = SessionId::parse_str(&session_id)
         .map_err(|_| CommandError::invalid_argument("sessionId", "must be a session UUID"))?;
     // SQLite writer acquisition must not block the UI command thread.
     tauri::async_runtime::spawn_blocking(move || {
-        app_handle.state::<TimerService>().undo_short_session(&app_handle, id)
-    }).await.map_err(|error| CommandError::new("SHORT_SESSION_UNDO_FAILED", error.to_string()))?
+        app_handle
+            .state::<TimerService>()
+            .undo_short_session(&app_handle, id)
+    })
+    .await
+    .map_err(|error| CommandError::new("SHORT_SESSION_UNDO_FAILED", error.to_string()))?
 }
 
 #[tauri::command(rename_all = "camelCase")]
@@ -1541,7 +1570,13 @@ pub fn timer_switch_task(
 ) -> CommandResult<TimerSessionPayload> {
     let task_id = parse_task_id(&task_id)?;
     timer_service.transition_work(&app_handle, expected, |controller, now_ms, wall_time| {
-        controller.switch_task_with_admission(task_id, mode, now_ms, wall_time, queue_admission.as_ref())
+        controller.switch_task_with_admission(
+            task_id,
+            mode,
+            now_ms,
+            wall_time,
+            queue_admission.as_ref(),
+        )
     })
 }
 
@@ -1560,7 +1595,10 @@ pub fn timer_set_estimate(
     let task_id = parse_task_id(&task_id)?;
     let session_id = SessionId::parse_str(&session_id)
         .map_err(|_| CommandError::invalid_argument("sessionId", "must be a session UUID"))?;
-    let expected = ExpectedWorkSession { task_id, session_id };
+    let expected = ExpectedWorkSession {
+        task_id,
+        session_id,
+    };
     let list_id = parse_list_id(&list_id)?;
     if est_seconds == Some(0) {
         return Err(CommandError::invalid_argument(
@@ -1568,17 +1606,23 @@ pub fn timer_set_estimate(
             "must be greater than zero when provided",
         ));
     }
-    crate::board_task_metrics::commit_metric_draft(&drafts, task_id,
-        crate::title_draft_registry::MetricField::Estimate, draft_revision.as_deref(),
-        expected_est_seconds.map(u64::from), est_seconds, || {
-        timer_service.set_estimate_while_paused(
-            &app_handle,
-            expected,
-            list_id,
-            expected_est_seconds,
-            est_seconds,
-        )
-        })
+    crate::board_task_metrics::commit_metric_draft(
+        &drafts,
+        task_id,
+        crate::title_draft_registry::MetricField::Estimate,
+        draft_revision.as_deref(),
+        expected_est_seconds.map(u64::from),
+        est_seconds,
+        || {
+            timer_service.set_estimate_while_paused(
+                &app_handle,
+                expected,
+                list_id,
+                expected_est_seconds,
+                est_seconds,
+            )
+        },
+    )
 }
 
 #[tauri::command(rename_all = "camelCase")]
@@ -1595,18 +1639,27 @@ pub fn timer_set_time_taken(
     let task_id = parse_task_id(&task_id)?;
     let session_id = SessionId::parse_str(&session_id)
         .map_err(|_| CommandError::invalid_argument("sessionId", "must be a session UUID"))?;
-    let expected = ExpectedWorkSession { task_id, session_id };
+    let expected = ExpectedWorkSession {
+        task_id,
+        session_id,
+    };
     let expected_total_seconds = parse_expected_total_seconds(&expected_total_seconds)?;
-    crate::board_task_metrics::commit_metric_draft(&drafts, task_id,
-        crate::title_draft_registry::MetricField::TimeTaken, draft_revision.as_deref(),
-        Some(expected_total_seconds), Some(total_seconds), || {
-        timer_service.set_time_taken_while_paused(
-            &app_handle,
-            expected,
-            expected_total_seconds,
-            total_seconds,
-        )
-        })
+    crate::board_task_metrics::commit_metric_draft(
+        &drafts,
+        task_id,
+        crate::title_draft_registry::MetricField::TimeTaken,
+        draft_revision.as_deref(),
+        Some(expected_total_seconds),
+        Some(total_seconds),
+        || {
+            timer_service.set_time_taken_while_paused(
+                &app_handle,
+                expected,
+                expected_total_seconds,
+                total_seconds,
+            )
+        },
+    )
 }
 
 pub fn install_background_advance(app_handle: tauri::AppHandle) {
@@ -1806,7 +1859,10 @@ mod tests {
             .unwrap();
         assert!(!expected.matches(&restarted));
         let replacement_paused = controller.pause(7000, T6).unwrap();
-        assert!(!expected.matches(&replacement_paused), "an old paused editor cannot write a same-task replacement session");
+        assert!(
+            !expected.matches(&replacement_paused),
+            "an old paused editor cannot write a same-task replacement session"
+        );
         assert_eq!(
             get_open_session(&effects).unwrap().unwrap().id,
             restarted.runtime.open_session_id.unwrap()

@@ -109,12 +109,14 @@ pub struct ReportPeriodCredit {
 
 impl ReportPeriodCredit {
     pub fn recorded_work_seconds(&self) -> Result<u64, ReportingError> {
-        self.observed_work_seconds.checked_add(self.unallocated_work_seconds)
+        self.observed_work_seconds
+            .checked_add(self.unallocated_work_seconds)
             .ok_or(ReportingError::AggregationOverflow)
     }
 
     pub fn recorded_break_seconds(&self) -> Result<u64, ReportingError> {
-        self.observed_break_seconds.checked_add(self.unallocated_break_seconds)
+        self.observed_break_seconds
+            .checked_add(self.unallocated_break_seconds)
             .ok_or(ReportingError::AggregationOverflow)
     }
 
@@ -139,8 +141,7 @@ fn observed_span_credit(
     let start = parse_bound(&span.started_at, "interval.started_at")?;
     let end = parse_bound(&span.ended_at, "interval.ended_at")?;
     let nanos = |value: DateTime<FixedOffset>| {
-        i128::from(value.timestamp()) * 1_000_000_000
-            + i128::from(value.timestamp_subsec_nanos())
+        i128::from(value.timestamp()) * 1_000_000_000 + i128::from(value.timestamp_subsec_nanos())
     };
     let start = nanos(start);
     let end = nanos(end);
@@ -190,7 +191,8 @@ impl ReportHistorySnapshot {
             result.add_session_credit(row.session.kind, observed, unallocated)?;
         }
         for adjustment in &self.time_basis.adjustments {
-            let occurred = parse_stored_timestamp("adjustment.occurred_at", &adjustment.occurred_at)?;
+            let occurred =
+                parse_stored_timestamp("adjustment.occurred_at", &adjustment.occurred_at)?;
             if occurred >= range.start && occurred < range.end {
                 result.add_adjustment(adjustment_delta(adjustment)?)?;
             }
@@ -272,7 +274,9 @@ pub struct ReportPlanningAccuracy {
     pub excluded_count: u64,
 }
 
-pub fn planning_accuracy(tasks: &[ReportCompletedTaskRow]) -> Result<ReportPlanningAccuracy, ReportingError> {
+pub fn planning_accuracy(
+    tasks: &[ReportCompletedTaskRow],
+) -> Result<ReportPlanningAccuracy, ReportingError> {
     let mut result = ReportPlanningAccuracy::default();
     for task in tasks {
         let Some(estimate) = task.original_est_seconds.filter(|value| *value > 0) else {
@@ -314,7 +318,9 @@ pub struct ReportFocusPatterns {
     pub work_starts_by_hour: [u64; 24],
 }
 
-fn focus_patterns(attribution: &ReportPeriodAttribution) -> Result<ReportFocusPatterns, ReportingError> {
+fn focus_patterns(
+    attribution: &ReportPeriodAttribution,
+) -> Result<ReportFocusPatterns, ReportingError> {
     let mut weekday_day_counts = [0u64; 7];
     let mut weekday_work_seconds = [0u64; 7];
     for (date, day) in &attribution.days {
@@ -322,10 +328,15 @@ fn focus_patterns(attribution: &ReportPeriodAttribution) -> Result<ReportFocusPa
             .map_err(|_| ReportingError::TimezoneConversionFailed(date.clone()))?;
         let weekday = local.weekday().num_days_from_monday() as usize;
         checked_aggregate_add(&mut weekday_day_counts[weekday], 1)?;
-        checked_aggregate_add(&mut weekday_work_seconds[weekday], day.credit.recorded_work_seconds()?)?;
+        checked_aggregate_add(
+            &mut weekday_work_seconds[weekday],
+            day.credit.recorded_work_seconds()?,
+        )?;
     }
     Ok(ReportFocusPatterns {
-        weekday_average_seconds: std::array::from_fn(|index| ratio(weekday_work_seconds[index], weekday_day_counts[index])),
+        weekday_average_seconds: std::array::from_fn(|index| {
+            ratio(weekday_work_seconds[index], weekday_day_counts[index])
+        }),
         weekday_day_counts,
         observed_work_by_hour: attribution.work_by_hour,
         work_starts_by_hour: attribution.work_starts_by_hour,
@@ -628,7 +639,9 @@ fn decode_completed_task_row(
         None => None,
     };
     let original_est_seconds = match raw.original_est_seconds {
-        Some(value) if value > 0 => Some(u32::try_from(value).map_err(|_| ReportingError::CorruptEstimate(value))?),
+        Some(value) if value > 0 => {
+            Some(u32::try_from(value).map_err(|_| ReportingError::CorruptEstimate(value))?)
+        }
         Some(value) => return Err(ReportingError::CorruptEstimate(value)),
         None => None,
     };
@@ -691,13 +704,17 @@ fn report_sessions(
     let mut basis = Vec::new();
     for row in rows {
         let session = decode_session_row(row?)?;
-        if !range.includes_list(session.list_id) { continue; }
+        if !range.includes_list(session.list_id) {
+            continue;
+        }
         let start = parse_stored_timestamp("session.started_at", &session.started_at)?;
         let end = parse_stored_timestamp("session.ended_at", &session.ended_at)?;
         let start_in_range = start >= validated.start && start < validated.end;
         // Keep the existing start-based view until P7 switches every
         // aggregate/export together. The canonical basis also finds crossing spans.
-        if !start_in_range && (end <= validated.start || start >= validated.end) { continue; }
+        if !start_in_range && (end <= validated.start || start >= validated.end) {
+            continue;
+        }
         let history = interval_history_by_id(conn, session.id, session.duration_seconds)?;
         let mut overlaps = false;
         for span in history.intervals.iter().filter(|span| span.observed) {
@@ -711,32 +728,56 @@ fn report_sessions(
             result.push(session.clone());
         }
         if start_in_range || overlaps {
-            basis.push(ReportTimeSession { session, history, start_in_range });
+            basis.push(ReportTimeSession {
+                session,
+                history,
+                start_in_range,
+            });
         }
     }
     Ok((result, basis))
 }
 
-fn report_adjustments(conn: &Connection, range: &ReportRange, validated: &ValidatedRange)
-    -> Result<Vec<ReportTimeAdjustment>, ReportingError> {
+fn report_adjustments(
+    conn: &Connection,
+    range: &ReportRange,
+    validated: &ValidatedRange,
+) -> Result<Vec<ReportTimeAdjustment>, ReportingError> {
     let mut statement = conn.prepare(
         "SELECT a.id, a.task_id, t.list_id, a.balance_before, a.balance_after, a.occurred_at, a.provenance
          FROM task_time_adjustments a JOIN tasks t ON t.id = a.task_id
          WHERE a.occurred_at IS NOT NULL ORDER BY a.id",
     )?;
-    let rows = statement.query_map([], |row| Ok((
-        row.get::<_, i64>(0)?, row.get::<_, String>(1)?, row.get::<_, String>(2)?,
-        row.get::<_, i64>(3)?, row.get::<_, i64>(4)?, row.get::<_, String>(5)?, row.get::<_, String>(6)?,
-    )))?;
+    let rows = statement.query_map([], |row| {
+        Ok((
+            row.get::<_, i64>(0)?,
+            row.get::<_, String>(1)?,
+            row.get::<_, String>(2)?,
+            row.get::<_, i64>(3)?,
+            row.get::<_, i64>(4)?,
+            row.get::<_, String>(5)?,
+            row.get::<_, String>(6)?,
+        ))
+    })?;
     let mut result = Vec::new();
     for row in rows {
         let (id, task, list, before, after, occurred_at, provenance) = row?;
         let date = parse_stored_timestamp("adjustment.occurred_at", &occurred_at)?;
-        if date < validated.start || date >= validated.end { continue; }
+        if date < validated.start || date >= validated.end {
+            continue;
+        }
         let list_id = parse_list_id(list)?;
-        if !range.includes_list(Some(list_id)) { continue; }
-        result.push(ReportTimeAdjustment { id, task_id: parse_task_id("task", task)?, list_id,
-            delta_seconds: (i128::from(after) - i128::from(before)).to_string(), occurred_at, provenance });
+        if !range.includes_list(Some(list_id)) {
+            continue;
+        }
+        result.push(ReportTimeAdjustment {
+            id,
+            task_id: parse_task_id("task", task)?,
+            list_id,
+            delta_seconds: (i128::from(after) - i128::from(before)).to_string(),
+            occurred_at,
+            provenance,
+        });
     }
     Ok(result)
 }
@@ -755,36 +796,58 @@ fn accuracy_actual_at_completion(
          WHERE task_id = ?1 AND kind = 'work'",
     )?;
     let rows = statement.query_map([task.task_id.to_string()], |row| {
-        Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?,
-            row.get::<_, Option<String>>(2)?, row.get::<_, i64>(3)?))
+        Ok((
+            row.get::<_, String>(0)?,
+            row.get::<_, String>(1)?,
+            row.get::<_, Option<String>>(2)?,
+            row.get::<_, i64>(3)?,
+        ))
     })?;
     let mut total = 0u64;
     for row in rows {
         let (id, started, ended, duration) = row?;
         let start = parse_stored_timestamp("session.started_at", &started)?;
-        if start >= cutoff { continue; }
-        let duration = u64::try_from(duration).map_err(|_| ReportingError::CorruptDuration(duration))?;
-        let end = ended.as_deref().map(|value| parse_stored_timestamp("session.ended_at", value)).transpose()?;
+        if start >= cutoff {
+            continue;
+        }
+        let duration =
+            u64::try_from(duration).map_err(|_| ReportingError::CorruptDuration(duration))?;
+        let end = ended
+            .as_deref()
+            .map(|value| parse_stored_timestamp("session.ended_at", value))
+            .transpose()?;
         if end.is_some_and(|end| end <= cutoff) {
             checked_aggregate_add(&mut total, duration)?;
             continue;
         }
         let history = interval_history_by_id(conn, parse_session_id(id)?, duration)?;
-        if history.unallocated_seconds > 0 { return Ok(None); }
+        if history.unallocated_seconds > 0 {
+            return Ok(None);
+        }
         let range = ValidatedRange { start, end: cutoff };
         for span in history.intervals.iter().filter(|span| span.observed) {
             checked_aggregate_add(&mut total, observed_span_credit(span, &range)?)?;
         }
     }
     let mut actual = i128::from(total);
-    for adjustment in crate::persistence::time_adjustments::adjustments_for_task(conn, task.task_id)? {
-        let Some(date) = adjustment.occurred_at.as_deref() else { return Ok(None); };
+    for adjustment in
+        crate::persistence::time_adjustments::adjustments_for_task(conn, task.task_id)?
+    {
+        let Some(date) = adjustment.occurred_at.as_deref() else {
+            return Ok(None);
+        };
         if parse_stored_timestamp("adjustment.occurred_at", date)? <= cutoff {
-            actual = actual.checked_add(adjustment.delta_seconds()).ok_or(ReportingError::AggregationOverflow)?;
+            actual = actual
+                .checked_add(adjustment.delta_seconds())
+                .ok_or(ReportingError::AggregationOverflow)?;
         }
     }
-    if actual < 0 { return Ok(None); }
-    Ok(Some(u64::try_from(actual).map_err(|_| ReportingError::AggregationOverflow)?))
+    if actual < 0 {
+        return Ok(None);
+    }
+    Ok(Some(
+        u64::try_from(actual).map_err(|_| ReportingError::AggregationOverflow)?,
+    ))
 }
 
 fn report_completed_tasks(
@@ -823,7 +886,8 @@ fn report_completed_tasks(
         if let Some(mut decoded) = decode_completed_task_row(row?, validated)? {
             if range.includes_list(Some(decoded.list_id)) {
                 if decoded.original_est_state == "known" && decoded.original_est_seconds.is_some() {
-                    decoded.accuracy_actual_seconds = accuracy_actual_at_completion(conn, &decoded)?;
+                    decoded.accuracy_actual_seconds =
+                        accuracy_actual_at_completion(conn, &decoded)?;
                 }
                 result.push(decoded);
             }
@@ -840,7 +904,10 @@ pub struct ReportClassification {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct ReportClassificationItem { pub id: String, pub name: String }
+pub struct ReportClassificationItem {
+    pub id: String,
+    pub name: String,
+}
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -871,76 +938,138 @@ struct ResolvedReportScope {
 }
 impl ResolvedReportScope {
     fn read(conn: &Connection, selected: ReportClassification) -> Result<Self, ReportingError> {
-        fn options(conn: &Connection, sql: &str) -> Result<Vec<ReportClassificationItem>, ReportingError> {
+        fn options(
+            conn: &Connection,
+            sql: &str,
+        ) -> Result<Vec<ReportClassificationItem>, ReportingError> {
             let mut query = conn.prepare(sql)?;
-            let rows = query.query_map([], |r| Ok(ReportClassificationItem { id:r.get(0)?, name:r.get(1)? }))?;
-            Ok(rows.collect::<Result<Vec<_>,_>>()?)
+            let rows = query.query_map([], |r| {
+                Ok(ReportClassificationItem {
+                    id: r.get(0)?,
+                    name: r.get(1)?,
+                })
+            })?;
+            Ok(rows.collect::<Result<Vec<_>, _>>()?)
         }
         let mut result = Self {
             selected,
             options: ReportClassificationOptions {
-                tags: options(conn, "SELECT id,name FROM tags ORDER BY name COLLATE NOCASE,id")?,
-                folders: options(conn, "SELECT id,title FROM home_folders ORDER BY title COLLATE NOCASE,id")?,
+                tags: options(
+                    conn,
+                    "SELECT id,name FROM tags ORDER BY name COLLATE NOCASE,id",
+                )?,
+                folders: options(
+                    conn,
+                    "SELECT id,title FROM home_folders ORDER BY title COLLATE NOCASE,id",
+                )?,
             },
             ..Default::default()
         };
-        let mut query = conn.prepare("SELECT task_id,tag_id FROM task_tags ORDER BY task_id,tag_id")?;
-        let rows = query.query_map([], |r| Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?)))?;
+        let mut query =
+            conn.prepare("SELECT task_id,tag_id FROM task_tags ORDER BY task_id,tag_id")?;
+        let rows = query.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
         for row in rows {
-            let (task,tag) = row?;
-            result.task_tags.entry(parse_task_id("tag.task_id",task)?).or_default().push(tag);
+            let (task, tag) = row?;
+            result
+                .task_tags
+                .entry(parse_task_id("tag.task_id", task)?)
+                .or_default()
+                .push(tag);
         }
         let mut query = conn.prepare("SELECT list_id,folder_id FROM home_folder_lists")?;
-        let rows = query.query_map([], |r| Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?)))?;
+        let rows = query.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
         for row in rows {
-            let (list,folder) = row?;
-            result.list_folders.insert(parse_list_id(list)?,folder);
+            let (list, folder) = row?;
+            result.list_folders.insert(parse_list_id(list)?, folder);
         }
         Ok(result)
     }
     fn includes(&self, list: Option<ListId>, task: Option<TaskId>) -> bool {
-        (self.selected.folder_ids.is_empty() || list.and_then(|id| self.list_folders.get(&id))
-            .is_some_and(|folder| self.selected.folder_ids.contains(folder)))
-        && (self.selected.tag_ids.is_empty() || task.and_then(|id| self.task_tags.get(&id))
-            .is_some_and(|tags| tags.iter().any(|tag| self.selected.tag_ids.contains(tag))))
+        (self.selected.folder_ids.is_empty()
+            || list
+                .and_then(|id| self.list_folders.get(&id))
+                .is_some_and(|folder| self.selected.folder_ids.contains(folder)))
+            && (self.selected.tag_ids.is_empty()
+                || task
+                    .and_then(|id| self.task_tags.get(&id))
+                    .is_some_and(|tags| tags.iter().any(|tag| self.selected.tag_ids.contains(tag))))
     }
 
     fn filter(&self, history: &mut ReportHistorySnapshot) {
-        history.sessions.retain(|row| self.includes(row.list_id,row.task_id));
-        history.time_basis.sessions.retain(|row| self.includes(row.session.list_id,row.session.task_id));
-        history.completed_tasks.retain(|row| self.includes(Some(row.list_id),Some(row.task_id)));
-        history.time_basis.adjustments.retain(|row| self.includes(Some(row.list_id),Some(row.task_id)));
+        history
+            .sessions
+            .retain(|row| self.includes(row.list_id, row.task_id));
+        history
+            .time_basis
+            .sessions
+            .retain(|row| self.includes(row.session.list_id, row.session.task_id));
+        history
+            .completed_tasks
+            .retain(|row| self.includes(Some(row.list_id), Some(row.task_id)));
+        history
+            .time_basis
+            .adjustments
+            .retain(|row| self.includes(Some(row.list_id), Some(row.task_id)));
     }
 
-    fn classified_time(&self, history: &ReportHistorySnapshot) -> Result<ReportClassifiedTime, ReportingError> {
-        let mut tags = BTreeMap::<Option<String>,u64>::new();
-        let mut folders = BTreeMap::<Option<String>,u64>::new();
+    fn classified_time(
+        &self,
+        history: &ReportHistorySnapshot,
+    ) -> Result<ReportClassifiedTime, ReportingError> {
+        let mut tags = BTreeMap::<Option<String>, u64>::new();
+        let mut folders = BTreeMap::<Option<String>, u64>::new();
         // One canonical work session first, then independent classification
         // buckets. Never use tag sums as the general report total.
         for (session, credit) in history.period_session_rows()? {
-            if session.kind != SessionKind::Work { continue; }
-            let work = credit.observed_seconds.checked_add(credit.unallocated_seconds)
+            if session.kind != SessionKind::Work {
+                continue;
+            }
+            let work = credit
+                .observed_seconds
+                .checked_add(credit.unallocated_seconds)
                 .ok_or(ReportingError::AggregationOverflow)?;
             match session.task_id.and_then(|id| self.task_tags.get(&id)) {
                 Some(ids) if !ids.is_empty() => {
-                    for id in ids { checked_aggregate_add(tags.entry(Some(id.clone())).or_default(), work)?; }
+                    for id in ids {
+                        checked_aggregate_add(tags.entry(Some(id.clone())).or_default(), work)?;
+                    }
                 }
-                _ => checked_aggregate_add(tags.entry(None).or_default(),work)?,
+                _ => checked_aggregate_add(tags.entry(None).or_default(), work)?,
             }
-            let folder = session.list_id.and_then(|id| self.list_folders.get(&id)).cloned();
-            checked_aggregate_add(folders.entry(folder).or_default(),work)?;
+            let folder = session
+                .list_id
+                .and_then(|id| self.list_folders.get(&id))
+                .cloned();
+            checked_aggregate_add(folders.entry(folder).or_default(), work)?;
         }
-        let labels = |buckets: BTreeMap<Option<String>,u64>, options: &[ReportClassificationItem], empty: &str| {
-            let mut rows: Vec<_> = buckets.into_iter().map(|(id,seconds)| {
-                let name = id.as_ref().and_then(|id| options.iter().find(|row| &row.id == id))
-                    .map(|row| row.name.clone()).unwrap_or_else(|| empty.into());
-                (seconds, ReportClassificationTimeRow { id, name, work_seconds:seconds.to_string() })
-            }).collect();
-            rows.sort_by(|a,b| b.0.cmp(&a.0).then(a.1.name.cmp(&b.1.name)));
-            rows.into_iter().map(|(_,row)| row).collect()
+        let labels = |buckets: BTreeMap<Option<String>, u64>,
+                      options: &[ReportClassificationItem],
+                      empty: &str| {
+            let mut rows: Vec<_> = buckets
+                .into_iter()
+                .map(|(id, seconds)| {
+                    let name = id
+                        .as_ref()
+                        .and_then(|id| options.iter().find(|row| &row.id == id))
+                        .map(|row| row.name.clone())
+                        .unwrap_or_else(|| empty.into());
+                    (
+                        seconds,
+                        ReportClassificationTimeRow {
+                            id,
+                            name,
+                            work_seconds: seconds.to_string(),
+                        },
+                    )
+                })
+                .collect();
+            rows.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.name.cmp(&b.1.name)));
+            rows.into_iter().map(|(_, row)| row).collect()
         };
-        Ok(ReportClassifiedTime { tags: labels(tags,&self.options.tags,"Untagged"),
-            folders: labels(folders,&self.options.folders,"No folder") })
+        Ok(ReportClassifiedTime {
+            tags: labels(tags, &self.options.tags, "Untagged"),
+            folders: labels(folders, &self.options.folders, "No folder"),
+        })
     }
 }
 
@@ -948,12 +1077,15 @@ pub fn report_history_snapshot(
     conn: &Connection,
     range: ReportRange,
 ) -> Result<ReportHistorySnapshot, ReportingError> {
-    report_history_snapshot_scoped(conn, range, ReportClassification::default()).map(|(history,_)| history)
+    report_history_snapshot_scoped(conn, range, ReportClassification::default())
+        .map(|(history, _)| history)
 }
 
-pub fn report_history_snapshot_scoped(conn: &Connection, range: ReportRange, classification: ReportClassification)
-    -> Result<(ReportHistorySnapshot, ReportClassificationOptions), ReportingError>
-{
+pub fn report_history_snapshot_scoped(
+    conn: &Connection,
+    range: ReportRange,
+    classification: ReportClassification,
+) -> Result<(ReportHistorySnapshot, ReportClassificationOptions), ReportingError> {
     let tx = conn.unchecked_transaction()?;
     let scope = ResolvedReportScope::read(&tx, classification)?;
     let history = read_report_history(&tx, range, &scope)?;
@@ -975,7 +1107,10 @@ fn read_report_history(
         range,
         sessions,
         completed_tasks,
-        time_basis: ReportTimeBasis { sessions: time_sessions, adjustments },
+        time_basis: ReportTimeBasis {
+            sessions: time_sessions,
+            adjustments,
+        },
     };
     scope.filter(&mut history);
     Ok(history)
@@ -1051,15 +1186,22 @@ impl ReportPeriodCredit {
         unallocated: u64,
     ) -> Result<(), ReportingError> {
         let (located, unknown) = match kind {
-            SessionKind::Work => (&mut self.observed_work_seconds, &mut self.unallocated_work_seconds),
-            SessionKind::Break => (&mut self.observed_break_seconds, &mut self.unallocated_break_seconds),
+            SessionKind::Work => (
+                &mut self.observed_work_seconds,
+                &mut self.unallocated_work_seconds,
+            ),
+            SessionKind::Break => (
+                &mut self.observed_break_seconds,
+                &mut self.unallocated_break_seconds,
+            ),
         };
         checked_aggregate_add(located, observed)?;
         checked_aggregate_add(unknown, unallocated)
     }
 
     fn add_adjustment(&mut self, delta: i128) -> Result<(), ReportingError> {
-        self.adjustment_seconds = self.adjustment_seconds
+        self.adjustment_seconds = self
+            .adjustment_seconds
             .checked_add(delta)
             .ok_or(ReportingError::AggregationOverflow)?;
         Ok(())
@@ -1067,14 +1209,19 @@ impl ReportPeriodCredit {
 }
 
 fn adjustment_delta(adjustment: &ReportTimeAdjustment) -> Result<i128, ReportingError> {
-    adjustment.delta_seconds.parse::<i128>().map_err(|_| ReportingError::CorruptToken {
-        field: "adjustment.delta_seconds",
-        value: adjustment.delta_seconds.clone(),
-    })
+    adjustment
+        .delta_seconds
+        .parse::<i128>()
+        .map_err(|_| ReportingError::CorruptToken {
+            field: "adjustment.delta_seconds",
+            value: adjustment.delta_seconds.clone(),
+        })
 }
 
 fn report_instant(value: DateTime<FixedOffset>) -> Result<Timestamp, ReportingError> {
-    value.to_rfc3339().parse::<Timestamp>()
+    value
+        .to_rfc3339()
+        .parse::<Timestamp>()
         .map_err(|_| ReportingError::TimezoneConversionFailed(value.to_rfc3339()))
 }
 
@@ -1087,21 +1234,27 @@ fn next_local_hour_boundary(
 ) -> Result<DateTime<FixedOffset>, ReportingError> {
     let instant = report_instant(cursor)?;
     let offset = i64::from(timezone.to_offset(instant).seconds());
-    let local_seconds = cursor.timestamp()
+    let local_seconds = cursor
+        .timestamp()
         .checked_add(offset)
         .ok_or(ReportingError::AggregationOverflow)?;
     let until_hour = 3600 - local_seconds.rem_euclid(3600);
-    let next_hour = cursor.timestamp()
+    let next_hour = cursor
+        .timestamp()
         .checked_add(until_hour)
         .ok_or(ReportingError::AggregationOverflow)?;
-    let next_second = timezone.following(instant).next()
+    let next_second = timezone
+        .following(instant)
+        .next()
         .map(|transition| next_hour.min(transition.timestamp().as_second()))
         .unwrap_or(next_hour);
     let next = DateTime::<chrono::Utc>::from_timestamp(next_second, 0)
         .ok_or(ReportingError::AggregationOverflow)?
         .fixed_offset();
     if next <= cursor {
-        return Err(ReportingError::TimezoneConversionFailed(cursor.to_rfc3339()));
+        return Err(ReportingError::TimezoneConversionFailed(
+            cursor.to_rfc3339(),
+        ));
     }
     Ok(next)
 }
@@ -1132,8 +1285,19 @@ fn attribute_observed_span(
     while cursor < end {
         let next = next_local_hour_boundary(cursor, timezone)?.min(end);
         let bucket = local_session_bucket(&cursor.to_rfc3339(), timezone)?;
-        let credit = observed_span_credit(span, &ValidatedRange { start: cursor, end: next })?;
-        result.days.entry(bucket.date).or_default().credit.add_session_credit(kind, credit, 0)?;
+        let credit = observed_span_credit(
+            span,
+            &ValidatedRange {
+                start: cursor,
+                end: next,
+            },
+        )?;
+        result
+            .days
+            .entry(bucket.date)
+            .or_default()
+            .credit
+            .add_session_credit(kind, credit, 0)?;
         if kind == SessionKind::Work {
             checked_aggregate_add(&mut result.work_by_hour[usize::from(bucket.hour)], credit)?;
         }
@@ -1146,17 +1310,22 @@ fn attribute_observed_span(
 impl ReportHistorySnapshot {
     /// One row per original session with positive credit inside the period.
     /// The original session identity, bounds and full duration are never replaced.
-    pub fn period_session_rows(&self) -> Result<Vec<(&ReportSessionRow, ReportSessionPeriodCredit)>, ReportingError> {
+    pub fn period_session_rows(
+        &self,
+    ) -> Result<Vec<(&ReportSessionRow, ReportSessionPeriodCredit)>, ReportingError> {
         let range = validate_range(&self.range)?;
         let mut rows = Vec::new();
         for row in &self.time_basis.sessions {
             let (observed_seconds, unallocated_seconds) = session_period_credit(row, &range)?;
             if observed_seconds > 0 || unallocated_seconds > 0 {
-                rows.push((&row.session, ReportSessionPeriodCredit {
-                    session_id: row.session.id,
-                    observed_seconds,
-                    unallocated_seconds,
-                }));
+                rows.push((
+                    &row.session,
+                    ReportSessionPeriodCredit {
+                        session_id: row.session.id,
+                        observed_seconds,
+                        unallocated_seconds,
+                    },
+                ));
             }
         }
         Ok(rows)
@@ -1176,7 +1345,10 @@ impl ReportHistorySnapshot {
         fill_daily_calendar_dates(&mut dates, &self.range, &timezone)?;
         let mut result = ReportPeriodAttribution {
             totals: ReportPeriodCredit::default(),
-            days: dates.into_keys().map(|date| (date, ReportDailyCredit::default())).collect(),
+            days: dates
+                .into_keys()
+                .map(|date| (date, ReportDailyCredit::default()))
+                .collect(),
             work_by_hour: [0; 24],
             work_starts_by_hour: [0; 24],
             sessions: Vec::with_capacity(self.time_basis.sessions.len()),
@@ -1186,23 +1358,30 @@ impl ReportHistorySnapshot {
             let session = &row.session;
             let mut observed = 0u64;
             for span in row.history.intervals.iter().filter(|span| span.observed) {
-                let seconds = attribute_observed_span(span, session.kind, &range, &timezone, &mut result)?;
+                let seconds =
+                    attribute_observed_span(span, session.kind, &range, &timezone, &mut result)?;
                 checked_aggregate_add(&mut observed, seconds)?;
             }
             let start = parse_stored_timestamp("session.started_at", &session.started_at)?;
             let unallocated = if start >= range.start && start < range.end {
                 let bucket = local_session_bucket(&session.started_at, &timezone)?;
                 let day = result.days.entry(bucket.date).or_default();
-                day.credit.add_session_credit(session.kind, 0, row.history.unallocated_seconds)?;
+                day.credit
+                    .add_session_credit(session.kind, 0, row.history.unallocated_seconds)?;
                 if session.kind == SessionKind::Work {
                     checked_aggregate_add(&mut day.work_starts, 1)?;
-                    checked_aggregate_add(&mut result.work_starts_by_hour[usize::from(bucket.hour)], 1)?;
+                    checked_aggregate_add(
+                        &mut result.work_starts_by_hour[usize::from(bucket.hour)],
+                        1,
+                    )?;
                 }
                 row.history.unallocated_seconds
             } else {
                 0
             };
-            result.totals.add_session_credit(session.kind, observed, unallocated)?;
+            result
+                .totals
+                .add_session_credit(session.kind, observed, unallocated)?;
             // Retain zero-credit overlapping rows only in the raw history,
             // not as period duration. A real start remains separately counted.
             if observed > 0 || unallocated > 0 {
@@ -1215,13 +1394,19 @@ impl ReportHistorySnapshot {
         }
 
         for adjustment in &self.time_basis.adjustments {
-            let occurred = parse_stored_timestamp("adjustment.occurred_at", &adjustment.occurred_at)?;
+            let occurred =
+                parse_stored_timestamp("adjustment.occurred_at", &adjustment.occurred_at)?;
             if occurred < range.start || occurred >= range.end {
                 continue;
             }
             let delta = adjustment_delta(adjustment)?;
             let bucket = local_session_bucket(&adjustment.occurred_at, &timezone)?;
-            result.days.entry(bucket.date).or_default().credit.add_adjustment(delta)?;
+            result
+                .days
+                .entry(bucket.date)
+                .or_default()
+                .credit
+                .add_adjustment(delta)?;
             result.totals.add_adjustment(delta)?;
         }
         result.totals.corrected_work_seconds()?;
@@ -1321,20 +1506,38 @@ pub fn overview_from_history(
     let focus_patterns = focus_patterns(&attribution)?;
     let mut work_by_task = HashMap::<TaskId, u64>::new();
     let mut work_by_list = HashMap::<ListId, (ListId, String, u64)>::new();
-    let sessions: HashMap<_, _> = history.time_basis.sessions.iter()
-        .map(|row| (row.session.id, &row.session)).collect();
+    let sessions: HashMap<_, _> = history
+        .time_basis
+        .sessions
+        .iter()
+        .map(|row| (row.session.id, &row.session))
+        .collect();
 
     for credit in &attribution.sessions {
-        let session = sessions.get(&credit.session_id)
+        let session = sessions
+            .get(&credit.session_id)
             .ok_or(ReportingError::MissingJoinedTask(credit.session_id))?;
-        if session.kind != SessionKind::Work { continue; }
-        let seconds = credit.observed_seconds.checked_add(credit.unallocated_seconds)
+        if session.kind != SessionKind::Work {
+            continue;
+        }
+        let seconds = credit
+            .observed_seconds
+            .checked_add(credit.unallocated_seconds)
             .ok_or(ReportingError::AggregationOverflow)?;
-        let task_id = session.task_id.ok_or(ReportingError::MissingJoinedTask(session.id))?;
+        let task_id = session
+            .task_id
+            .ok_or(ReportingError::MissingJoinedTask(session.id))?;
         checked_aggregate_add(work_by_task.entry(task_id).or_insert(0), seconds)?;
-        let list_id = session.list_id.ok_or(ReportingError::MissingJoinedTask(session.id))?;
-        let title = session.list_title.as_ref().ok_or(ReportingError::MissingJoinedTask(session.id))?;
-        let list = work_by_list.entry(list_id).or_insert((list_id, title.clone(), 0));
+        let list_id = session
+            .list_id
+            .ok_or(ReportingError::MissingJoinedTask(session.id))?;
+        let title = session
+            .list_title
+            .as_ref()
+            .ok_or(ReportingError::MissingJoinedTask(session.id))?;
+        let list = work_by_list
+            .entry(list_id)
+            .or_insert((list_id, title.clone(), 0));
         checked_aggregate_add(&mut list.2, seconds)?;
     }
 
@@ -1350,38 +1553,55 @@ pub fn overview_from_history(
             checked_aggregate_add(&mut total_work_days, 1)?;
             let date = NaiveDate::parse_from_str(&local_date, "%Y-%m-%d")
                 .map_err(|_| ReportingError::TimezoneConversionFailed(local_date.clone()))?;
-            let weekday = work_sessions_by_weekday.entry(date.weekday().num_days_from_monday() as u8).or_insert((0, 0));
+            let weekday = work_sessions_by_weekday
+                .entry(date.weekday().num_days_from_monday() as u8)
+                .or_insert((0, 0));
             checked_aggregate_add(&mut weekday.0, day.work_starts)?;
             checked_aggregate_add(&mut weekday.1, task_seconds)?;
-            checked_aggregate_add(work_by_month.entry(local_date.chars().take(7).collect()).or_insert(0), task_seconds)?;
+            checked_aggregate_add(
+                work_by_month
+                    .entry(local_date.chars().take(7).collect())
+                    .or_insert(0),
+                task_seconds,
+            )?;
         }
         daily_series.push(ReportDailySeriesPoint {
             local_date,
             period_credit: day.credit,
             task_seconds,
             break_seconds,
-            total_seconds: task_seconds.checked_add(break_seconds)
+            total_seconds: task_seconds
+                .checked_add(break_seconds)
                 .ok_or(ReportingError::AggregationOverflow)?,
         });
     }
 
     let total_tasks_done = u64::try_from(history.completed_tasks.len())
         .map_err(|_| ReportingError::AggregationOverflow)?;
-    let tracked_task_count = u64::try_from(work_by_task.len())
-        .map_err(|_| ReportingError::AggregationOverflow)?;
+    let tracked_task_count =
+        u64::try_from(work_by_task.len()).map_err(|_| ReportingError::AggregationOverflow)?;
 
-    let productive_hour = attribution.work_by_hour.into_iter().enumerate()
+    let productive_hour = attribution
+        .work_by_hour
+        .into_iter()
+        .enumerate()
         .filter(|(_, seconds)| *seconds > 0)
         .max_by(|left, right| left.1.cmp(&right.1).then_with(|| right.0.cmp(&left.0)))
         .map(|(hour, _)| hour as u8);
 
-    let productive_day = work_sessions_by_weekday.into_iter()
-        .max_by(|left, right| left.1.0.cmp(&right.1.0)
-            .then_with(|| left.1.1.cmp(&right.1.1))
-            .then_with(|| right.0.cmp(&left.0)))
+    let productive_day = work_sessions_by_weekday
+        .into_iter()
+        .max_by(|left, right| {
+            left.1
+                 .0
+                .cmp(&right.1 .0)
+                .then_with(|| left.1 .1.cmp(&right.1 .1))
+                .then_with(|| right.0.cmp(&left.0))
+        })
         .map(|(weekday, _)| weekday);
 
-    let productive_month = work_by_month.into_iter()
+    let productive_month = work_by_month
+        .into_iter()
         .max_by(|left, right| left.1.cmp(&right.1).then_with(|| right.0.cmp(&left.0)))
         .map(|(month, _)| month);
 
@@ -1490,34 +1710,49 @@ fn activity_calendar(
 ) -> Result<ReportActivityCalendar, ReportingError> {
     let timezone = resolve_report_timezone(display_timezone)?;
     let validated = validate_range(selected)?;
-    let last = validated.end.checked_sub_signed(chrono::Duration::nanoseconds(1))
+    let last = validated
+        .end
+        .checked_sub_signed(chrono::Duration::nanoseconds(1))
         .ok_or(ReportingError::EmptyOrReversedRange)?;
-    let date = timezone.to_datetime(report_instant(last)?).date().to_string();
+    let date = timezone
+        .to_datetime(report_instant(last)?)
+        .date()
+        .to_string();
     let year = NaiveDate::parse_from_str(&date, "%Y-%m-%d")
-        .map_err(|_| ReportingError::TimezoneConversionFailed(date))?.year();
-    let first = NaiveDate::from_ymd_opt(year, 1, 1)
-        .ok_or(ReportingError::DailySeriesRangeTooLong)?;
-    let next = NaiveDate::from_ymd_opt(year + 1, 1, 1)
-        .ok_or(ReportingError::DailySeriesRangeTooLong)?;
-    let day_start = |day| crate::scheduling::day_start(day, display_timezone)
-        .map(|instant| instant.to_string())
-        .map_err(|_| ReportingError::TimezoneConversionFailed(display_timezone.into()));
-    let annual = read_report_history(conn, ReportRange {
-        start_at: day_start(first)?,
-        end_at: day_start(next)?,
-        list_ids: selected.list_ids.clone(),
-    }, scope)?;
+        .map_err(|_| ReportingError::TimezoneConversionFailed(date))?
+        .year();
+    let first =
+        NaiveDate::from_ymd_opt(year, 1, 1).ok_or(ReportingError::DailySeriesRangeTooLong)?;
+    let next =
+        NaiveDate::from_ymd_opt(year + 1, 1, 1).ok_or(ReportingError::DailySeriesRangeTooLong)?;
+    let day_start = |day| {
+        crate::scheduling::day_start(day, display_timezone)
+            .map(|instant| instant.to_string())
+            .map_err(|_| ReportingError::TimezoneConversionFailed(display_timezone.into()))
+    };
+    let annual = read_report_history(
+        conn,
+        ReportRange {
+            start_at: day_start(first)?,
+            end_at: day_start(next)?,
+            list_ids: selected.list_ids.clone(),
+        },
+        scope,
+    )?;
     let attribution = annual.period_attribution(display_timezone)?;
     let mut days = BTreeMap::new();
     for (local_date, day) in attribution.days {
-        days.insert(local_date.clone(), ReportActivityDay {
-            local_date,
-            work_seconds: day.credit.recorded_work_seconds()?,
-            completed_tasks: 0,
-            work_starts: day.work_starts,
-            habit_completed: 0,
-            habit_scheduled: 0,
-        });
+        days.insert(
+            local_date.clone(),
+            ReportActivityDay {
+                local_date,
+                work_seconds: day.credit.recorded_work_seconds()?,
+                completed_tasks: 0,
+                work_starts: day.work_starts,
+                habit_completed: 0,
+                habit_scheduled: 0,
+            },
+        );
     }
     for task in annual.completed_tasks {
         let bucket = local_session_bucket(&task.completed_at, &timezone)?;
@@ -1534,26 +1769,47 @@ fn activity_calendar(
                 COALESCE((SELECT SUM(s.duration_seconds) FROM sessions s
                           WHERE s.task_id=p.task_id AND s.kind='work'),0)
          FROM habit_periods p JOIN habits h ON h.id=p.habit_id
-         WHERE p.day>=?1 AND p.day<?2 ORDER BY p.day,p.habit_id,p.slot"
+         WHERE p.day>=?1 AND p.day<?2 ORDER BY p.day,p.habit_id,p.slot",
     )?;
-    let rows = statement.query_map(rusqlite::params![first.to_string(), next.to_string()], |row| {
-        Ok((row.get::<_,String>(0)?, row.get::<_,String>(1)?,
-            row.get::<_,i64>(2)?, row.get::<_,i64>(3)?, row.get::<_,String>(4)?, row.get::<_,Option<String>>(5)?, row.get::<_,i64>(6)?))
-    })?;
+    let rows = statement.query_map(
+        rusqlite::params![first.to_string(), next.to_string()],
+        |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, i64>(2)?,
+                row.get::<_, i64>(3)?,
+                row.get::<_, String>(4)?,
+                row.get::<_, Option<String>>(5)?,
+                row.get::<_, i64>(6)?,
+            ))
+        },
+    )?;
     for row in rows {
         let (date, list, target, checked, unit, task, work) = row?;
         let list = Some(parse_list_id(list)?);
-        let task = task.map(|id| parse_task_id("habit.task_id",id)).transpose()?;
-        if !selected.includes_list(list) || !scope.includes(list,task) { continue; }
+        let task = task
+            .map(|id| parse_task_id("habit.task_id", id))
+            .transpose()?;
+        if !selected.includes_list(list) || !scope.includes(list, task) {
+            continue;
+        }
         if let Some(day) = days.get_mut(&date) {
             checked_aggregate_add(&mut day.habit_scheduled, 1)?;
-            let progress = if unit == "seconds" { checked.max(work) } else { checked };
+            let progress = if unit == "seconds" {
+                checked.max(work)
+            } else {
+                checked
+            };
             if progress >= target {
                 checked_aggregate_add(&mut day.habit_completed, 1)?;
             }
         }
     }
-    Ok(ReportActivityCalendar { year, days: days.into_values().collect() })
+    Ok(ReportActivityCalendar {
+        year,
+        days: days.into_values().collect(),
+    })
 }
 
 /// Calendar demand counts each reservation; coverage counts the union.
@@ -1589,55 +1845,76 @@ fn planned_actual(
     let mut statement = conn.prepare(
         "SELECT b.start_ms,b.end_ms,t.list_id,b.task_id FROM calendar_blocks b
          JOIN tasks t ON t.id=b.task_id
-         WHERE b.start_ms<?2 AND b.end_ms>?1 ORDER BY b.start_ms,b.end_ms,b.id"
+         WHERE b.start_ms<?2 AND b.end_ms>?1 ORDER BY b.start_ms,b.end_ms,b.id",
     )?;
     let sql_start = i64::try_from(start).map_err(|_| ReportingError::AggregationOverflow)?;
     let sql_end = i64::try_from(end).map_err(|_| ReportingError::AggregationOverflow)?;
     let rows = statement.query_map(rusqlite::params![sql_start, sql_end], |row| {
-        Ok((row.get::<_,i64>(0)?, row.get::<_,i64>(1)?, row.get::<_,String>(2)?, row.get::<_,String>(3)?))
+        Ok((
+            row.get::<_, i64>(0)?,
+            row.get::<_, i64>(1)?,
+            row.get::<_, String>(2)?,
+            row.get::<_, String>(3)?,
+        ))
     })?;
     let mut blocks = Vec::new();
     for row in rows {
         let (from, to, list_id, task_id) = row?;
         let list = Some(parse_list_id(list_id)?);
-        if range.includes_list(list) && scope.includes(list, Some(parse_task_id("block.task_id",task_id)?)) {
+        if range.includes_list(list)
+            && scope.includes(list, Some(parse_task_id("block.task_id", task_id)?))
+        {
             blocks.push((i128::from(from).max(start), i128::from(to).min(end)));
         }
     }
 
-    let day_start = |day| crate::scheduling::day_start(day, display_timezone)
-        .map(|instant| i128::from(instant.as_millisecond()))
-        .map_err(|_| ReportingError::TimezoneConversionFailed(display_timezone.into()));
+    let day_start = |day| {
+        crate::scheduling::day_start(day, display_timezone)
+            .map(|instant| i128::from(instant.as_millisecond()))
+            .map_err(|_| ReportingError::TimezoneConversionFailed(display_timezone.into()))
+    };
     let mut output = Vec::with_capacity(daily.len());
     for day in daily {
         let local = NaiveDate::parse_from_str(&day.local_date, "%Y-%m-%d")
             .map_err(|_| ReportingError::TimezoneConversionFailed(day.local_date.clone()))?;
-        let next = local.succ_opt().ok_or(ReportingError::DailySeriesRangeTooLong)?;
+        let next = local
+            .succ_opt()
+            .ok_or(ReportingError::DailySeriesRangeTooLong)?;
         let from = day_start(local)?.max(start);
         let to = day_start(next)?.min(end);
         let mut planned_ms = 0u64;
         let mut covered_ms = 0u64;
         let mut union: Option<(i128, i128)> = None;
         for &(block_start, block_end) in &blocks {
-            if block_start >= to { break; }
+            if block_start >= to {
+                break;
+            }
             let left = block_start.max(from);
             let right = block_end.min(to);
-            if left >= right { continue; }
-            checked_aggregate_add(&mut planned_ms, u64::try_from(right-left)
-                .map_err(|_| ReportingError::AggregationOverflow)?)?;
+            if left >= right {
+                continue;
+            }
+            checked_aggregate_add(
+                &mut planned_ms,
+                u64::try_from(right - left).map_err(|_| ReportingError::AggregationOverflow)?,
+            )?;
             match union {
-                Some((a,b)) if left <= b => union = Some((a,b.max(right))),
-                Some((a,b)) => {
-                    checked_aggregate_add(&mut covered_ms, u64::try_from(b-a)
-                        .map_err(|_| ReportingError::AggregationOverflow)?)?;
-                    union = Some((left,right));
+                Some((a, b)) if left <= b => union = Some((a, b.max(right))),
+                Some((a, b)) => {
+                    checked_aggregate_add(
+                        &mut covered_ms,
+                        u64::try_from(b - a).map_err(|_| ReportingError::AggregationOverflow)?,
+                    )?;
+                    union = Some((left, right));
                 }
-                None => union = Some((left,right)),
+                None => union = Some((left, right)),
             }
         }
-        if let Some((a,b)) = union {
-            checked_aggregate_add(&mut covered_ms, u64::try_from(b-a)
-                .map_err(|_| ReportingError::AggregationOverflow)?)?;
+        if let Some((a, b)) = union {
+            checked_aggregate_add(
+                &mut covered_ms,
+                u64::try_from(b - a).map_err(|_| ReportingError::AggregationOverflow)?,
+            )?;
         }
         let observed = day.period_credit.observed_work_seconds;
         output.push(ReportPlannedActualDay {
@@ -1684,29 +1961,48 @@ fn previous_report_range(range: &ReportRange, zone: &str) -> Result<ReportRange,
     let validated = validate_range(range)?;
     let timezone = resolve_report_timezone(zone)?;
     let date = |instant| -> Result<NaiveDate, ReportingError> {
-        let local = timezone.to_datetime(report_instant(instant)?).date().to_string();
-        local.parse().map_err(|_| ReportingError::TimezoneConversionFailed(local))
+        let local = timezone
+            .to_datetime(report_instant(instant)?)
+            .date()
+            .to_string();
+        local
+            .parse()
+            .map_err(|_| ReportingError::TimezoneConversionFailed(local))
     };
     let first = date(validated.start)?;
     let end = date(validated.end)?;
-    let midnight = |day| crate::scheduling::day_start(day, zone)
-        .map_err(|_| ReportingError::TimezoneConversionFailed(zone.into()));
+    let midnight = |day| {
+        crate::scheduling::day_start(day, zone)
+            .map_err(|_| ReportingError::TimezoneConversionFailed(zone.into()))
+    };
     let start_boundary = midnight(first)?;
     let end_boundary = midnight(end)?;
     let days = (end - first).num_days();
-    let previous_start = if days > 0 && start_boundary == report_instant(validated.start)?
-        && end_boundary == report_instant(validated.end)? {
-        let previous = first.checked_sub_signed(chrono::Duration::days(days))
+    let previous_start = if days > 0
+        && start_boundary == report_instant(validated.start)?
+        && end_boundary == report_instant(validated.end)?
+    {
+        let previous = first
+            .checked_sub_signed(chrono::Duration::days(days))
             .ok_or(ReportingError::DailySeriesRangeTooLong)?;
         midnight(previous)?.to_string()
     } else {
-        validated.start.checked_sub_signed(validated.end - validated.start)
-            .ok_or(ReportingError::DailySeriesRangeTooLong)?.to_rfc3339()
+        validated
+            .start
+            .checked_sub_signed(validated.end - validated.start)
+            .ok_or(ReportingError::DailySeriesRangeTooLong)?
+            .to_rfc3339()
     };
-    Ok(ReportRange { start_at: previous_start, end_at: range.start_at.clone(), list_ids: range.list_ids.clone() })
+    Ok(ReportRange {
+        start_at: previous_start,
+        end_at: range.start_at.clone(),
+        list_ids: range.list_ids.clone(),
+    })
 }
 
-fn comparison_metrics(history: &ReportHistorySnapshot) -> Result<ReportComparisonMetrics, ReportingError> {
+fn comparison_metrics(
+    history: &ReportHistorySnapshot,
+) -> Result<ReportComparisonMetrics, ReportingError> {
     let credit = history.period_credit()?;
     let mut count = 0u64;
     let mut observed = 0u64;
@@ -1727,31 +2023,51 @@ fn comparison_metrics(history: &ReportHistorySnapshot) -> Result<ReportCompariso
     })
 }
 
-fn compare_periods(current: &ReportHistorySnapshot, previous: &ReportHistorySnapshot) -> Result<ReportPeriodComparison, ReportingError> {
+fn compare_periods(
+    current: &ReportHistorySnapshot,
+    previous: &ReportHistorySnapshot,
+) -> Result<ReportPeriodComparison, ReportingError> {
     let now = comparison_metrics(current)?;
     let before = comparison_metrics(previous)?;
     let delta = |a: &str, b: &str| -> Result<String, ReportingError> {
-        let parse = |s: &str| s.parse::<i128>().map_err(|_| ReportingError::AggregationOverflow);
-        parse(a)?.checked_sub(parse(b)?).map(|n| n.to_string()).ok_or(ReportingError::AggregationOverflow)
+        let parse = |s: &str| {
+            s.parse::<i128>()
+                .map_err(|_| ReportingError::AggregationOverflow)
+        };
+        parse(a)?
+            .checked_sub(parse(b)?)
+            .map(|n| n.to_string())
+            .ok_or(ReportingError::AggregationOverflow)
     };
     Ok(ReportPeriodComparison {
         previous_start_at: previous.range.start_at.clone(),
         previous_end_at: previous.range.end_at.clone(),
         work_delta_seconds: delta(&now.corrected_work_seconds, &before.corrected_work_seconds)?,
         completed_delta: delta(&now.completed_tasks, &before.completed_tasks)?,
-        mean_session_delta_seconds: now.mean_observed_session_seconds.zip(before.mean_observed_session_seconds).map(|(a,b)| a-b),
-        accuracy_delta_pp: now.accuracy_percent.zip(before.accuracy_percent).map(|(a,b)| a-b),
+        mean_session_delta_seconds: now
+            .mean_observed_session_seconds
+            .zip(before.mean_observed_session_seconds)
+            .map(|(a, b)| a - b),
+        accuracy_delta_pp: now
+            .accuracy_percent
+            .zip(before.accuracy_percent)
+            .map(|(a, b)| a - b),
         current: now,
         previous: before,
     })
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-struct HabitCounts { completed: u64, scheduled: u64 }
+struct HabitCounts {
+    completed: u64,
+    scheduled: u64,
+}
 impl HabitCounts {
     fn add(&mut self, completed: bool) -> Result<(), ReportingError> {
         checked_aggregate_add(&mut self.scheduled, 1)?;
-        if completed { checked_aggregate_add(&mut self.completed, 1)?; }
+        if completed {
+            checked_aggregate_add(&mut self.completed, 1)?;
+        }
         Ok(())
     }
     fn merge(&mut self, other: &Self) -> Result<(), ReportingError> {
@@ -1767,7 +2083,11 @@ pub struct ReportHabitBucket {
     pub scheduled: String,
 }
 fn habit_bucket(key: String, counts: HabitCounts) -> ReportHabitBucket {
-    ReportHabitBucket { key, completed: counts.completed.to_string(), scheduled: counts.scheduled.to_string() }
+    ReportHabitBucket {
+        key,
+        completed: counts.completed.to_string(),
+        scheduled: counts.scheduled.to_string(),
+    }
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -1793,10 +2113,15 @@ struct HabitAggregate {
     days: BTreeMap<String, HabitCounts>,
     work: u64,
 }
-fn habit_analytics(conn: &Connection, history: &ReportHistorySnapshot, daily: &[ReportDailySeriesPoint], scope: &ResolvedReportScope)
-    -> Result<Vec<ReportHabitAnalytics>, ReportingError>
-{
-    let (Some(first), Some(last)) = (daily.first(), daily.last()) else { return Ok(vec![]); };
+fn habit_analytics(
+    conn: &Connection,
+    history: &ReportHistorySnapshot,
+    daily: &[ReportDailySeriesPoint],
+    scope: &ResolvedReportScope,
+) -> Result<Vec<ReportHabitAnalytics>, ReportingError> {
+    let (Some(first), Some(last)) = (daily.first(), daily.last()) else {
+        return Ok(vec![]);
+    };
     // Persisted original slots, including retired and paused rules. Read only:
     // neither missing schedule days nor future periods are manufactured.
     let mut statement = conn.prepare(
@@ -1804,39 +2129,62 @@ fn habit_analytics(conn: &Connection, history: &ReportHistorySnapshot, daily: &[
                 COALESCE((SELECT SUM(s.duration_seconds) FROM sessions s
                           WHERE s.task_id=p.task_id AND s.kind='work'),0)
          FROM habits h JOIN lists l ON l.id=h.list_id
-         LEFT JOIN habit_periods p ON p.habit_id=h.id ORDER BY h.id,p.day,p.slot"
+         LEFT JOIN habit_periods p ON p.habit_id=h.id ORDER BY h.id,p.day,p.slot",
     )?;
     let mut rows = statement.query([])?;
     let mut habits = BTreeMap::<String, HabitAggregate>::new();
     let mut task_to_habit = HashMap::<TaskId, String>::new();
     while let Some(row) = rows.next()? {
         let list = parse_list_id(row.get(2)?)?;
-        let task = row.get::<_,Option<String>>(9)?.map(|id| parse_task_id("habit.task_id",id)).transpose()?;
-        if !history.range.includes_list(Some(list)) || !scope.includes(Some(list),task) { continue; }
+        let task = row
+            .get::<_, Option<String>>(9)?
+            .map(|id| parse_task_id("habit.task_id", id))
+            .transpose()?;
+        if !history.range.includes_list(Some(list)) || !scope.includes(Some(list), task) {
+            continue;
+        }
         let id: String = row.get(0)?;
         let name = row.get(1)?;
         let list_title = row.get(3)?;
         let retired = row.get(4)?;
         let habit = habits.entry(id.clone()).or_insert(HabitAggregate {
-            name, list_title, retired, days: BTreeMap::new(), work: 0,
+            name,
+            list_title,
+            retired,
+            days: BTreeMap::new(),
+            work: 0,
         });
         if let Some(task) = task {
             task_to_habit.insert(task, id);
         }
-        let Some(day) = row.get::<_,Option<String>>(5)? else { continue; };
-        if day > last.local_date { continue; }
+        let Some(day) = row.get::<_, Option<String>>(5)? else {
+            continue;
+        };
+        if day > last.local_date {
+            continue;
+        }
         let target: i64 = row.get(6)?;
         let checked: i64 = row.get(7)?;
         let unit: String = row.get(8)?;
         let work: i64 = row.get(10)?;
-        let progress = if unit == "seconds" { checked.max(work) } else { checked };
+        let progress = if unit == "seconds" {
+            checked.max(work)
+        } else {
+            checked
+        };
         habit.days.entry(day).or_default().add(progress >= target)?;
     }
     // Real session credit in the selected instant range, not a goal, manual
     // check-in or lifetime balance. Each original session belongs to one habit.
     for (session, credit) in history.period_session_rows()? {
-        if session.kind != SessionKind::Work { continue; }
-        if let Some(habit) = session.task_id.and_then(|id| task_to_habit.get(&id)).and_then(|id| habits.get_mut(id)) {
+        if session.kind != SessionKind::Work {
+            continue;
+        }
+        if let Some(habit) = session
+            .task_id
+            .and_then(|id| task_to_habit.get(&id))
+            .and_then(|id| habits.get_mut(id))
+        {
             checked_aggregate_add(&mut habit.work, credit.observed_seconds)?;
             checked_aggregate_add(&mut habit.work, credit.unallocated_seconds)?;
         }
@@ -1847,36 +2195,70 @@ fn habit_analytics(conn: &Connection, history: &ReportHistorySnapshot, daily: &[
         let mut longest = 0u64;
         let mut total = HabitCounts::default();
         let mut days = Vec::new();
-        let mut weeks = BTreeMap::<String,HabitCounts>::new();
-        let mut months = BTreeMap::<String,HabitCounts>::new();
+        let mut weeks = BTreeMap::<String, HabitCounts>::new();
+        let mut months = BTreeMap::<String, HabitCounts>::new();
         for (day, counts) in habit.days {
             // Streak is consecutive scheduled days fully completed through
             // the selected end; unscheduled days do not break it.
             if counts.completed == counts.scheduled {
                 checked_aggregate_add(&mut current, 1)?;
                 longest = longest.max(current);
-            } else { current = 0; }
-            if day < first.local_date { continue; }
-            let date: NaiveDate = day.parse().map_err(|_| ReportingError::TimezoneConversionFailed(day.clone()))?;
-            let monday = date.checked_sub_signed(chrono::Duration::days(i64::from(date.weekday().num_days_from_monday())))
+            } else {
+                current = 0;
+            }
+            if day < first.local_date {
+                continue;
+            }
+            let date: NaiveDate = day
+                .parse()
+                .map_err(|_| ReportingError::TimezoneConversionFailed(day.clone()))?;
+            let monday = date
+                .checked_sub_signed(chrono::Duration::days(i64::from(
+                    date.weekday().num_days_from_monday(),
+                )))
                 .ok_or(ReportingError::DailySeriesRangeTooLong)?;
-            weeks.entry(monday.to_string()).or_default().merge(&counts)?;
-            months.entry(day.chars().take(7).collect()).or_default().merge(&counts)?;
+            weeks
+                .entry(monday.to_string())
+                .or_default()
+                .merge(&counts)?;
+            months
+                .entry(day.chars().take(7).collect())
+                .or_default()
+                .merge(&counts)?;
             total.merge(&counts)?;
             days.push(habit_bucket(day, counts));
         }
-        if habit.retired && total.scheduled == 0 && habit.work == 0 { continue; }
+        if habit.retired && total.scheduled == 0 && habit.work == 0 {
+            continue;
+        }
         output.push(ReportHabitAnalytics {
-            id, name: habit.name, list_title: habit.list_title, retired: habit.retired,
-            completed: total.completed.to_string(), scheduled: total.scheduled.to_string(),
-            consistency_percent: ratio(total.completed, total.scheduled).map(|p| p*100.0),
-            current_streak: current.to_string(), longest_streak: longest.to_string(),
-            recorded_work_seconds: habit.work.to_string(), days,
-            weeks: weeks.into_iter().map(|(key,value)| habit_bucket(key,value)).collect(),
-            months: months.into_iter().map(|(key,value)| habit_bucket(key,value)).collect(),
+            id,
+            name: habit.name,
+            list_title: habit.list_title,
+            retired: habit.retired,
+            completed: total.completed.to_string(),
+            scheduled: total.scheduled.to_string(),
+            consistency_percent: ratio(total.completed, total.scheduled).map(|p| p * 100.0),
+            current_streak: current.to_string(),
+            longest_streak: longest.to_string(),
+            recorded_work_seconds: habit.work.to_string(),
+            days,
+            weeks: weeks
+                .into_iter()
+                .map(|(key, value)| habit_bucket(key, value))
+                .collect(),
+            months: months
+                .into_iter()
+                .map(|(key, value)| habit_bucket(key, value))
+                .collect(),
         });
     }
-    output.sort_by(|a,b| a.name.to_lowercase().cmp(&b.name.to_lowercase()).then(a.id.cmp(&b.id)));
+    output.sort_by(|a, b| {
+        a.name
+            .to_lowercase()
+            .cmp(&b.name.to_lowercase())
+            .then(a.id.cmp(&b.id))
+    });
     Ok(output)
 }
 
@@ -1885,19 +2267,42 @@ pub fn report_overview(
     range: ReportRange,
     display_timezone: &str,
 ) -> Result<ReportOverview, ReportingError> {
-    report_overview_scoped(conn,range,display_timezone,ReportClassification::default())
+    report_overview_scoped(
+        conn,
+        range,
+        display_timezone,
+        ReportClassification::default(),
+    )
 }
-pub fn report_overview_scoped(conn: &Connection, range: ReportRange, display_timezone: &str, classification: ReportClassification)
-    -> Result<ReportOverview,ReportingError>
-{
+pub fn report_overview_scoped(
+    conn: &Connection,
+    range: ReportRange,
+    display_timezone: &str,
+    classification: ReportClassification,
+) -> Result<ReportOverview, ReportingError> {
     // One current classification and one SQLite snapshot for every section.
     let tx = conn.unchecked_transaction()?;
-    let scope = ResolvedReportScope::read(&tx,classification)?;
+    let scope = ResolvedReportScope::read(&tx, classification)?;
     let history = read_report_history(&tx, range, &scope)?;
     let mut overview = overview_from_history(&history, display_timezone)?;
-    overview.activity_calendar = Some(activity_calendar(&tx, &history.range, display_timezone, &scope)?);
-    overview.planned_actual = planned_actual(&tx, &history.range, display_timezone, &overview.daily_series, &scope)?;
-    let previous = read_report_history(&tx, previous_report_range(&history.range, display_timezone)?, &scope)?;
+    overview.activity_calendar = Some(activity_calendar(
+        &tx,
+        &history.range,
+        display_timezone,
+        &scope,
+    )?);
+    overview.planned_actual = planned_actual(
+        &tx,
+        &history.range,
+        display_timezone,
+        &overview.daily_series,
+        &scope,
+    )?;
+    let previous = read_report_history(
+        &tx,
+        previous_report_range(&history.range, display_timezone)?,
+        &scope,
+    )?;
     overview.comparison = Some(compare_periods(&history, &previous)?);
     overview.habits = habit_analytics(&tx, &history, &overview.daily_series, &scope)?;
     overview.classified_time = scope.classified_time(&history)?;
@@ -1950,7 +2355,12 @@ mod tests {
             list_title: "Metrics".to_owned(),
             est_seconds,
             original_est_seconds: est_seconds,
-            original_est_state: if est_seconds.is_some() { "known" } else { "unestimated" }.into(),
+            original_est_state: if est_seconds.is_some() {
+                "known"
+            } else {
+                "unestimated"
+            }
+            .into(),
             completed_at: completed_at.to_owned(),
             time_taken_seconds,
             accuracy_actual_seconds: Some(time_taken_seconds),
@@ -1962,23 +2372,34 @@ mod tests {
     // Explicit observed fixture spans; production never reconstructs timing
     // from a legacy session's duration and start.
     fn with_observed_fixture_basis(mut history: ReportHistorySnapshot) -> ReportHistorySnapshot {
-        history.time_basis.sessions = history.sessions.iter().cloned().map(|mut session| {
-            let start = DateTime::parse_from_rfc3339(&session.started_at).unwrap();
-            let end = start + chrono::Duration::seconds(i64::try_from(session.duration_seconds).unwrap());
-            session.ended_at = end.to_rfc3339();
-            ReportTimeSession {
-                history: SessionIntervalHistory {
-                    original_source: "focus".into(), legacy: false, unallocated_seconds: 0,
-                    intervals: vec![crate::persistence::session_intervals::SessionInterval {
-                        id: 1, started_at: Some(session.started_at.clone()),
-                        ended_at: Some(session.ended_at.clone()), elapsed_ms: None,
-                        credited_seconds: session.duration_seconds, observed: true,
-                    }],
-                },
-                session,
-                start_in_range: true,
-            }
-        }).collect();
+        history.time_basis.sessions = history
+            .sessions
+            .iter()
+            .cloned()
+            .map(|mut session| {
+                let start = DateTime::parse_from_rfc3339(&session.started_at).unwrap();
+                let end = start
+                    + chrono::Duration::seconds(i64::try_from(session.duration_seconds).unwrap());
+                session.ended_at = end.to_rfc3339();
+                ReportTimeSession {
+                    history: SessionIntervalHistory {
+                        original_source: "focus".into(),
+                        legacy: false,
+                        unallocated_seconds: 0,
+                        intervals: vec![crate::persistence::session_intervals::SessionInterval {
+                            id: 1,
+                            started_at: Some(session.started_at.clone()),
+                            ended_at: Some(session.ended_at.clone()),
+                            elapsed_ms: None,
+                            credited_seconds: session.duration_seconds,
+                            observed: true,
+                        }],
+                    },
+                    session,
+                    start_in_range: true,
+                }
+            })
+            .collect();
         history
     }
 
@@ -2072,7 +2493,10 @@ mod tests {
         assert_eq!(overview.daily_series[6].local_date, "2026-09-07");
         assert_eq!(overview.daily_series[6].task_seconds, 3_600);
         assert_eq!(overview.focus_patterns.weekday_day_counts[0], 4);
-        assert_eq!(overview.focus_patterns.weekday_average_seconds[0], Some(900.0));
+        assert_eq!(
+            overview.focus_patterns.weekday_average_seconds[0],
+            Some(900.0)
+        );
         assert_eq!(overview.focus_patterns.observed_work_by_hour[9], 5400);
         assert_eq!(overview.focus_patterns.work_starts_by_hour[9], 2);
         assert_eq!(overview.daily_series[6].break_seconds, 900);
@@ -2091,7 +2515,12 @@ mod tests {
         let list = ListId::generate();
         let task = |actual| {
             let mut row = completed_snapshot_task(
-                TaskId::generate(), list, "Accuracy", Some(100), actual, T1,
+                TaskId::generate(),
+                list,
+                "Accuracy",
+                Some(100),
+                actual,
+                T1,
             );
             row.est_seconds = Some(999);
             row
@@ -2103,23 +2532,42 @@ mod tests {
         let mut zero = task(100);
         zero.original_est_seconds = Some(0);
         let result = planning_accuracy(&[
-            task(89), task(90), task(100), task(110), task(111), unknown, missing, zero,
-        ]).unwrap();
-        assert_eq!(result, ReportPlanningAccuracy {
-            early_count: 1,
-            within_count: 3,
-            late_count: 1,
-            eligible_count: 5,
-            excluded_count: 3,
-        });
+            task(89),
+            task(90),
+            task(100),
+            task(110),
+            task(111),
+            unknown,
+            missing,
+            zero,
+        ])
+        .unwrap();
+        assert_eq!(
+            result,
+            ReportPlanningAccuracy {
+                early_count: 1,
+                within_count: 3,
+                late_count: 1,
+                eligible_count: 5,
+                excluded_count: 3,
+            }
+        );
         assert_eq!(planning_accuracy(&[task(u64::MAX)]).unwrap().late_count, 1);
     }
 
     #[test]
     fn planning_accuracy_empty_and_unknown_samples_remain_empty() {
-        assert_eq!(planning_accuracy(&[]).unwrap(), ReportPlanningAccuracy::default());
+        assert_eq!(
+            planning_accuracy(&[]).unwrap(),
+            ReportPlanningAccuracy::default()
+        );
         let row = completed_snapshot_task(
-            TaskId::generate(), ListId::generate(), "No estimate", None, 100, T1,
+            TaskId::generate(),
+            ListId::generate(),
+            "No estimate",
+            None,
+            100,
+            T1,
         );
         let result = planning_accuracy(&[row]).unwrap();
         assert_eq!(result.eligible_count, 0);
@@ -2530,16 +2978,42 @@ mod tests {
         let mut conn = migrated();
         let list_id = create_test_list(&mut conn, "Crossing");
         let task_id = create_test_task(&mut conn, list_id, "Midnight", Some(600));
-        let span = create_manual_work_session(&mut conn, task_id, "2026-09-29T23:59:50Z",
-            "2026-09-30T00:00:10Z", 20, T0).unwrap();
+        let span = create_manual_work_session(
+            &mut conn,
+            task_id,
+            "2026-09-29T23:59:50Z",
+            "2026-09-30T00:00:10Z",
+            20,
+            T0,
+        )
+        .unwrap();
         // Old unknown allocation before the selected day remains a lifetime balance.
-        conn.execute("UPDATE tasks SET manual_time_adjustment_seconds = -5 WHERE id = ?1", [task_id.to_string()]).unwrap();
-        set_task_time_taken(&mut conn, task_id, SetTaskTimeTakenInput { total_seconds: 30 }, T1).unwrap();
+        conn.execute(
+            "UPDATE tasks SET manual_time_adjustment_seconds = -5 WHERE id = ?1",
+            [task_id.to_string()],
+        )
+        .unwrap();
+        set_task_time_taken(
+            &mut conn,
+            task_id,
+            SetTaskTimeTakenInput { total_seconds: 30 },
+            T1,
+        )
+        .unwrap();
         let zero = create_manual_work_session(&mut conn, task_id, T1, T1, 0, T1).unwrap();
-        let history = report_history_snapshot(&conn, ReportRange {
-            start_at: START.into(), end_at: END.into(), list_ids: vec![list_id],
-        }).unwrap();
-        assert!(history.sessions.is_empty(), "compatibility view omits crossing start and zero credit");
+        let history = report_history_snapshot(
+            &conn,
+            ReportRange {
+                start_at: START.into(),
+                end_at: END.into(),
+                list_ids: vec![list_id],
+            },
+        )
+        .unwrap();
+        assert!(
+            history.sessions.is_empty(),
+            "compatibility view omits crossing start and zero credit"
+        );
         assert_eq!(history.time_basis.sessions.len(), 1);
         let row = &history.time_basis.sessions[0];
         assert_eq!(row.session.id, span.id);
@@ -2558,14 +3032,21 @@ mod tests {
         assert_eq!(attribution.days["2026-09-30"].credit, credit);
         assert_eq!(attribution.work_by_hour[0], 10);
         assert_eq!(attribution.work_starts_by_hour.iter().sum::<u64>(), 0);
-        assert_eq!(attribution.sessions, vec![ReportSessionPeriodCredit {
-            session_id: span.id,
-            observed_seconds: 10,
-            unallocated_seconds: 0,
-        }]);
+        assert_eq!(
+            attribution.sessions,
+            vec![ReportSessionPeriodCredit {
+                session_id: span.id,
+                observed_seconds: 10,
+                unallocated_seconds: 0,
+            }]
+        );
         let overview = overview_from_history(&history, "UTC").unwrap();
-        let sessions = crate::session_reporting::load_sessions_report(&conn, history.range.clone(), true).unwrap();
-        let hidden = crate::session_reporting::load_sessions_report(&conn, history.range.clone(), false).unwrap();
+        let sessions =
+            crate::session_reporting::load_sessions_report(&conn, history.range.clone(), true)
+                .unwrap();
+        let hidden =
+            crate::session_reporting::load_sessions_report(&conn, history.range.clone(), false)
+                .unwrap();
         assert_eq!(overview.period_credit, credit);
         assert_eq!(sessions.period_credit, credit);
         assert_eq!(hidden.period_credit, credit);
@@ -2576,42 +3057,108 @@ mod tests {
         assert_eq!(sessions.rows[0].session.duration_seconds, 20);
         assert_eq!(sessions.rows[0].period_seconds, Some(10));
         assert_eq!(sessions.adjustments.len(), 1);
-        assert!(!history.time_basis.sessions.iter().any(|row| row.session.id == zero.id));
+        assert!(!history
+            .time_basis
+            .sessions
+            .iter()
+            .any(|row| row.session.id == zero.id));
     }
 
     #[test]
     fn current_classification_filters_once_and_tag_groups_each_receive_full_work() {
         let mut conn = migrated();
-        let list = create_test_list(&mut conn,"Selected");
-        let other = create_test_list(&mut conn,"Other");
-        let task = create_test_task(&mut conn,list,"Two tags",None);
-        let excluded = create_test_task(&mut conn,other,"One tag",None);
-        for (id,name) in [("a","Alpha"),("b","Beta")] {
-            conn.execute("INSERT INTO tags(id,name,name_key,color) VALUES(?1,?2,?1,'#123456')",rusqlite::params![id,name]).unwrap();
+        let list = create_test_list(&mut conn, "Selected");
+        let other = create_test_list(&mut conn, "Other");
+        let task = create_test_task(&mut conn, list, "Two tags", None);
+        let excluded = create_test_task(&mut conn, other, "One tag", None);
+        for (id, name) in [("a", "Alpha"), ("b", "Beta")] {
+            conn.execute(
+                "INSERT INTO tags(id,name,name_key,color) VALUES(?1,?2,?1,'#123456')",
+                rusqlite::params![id, name],
+            )
+            .unwrap();
         }
-        for (task,tag) in [(task,"a"),(task,"b"),(excluded,"a")] {
-            conn.execute("INSERT INTO task_tags(task_id,tag_id) VALUES(?1,?2)",rusqlite::params![task.to_string(),tag]).unwrap();
+        for (task, tag) in [(task, "a"), (task, "b"), (excluded, "a")] {
+            conn.execute(
+                "INSERT INTO task_tags(task_id,tag_id) VALUES(?1,?2)",
+                rusqlite::params![task.to_string(), tag],
+            )
+            .unwrap();
         }
-        conn.execute("INSERT INTO home_folders(id,revision,title) VALUES('f','1','Folder')",[]).unwrap();
-        conn.execute("INSERT INTO home_folder_lists(list_id,folder_id) VALUES(?1,'f')",[list.to_string()]).unwrap();
-        for (task,seconds,end) in [(task,110,"2026-09-30T09:01:50Z"),(excluded,60,"2026-09-30T09:01:00Z")] {
-            crate::persistence::sessions::create_manual_work_session(&mut conn,task,T0,end,seconds,T2).unwrap();
+        conn.execute(
+            "INSERT INTO home_folders(id,revision,title) VALUES('f','1','Folder')",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO home_folder_lists(list_id,folder_id) VALUES(?1,'f')",
+            [list.to_string()],
+        )
+        .unwrap();
+        for (task, seconds, end) in [
+            (task, 110, "2026-09-30T09:01:50Z"),
+            (excluded, 60, "2026-09-30T09:01:00Z"),
+        ] {
+            crate::persistence::sessions::create_manual_work_session(
+                &mut conn, task, T0, end, seconds, T2,
+            )
+            .unwrap();
         }
-        let range = ReportRange { start_at:START.into(),end_at:END.into(),list_ids:vec![] };
-        let classification = ReportClassification { tag_ids:vec!["a".into(),"b".into()],folder_ids:vec!["f".into()] };
-        let report = report_overview_scoped(&conn,range.clone(),"UTC",classification.clone()).unwrap();
-        assert_eq!(report.summary.total_time_seconds,110);
-        assert_eq!(report.classified_time.tags.len(),2);
-        assert!(report.classified_time.tags.iter().all(|row| row.work_seconds=="110"));
-        assert_eq!(report.classified_time.folders[0].work_seconds,"110");
-        let sessions = crate::session_reporting::load_sessions_report_scoped(&conn,range.clone(),true,classification.clone()).unwrap();
-        assert_eq!(sessions.rows.len(),1);
-        assert_eq!(sessions.summary.total_focus_seconds,110);
-        let empty = report_overview_scoped(&conn,ReportRange {list_ids:vec![other],..range.clone()},"UTC",classification).unwrap();
-        assert_eq!(empty.summary.total_time_seconds,0);
-        conn.execute("DELETE FROM home_folder_lists WHERE list_id=?1",[list.to_string()]).unwrap();
-        let moved = report_overview_scoped(&conn,range,"UTC",ReportClassification {tag_ids:vec![],folder_ids:vec!["f".into()]}).unwrap();
-        assert_eq!(moved.summary.total_time_seconds,0);
+        let range = ReportRange {
+            start_at: START.into(),
+            end_at: END.into(),
+            list_ids: vec![],
+        };
+        let classification = ReportClassification {
+            tag_ids: vec!["a".into(), "b".into()],
+            folder_ids: vec!["f".into()],
+        };
+        let report =
+            report_overview_scoped(&conn, range.clone(), "UTC", classification.clone()).unwrap();
+        assert_eq!(report.summary.total_time_seconds, 110);
+        assert_eq!(report.classified_time.tags.len(), 2);
+        assert!(report
+            .classified_time
+            .tags
+            .iter()
+            .all(|row| row.work_seconds == "110"));
+        assert_eq!(report.classified_time.folders[0].work_seconds, "110");
+        let sessions = crate::session_reporting::load_sessions_report_scoped(
+            &conn,
+            range.clone(),
+            true,
+            classification.clone(),
+        )
+        .unwrap();
+        assert_eq!(sessions.rows.len(), 1);
+        assert_eq!(sessions.summary.total_focus_seconds, 110);
+        let empty = report_overview_scoped(
+            &conn,
+            ReportRange {
+                list_ids: vec![other],
+                ..range.clone()
+            },
+            "UTC",
+            classification,
+        )
+        .unwrap();
+        assert_eq!(empty.summary.total_time_seconds, 0);
+        conn.execute(
+            "DELETE FROM home_folder_lists WHERE list_id=?1",
+            [list.to_string()],
+        )
+        .unwrap();
+        let moved = report_overview_scoped(
+            &conn,
+            range,
+            "UTC",
+            ReportClassification {
+                tag_ids: vec![],
+                folder_ids: vec!["f".into()],
+            },
+        )
+        .unwrap();
+        assert_eq!(moved.summary.total_time_seconds, 0);
     }
 
     #[test]
@@ -2620,47 +3167,78 @@ mod tests {
         let list = create_test_list(&mut conn, "Habit report");
         let task = create_test_task(&mut conn, list, "Timer habit", None);
         conn.execute("INSERT INTO habits(id,list_id,name,config,deleted,next_day) VALUES('habit',?1,'Read','{}',1,'2026-09-30')", [list.to_string()]).unwrap();
-        for (day,slot,target,checked,unit,task_id) in [
-            ("2026-09-21","",1,1,"count",None),
-            ("2026-09-23","",1,0,"count",None),
-            ("2026-09-25","",1,1,"count",None),
-            ("2026-09-28","09:00",60,0,"seconds",Some(task.to_string())),
-            ("2026-09-28","10:00",1,1,"count",None),
+        for (day, slot, target, checked, unit, task_id) in [
+            ("2026-09-21", "", 1, 1, "count", None),
+            ("2026-09-23", "", 1, 0, "count", None),
+            ("2026-09-25", "", 1, 1, "count", None),
+            (
+                "2026-09-28",
+                "09:00",
+                60,
+                0,
+                "seconds",
+                Some(task.to_string()),
+            ),
+            ("2026-09-28", "10:00", 1, 1, "count", None),
         ] {
             conn.execute("INSERT INTO habit_periods(habit_id,day,slot,timezone,name,label,unit,target,timer,in_focus,on_calendar,task_id,checked)
                 VALUES('habit',?1,?2,'UTC','Original','',''||?5,?3,1,0,0,?6,?4)",
                 rusqlite::params![day,slot,target,checked,unit,task_id]).unwrap();
         }
-        crate::persistence::sessions::create_manual_work_session(&mut conn, task, "2026-09-28T09:00:00Z",
-            "2026-09-28T09:01:00Z",60,T2).unwrap();
-        let report = report_overview(&conn, ReportRange { start_at:"2026-09-25T00:00:00Z".into(),
-            end_at:"2026-09-30T00:00:00Z".into(),list_ids:vec![list] }, "UTC").unwrap();
+        crate::persistence::sessions::create_manual_work_session(
+            &mut conn,
+            task,
+            "2026-09-28T09:00:00Z",
+            "2026-09-28T09:01:00Z",
+            60,
+            T2,
+        )
+        .unwrap();
+        let report = report_overview(
+            &conn,
+            ReportRange {
+                start_at: "2026-09-25T00:00:00Z".into(),
+                end_at: "2026-09-30T00:00:00Z".into(),
+                list_ids: vec![list],
+            },
+            "UTC",
+        )
+        .unwrap();
         let habit = &report.habits[0];
-        assert_eq!(habit.completed,"3");
-        assert_eq!(habit.scheduled,"3");
-        assert_eq!(habit.consistency_percent,Some(100.0));
-        assert_eq!(habit.current_streak,"2");
-        assert_eq!(habit.longest_streak,"2");
-        assert_eq!(habit.recorded_work_seconds,"60");
-        assert_eq!(habit.weeks.len(),2);
-        assert_eq!(habit.months.len(),1);
+        assert_eq!(habit.completed, "3");
+        assert_eq!(habit.scheduled, "3");
+        assert_eq!(habit.consistency_percent, Some(100.0));
+        assert_eq!(habit.current_streak, "2");
+        assert_eq!(habit.longest_streak, "2");
+        assert_eq!(habit.recorded_work_seconds, "60");
+        assert_eq!(habit.weeks.len(), 2);
+        assert_eq!(habit.months.len(), 1);
         assert!(habit.retired);
     }
 
     #[test]
     fn comparison_equal_local_days_and_undefined_samples() {
         let range = ReportRange {
-            start_at: "2026-03-28T22:00:00Z".into(), end_at: "2026-03-29T21:00:00Z".into(),
+            start_at: "2026-03-28T22:00:00Z".into(),
+            end_at: "2026-03-29T21:00:00Z".into(),
             list_ids: vec![ListId::generate()],
         };
         let previous = previous_report_range(&range, "Europe/Athens").unwrap();
-        assert_eq!(parse_stored_timestamp("start", &previous.start_at).unwrap(),
-            parse_stored_timestamp("start", "2026-03-27T22:00:00Z").unwrap());
+        assert_eq!(
+            parse_stored_timestamp("start", &previous.start_at).unwrap(),
+            parse_stored_timestamp("start", "2026-03-27T22:00:00Z").unwrap()
+        );
         assert_eq!(previous.end_at, range.start_at);
         assert_eq!(previous.list_ids, range.list_ids);
-        let mut current = attribution_snapshot("2026-03-29T08:00:00Z", "2026-03-29T08:01:00Z", 60, 20);
+        let mut current =
+            attribution_snapshot("2026-03-29T08:00:00Z", "2026-03-29T08:01:00Z", 60, 20);
         current.range = range;
-        let empty = ReportHistorySnapshot { range: previous, sessions: vec![], completed_tasks: vec![], time_basis: ReportTimeBasis::default() };
+        let empty = ReportHistorySnapshot {
+            range: previous,
+            sessions: vec![],
+            completed_tasks: vec![],
+            time_basis: ReportTimeBasis::default(),
+        };
         let result = compare_periods(&current, &empty).unwrap();
         assert_eq!(result.work_delta_seconds, "80");
         assert_eq!(result.current.mean_observed_session_seconds, Some(60.0));
@@ -2668,7 +3246,14 @@ mod tests {
         assert_eq!(result.mean_session_delta_seconds, None);
         assert_eq!(result.accuracy_delta_pp, None);
         let list = ListId::generate();
-        current.completed_tasks = vec![completed_snapshot_task(TaskId::generate(), list, "Within", Some(100), 110, T1)];
+        current.completed_tasks = vec![completed_snapshot_task(
+            TaskId::generate(),
+            list,
+            "Within",
+            Some(100),
+            110,
+            T1,
+        )];
         let mut before = empty;
         before.completed_tasks = vec![
             completed_snapshot_task(TaskId::generate(), list, "Within", Some(100), 90, T1),
@@ -2687,23 +3272,48 @@ mod tests {
         let other = create_test_list(&mut conn, "Excluded");
         let task = create_test_task(&mut conn, list, "Work", Some(900));
         let excluded = create_test_task(&mut conn, other, "Other", Some(900));
-        let ms = |value: &str| DateTime::parse_from_rfc3339(value).unwrap().timestamp_millis();
+        let ms = |value: &str| {
+            DateTime::parse_from_rfc3339(value)
+                .unwrap()
+                .timestamp_millis()
+        };
         // Two overlapping reservations, plus one that crosses local midnight.
         for (id, task, start, end) in [
             ("a", task, "2026-09-30T09:00:00Z", "2026-09-30T10:00:00Z"),
             ("b", task, "2026-09-30T09:30:00Z", "2026-09-30T10:30:00Z"),
             ("c", task, "2026-09-30T20:30:00Z", "2026-09-30T21:30:00Z"),
-            ("d", excluded, "2026-09-30T09:00:00Z", "2026-09-30T11:00:00Z"),
+            (
+                "d",
+                excluded,
+                "2026-09-30T09:00:00Z",
+                "2026-09-30T11:00:00Z",
+            ),
         ] {
-            conn.execute("INSERT INTO calendar_blocks(id,task_id,start_ms,end_ms) VALUES(?1,?2,?3,?4)",
-                rusqlite::params![id,task.to_string(),ms(start),ms(end)]).unwrap();
+            conn.execute(
+                "INSERT INTO calendar_blocks(id,task_id,start_ms,end_ms) VALUES(?1,?2,?3,?4)",
+                rusqlite::params![id, task.to_string(), ms(start), ms(end)],
+            )
+            .unwrap();
         }
-        create_manual_work_session(&mut conn, task, "2026-09-30T09:00:00Z",
-            "2026-09-30T09:01:00Z", 60, T2).unwrap();
-        let report = report_overview(&conn, ReportRange {
-            start_at: "2026-09-29T21:00:00Z".into(),
-            end_at: "2026-10-01T21:00:00Z".into(), list_ids: vec![list],
-        }, "Europe/Athens").unwrap();
+        create_manual_work_session(
+            &mut conn,
+            task,
+            "2026-09-30T09:00:00Z",
+            "2026-09-30T09:01:00Z",
+            60,
+            T2,
+        )
+        .unwrap();
+        let report = report_overview(
+            &conn,
+            ReportRange {
+                start_at: "2026-09-29T21:00:00Z".into(),
+                end_at: "2026-10-01T21:00:00Z".into(),
+                list_ids: vec![list],
+            },
+            "Europe/Athens",
+        )
+        .unwrap();
         assert_eq!(report.planned_actual.len(), 2);
         let day = &report.planned_actual[0];
         assert_eq!(day.local_date, "2026-09-30");
@@ -2721,17 +3331,45 @@ mod tests {
         let mut conn = migrated();
         let list = create_test_list(&mut conn, "Fold");
         let task = create_test_task(&mut conn, list, "Fold", None);
-        let ms = |value: &str| DateTime::parse_from_rfc3339(value).unwrap().timestamp_millis();
-        conn.execute("INSERT INTO calendar_blocks(id,task_id,start_ms,end_ms) VALUES('fold',?1,?2,?3)",
-            rusqlite::params![task.to_string(),ms("2026-10-25T00:30:00Z"),ms("2026-10-25T02:30:00Z")]).unwrap();
-        let range = ReportRange { start_at: "2026-10-24T21:00:00Z".into(),
-            end_at: "2026-10-25T22:00:00Z".into(), list_ids: vec![list] };
+        let ms = |value: &str| {
+            DateTime::parse_from_rfc3339(value)
+                .unwrap()
+                .timestamp_millis()
+        };
+        conn.execute(
+            "INSERT INTO calendar_blocks(id,task_id,start_ms,end_ms) VALUES('fold',?1,?2,?3)",
+            rusqlite::params![
+                task.to_string(),
+                ms("2026-10-25T00:30:00Z"),
+                ms("2026-10-25T02:30:00Z")
+            ],
+        )
+        .unwrap();
+        let range = ReportRange {
+            start_at: "2026-10-24T21:00:00Z".into(),
+            end_at: "2026-10-25T22:00:00Z".into(),
+            list_ids: vec![list],
+        };
         let daily = vec![ReportDailySeriesPoint {
-            local_date: "2026-10-25".into(), task_seconds: 35, break_seconds: 0, total_seconds: 35,
-            period_credit: ReportPeriodCredit { observed_work_seconds: 10, unallocated_work_seconds: 25,
-                adjustment_seconds: -5, ..Default::default() },
+            local_date: "2026-10-25".into(),
+            task_seconds: 35,
+            break_seconds: 0,
+            total_seconds: 35,
+            period_credit: ReportPeriodCredit {
+                observed_work_seconds: 10,
+                unallocated_work_seconds: 25,
+                adjustment_seconds: -5,
+                ..Default::default()
+            },
         }];
-        let days = planned_actual(&conn, &range, "Europe/Athens", &daily, &ResolvedReportScope::default()).unwrap();
+        let days = planned_actual(
+            &conn,
+            &range,
+            "Europe/Athens",
+            &daily,
+            &ResolvedReportScope::default(),
+        )
+        .unwrap();
         assert_eq!(days[0].planned_ms, 7_200_000);
         assert_eq!(days[0].covered_ms, 7_200_000);
         assert_eq!(days[0].observed_work_seconds, 10);
@@ -2750,28 +3388,66 @@ mod tests {
         let habit_task = create_test_task(&mut conn, list, "Habit duration", None);
         let excluded = create_test_task(&mut conn, other, "Other list", None);
         // Athens local midnight at the start of leap year 2028.
-        create_manual_work_session(&mut conn, task, "2027-12-31T21:59:50Z",
-            "2027-12-31T22:00:10Z", 20, "2028-01-01T10:00:00Z").unwrap();
-        create_manual_work_session(&mut conn, habit_task, "2028-01-01T09:00:00Z",
-            "2028-01-01T09:01:00Z", 60, "2028-01-01T10:00:00Z").unwrap();
-        create_manual_work_session(&mut conn, excluded, "2028-01-01T10:00:00Z",
-            "2028-01-01T10:01:00Z", 60, "2028-01-01T11:00:00Z").unwrap();
-        conn.execute("UPDATE tasks SET completed_at='2028-01-01T10:00:00Z' WHERE id=?1", [task.to_string()]).unwrap();
+        create_manual_work_session(
+            &mut conn,
+            task,
+            "2027-12-31T21:59:50Z",
+            "2027-12-31T22:00:10Z",
+            20,
+            "2028-01-01T10:00:00Z",
+        )
+        .unwrap();
+        create_manual_work_session(
+            &mut conn,
+            habit_task,
+            "2028-01-01T09:00:00Z",
+            "2028-01-01T09:01:00Z",
+            60,
+            "2028-01-01T10:00:00Z",
+        )
+        .unwrap();
+        create_manual_work_session(
+            &mut conn,
+            excluded,
+            "2028-01-01T10:00:00Z",
+            "2028-01-01T10:01:00Z",
+            60,
+            "2028-01-01T11:00:00Z",
+        )
+        .unwrap();
+        conn.execute(
+            "UPDATE tasks SET completed_at='2028-01-01T10:00:00Z' WHERE id=?1",
+            [task.to_string()],
+        )
+        .unwrap();
         conn.execute("INSERT INTO habits(id,list_id,name,config,deleted,next_day) VALUES('retired',?1,'Habit','{}',1,'2028-01-02')", [list.to_string()]).unwrap();
         conn.execute("INSERT INTO habit_periods(habit_id,day,slot,timezone,name,label,unit,target,timer,in_focus,on_calendar,task_id,checked)
             VALUES('retired','2028-01-01','09:00','Europe/Athens','Old goal','','seconds',60,1,0,0,?1,0),
                   ('retired','2028-01-01','10:00','Europe/Athens','Old goal','','count',2,0,0,0,NULL,1)", [habit_task.to_string()]).unwrap();
-        let result = report_overview(&conn, ReportRange {
-            start_at: "2027-12-31T22:00:00Z".into(),
-            end_at: "2028-01-01T22:00:00Z".into(), list_ids: vec![list],
-        }, "Europe/Athens").unwrap();
+        let result = report_overview(
+            &conn,
+            ReportRange {
+                start_at: "2027-12-31T22:00:00Z".into(),
+                end_at: "2028-01-01T22:00:00Z".into(),
+                list_ids: vec![list],
+            },
+            "Europe/Athens",
+        )
+        .unwrap();
         let calendar = result.activity_calendar.unwrap();
         assert_eq!(calendar.year, 2028);
         assert_eq!(calendar.days.len(), 366);
-        assert_eq!(calendar.days[0], ReportActivityDay {
-            local_date: "2028-01-01".into(), work_seconds: 70, completed_tasks: 1,
-            work_starts: 1, habit_completed: 1, habit_scheduled: 2,
-        });
+        assert_eq!(
+            calendar.days[0],
+            ReportActivityDay {
+                local_date: "2028-01-01".into(),
+                work_seconds: 70,
+                completed_tasks: 1,
+                work_starts: 1,
+                habit_completed: 1,
+                habit_scheduled: 2,
+            }
+        );
         assert_eq!(calendar.days.last().unwrap().local_date, "2028-12-31");
         assert_eq!(calendar.days[1].habit_scheduled, 0);
         assert_eq!(calendar.days[1].work_seconds, 0);
@@ -2793,7 +3469,8 @@ mod tests {
                 start_at: start.into(),
                 end_at: end.into(),
                 list_ids: vec![],
-            }).unwrap()
+            })
+            .unwrap()
         };
         let before = range("2026-09-29T00:00:00Z", "2026-09-30T00:00:00Z");
         let after = range("2026-09-30T00:00:00Z", "2026-10-01T00:00:00Z");
@@ -2803,16 +3480,29 @@ mod tests {
         assert_eq!(observed_span_credit(&span, &full).unwrap(), 3);
     }
 
-    fn attribution_snapshot(start: &str, end: &str, observed: u64, unknown: u64) -> ReportHistorySnapshot {
+    fn attribution_snapshot(
+        start: &str,
+        end: &str,
+        observed: u64,
+        unknown: u64,
+    ) -> ReportHistorySnapshot {
         let session = ReportSessionRow {
             ended_at: end.into(),
             ..snapshot_session(
-                Some(TaskId::generate()), Some(ListId::generate()), Some("Attribution"),
-                SessionKind::Work, start, observed + unknown,
+                Some(TaskId::generate()),
+                Some(ListId::generate()),
+                Some("Attribution"),
+                SessionKind::Work,
+                start,
+                observed + unknown,
             )
         };
         ReportHistorySnapshot {
-            range: ReportRange { start_at: start.into(), end_at: end.into(), list_ids: vec![] },
+            range: ReportRange {
+                start_at: start.into(),
+                end_at: end.into(),
+                list_ids: vec![],
+            },
             sessions: vec![],
             completed_tasks: vec![],
             time_basis: ReportTimeBasis {
@@ -2822,8 +3512,12 @@ mod tests {
                         original_source: "focus".into(),
                         legacy: false,
                         intervals: vec![crate::persistence::session_intervals::SessionInterval {
-                            id: 1, started_at: Some(start.into()), ended_at: Some(end.into()),
-                            elapsed_ms: None, credited_seconds: observed, observed: true,
+                            id: 1,
+                            started_at: Some(start.into()),
+                            ended_at: Some(end.into()),
+                            elapsed_ms: None,
+                            credited_seconds: observed,
+                            observed: true,
                         }],
                         unallocated_seconds: unknown,
                     },
@@ -2836,9 +3530,8 @@ mod tests {
 
     #[test]
     fn attribution_conserves_fractional_credit_and_does_not_invent_unknown_hours() {
-        let history = attribution_snapshot(
-            "2026-09-29T23:59:58.500Z", "2026-09-30T00:00:01.500Z", 3, 7,
-        );
+        let history =
+            attribution_snapshot("2026-09-29T23:59:58.500Z", "2026-09-30T00:00:01.500Z", 3, 7);
         let value = history.period_attribution("UTC").unwrap();
         assert_eq!(value.totals, history.period_credit().unwrap());
         assert_eq!(value.days["2026-09-29"].credit.observed_work_seconds, 1);
@@ -2859,25 +3552,24 @@ mod tests {
 
     #[test]
     fn attribution_splits_fall_back_and_spring_forward_without_double_starts() {
-        let fall = attribution_snapshot(
-            "2026-11-01T04:30:00Z", "2026-11-01T08:30:00Z", 14_400, 0,
-        ).period_attribution("America/New_York").unwrap();
+        let fall = attribution_snapshot("2026-11-01T04:30:00Z", "2026-11-01T08:30:00Z", 14_400, 0)
+            .period_attribution("America/New_York")
+            .unwrap();
         assert_eq!(&fall.work_by_hour[..4], &[1800, 7200, 3600, 1800]);
         assert_eq!(fall.days["2026-11-01"].credit.observed_work_seconds, 14_400);
         assert_eq!(fall.work_starts_by_hour.iter().sum::<u64>(), 1);
 
-        let spring = attribution_snapshot(
-            "2026-03-08T06:30:00Z", "2026-03-08T07:30:00Z", 3600, 0,
-        ).period_attribution("America/New_York").unwrap();
+        let spring = attribution_snapshot("2026-03-08T06:30:00Z", "2026-03-08T07:30:00Z", 3600, 0)
+            .period_attribution("America/New_York")
+            .unwrap();
         assert_eq!(&spring.work_by_hour[1..4], &[1800, 0, 1800]);
         assert_eq!(spring.work_starts_by_hour.iter().sum::<u64>(), 1);
     }
 
     #[test]
     fn attribution_handles_half_hour_offset_and_break_without_work_hours() {
-        let mut history = attribution_snapshot(
-            "2026-09-29T18:15:00Z", "2026-09-29T19:15:00Z", 3600, 0,
-        );
+        let mut history =
+            attribution_snapshot("2026-09-29T18:15:00Z", "2026-09-29T19:15:00Z", 3600, 0);
         let work = history.period_attribution("Asia/Kolkata").unwrap();
         assert_eq!(work.work_by_hour[23], 900);
         assert_eq!(work.work_by_hour[0], 2700);
@@ -2891,21 +3583,28 @@ mod tests {
 
     #[test]
     fn attribution_does_not_fill_paused_gaps_or_allocate_adjustments_to_hours() {
-        let mut history = attribution_snapshot(
-            "2026-09-29T09:00:00Z", "2026-09-29T12:00:00Z", 120, 0,
-        );
+        let mut history =
+            attribution_snapshot("2026-09-29T09:00:00Z", "2026-09-29T12:00:00Z", 120, 0);
         let row = &mut history.time_basis.sessions[0];
         let first = &mut row.history.intervals[0];
         first.ended_at = Some("2026-09-29T09:01:00Z".into());
         first.credited_seconds = 60;
-        row.history.intervals.push(crate::persistence::session_intervals::SessionInterval {
-            id: 2, started_at: Some("2026-09-29T11:59:00Z".into()),
-            ended_at: Some("2026-09-29T12:00:00Z".into()), elapsed_ms: None,
-            credited_seconds: 60, observed: true,
-        });
+        row.history
+            .intervals
+            .push(crate::persistence::session_intervals::SessionInterval {
+                id: 2,
+                started_at: Some("2026-09-29T11:59:00Z".into()),
+                ended_at: Some("2026-09-29T12:00:00Z".into()),
+                elapsed_ms: None,
+                credited_seconds: 60,
+                observed: true,
+            });
         history.time_basis.adjustments.push(ReportTimeAdjustment {
-            id: 1, task_id: row.session.task_id.unwrap(), list_id: row.session.list_id.unwrap(),
-            delta_seconds: "-150".into(), occurred_at: "2026-09-29T10:00:00Z".into(),
+            id: 1,
+            task_id: row.session.task_id.unwrap(),
+            list_id: row.session.list_id.unwrap(),
+            delta_seconds: "-150".into(),
+            occurred_at: "2026-09-29T10:00:00Z".into(),
             provenance: "manual".into(),
         });
         let value = history.period_attribution("UTC").unwrap();
@@ -2968,11 +3667,28 @@ mod tests {
         let task = create_test_task(&mut conn, list, "Original estimate", Some(100));
         insert_session(&conn, Some(task), "work", T1, 100);
         insert_session(&conn, Some(task), "work", T3, 300);
-        conn.execute("UPDATE tasks SET completed_at = ?1 WHERE id = ?2", params![T2, task.to_string()]).unwrap();
-        let report = report_history_snapshot(&conn, ReportRange { start_at: START.into(), end_at: END.into(), list_ids: vec![] }).unwrap();
+        conn.execute(
+            "UPDATE tasks SET completed_at = ?1 WHERE id = ?2",
+            params![T2, task.to_string()],
+        )
+        .unwrap();
+        let report = report_history_snapshot(
+            &conn,
+            ReportRange {
+                start_at: START.into(),
+                end_at: END.into(),
+                list_ids: vec![],
+            },
+        )
+        .unwrap();
         assert_eq!(report.completed_tasks[0].time_taken_seconds, 400);
         assert_eq!(report.completed_tasks[0].accuracy_actual_seconds, Some(100));
-        assert_eq!(planning_accuracy(&report.completed_tasks).unwrap().within_count, 1);
+        assert_eq!(
+            planning_accuracy(&report.completed_tasks)
+                .unwrap()
+                .within_count,
+            1
+        );
     }
 
     #[test]

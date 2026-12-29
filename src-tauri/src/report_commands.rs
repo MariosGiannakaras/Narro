@@ -2,20 +2,23 @@ use crate::domain::ids::{ListId, SessionId, TaskId};
 use crate::domain::sessions::{SessionKind, SessionRecord, SessionSource};
 use crate::error::{CommandError, CommandResult};
 use crate::persistence;
-use crate::persistence::sessions::{
-    recent_closed_focus_breaks, SessionStoreError,
-};
 use crate::persistence::history_mutations::HistoryMutationError;
-use crate::persistence::history_undo::{create_with_undo, edit_with_undo, delete_with_undo, split_with_undo, move_with_undo, preview_history_move, HistoryMovePreview, HistoryUndoError, HistoryUndoReceipt};
+use crate::persistence::history_undo::{
+    create_with_undo, delete_with_undo, edit_with_undo, move_with_undo, preview_history_move,
+    split_with_undo, HistoryMovePreview, HistoryUndoError, HistoryUndoReceipt,
+};
+use crate::persistence::sessions::{recent_closed_focus_breaks, SessionStoreError};
 use crate::reporting::{
-    report_history_snapshot_scoped, report_overview_scoped, ReportClassification, ReportCompletedTaskRow, ReportCompletionTiming,
-    ReportCompletionTimingKind, ReportDailySeriesPoint, ReportDoneTaskInsight,
-    ReportHistorySnapshot, ReportOverview, ReportOverviewSummary, ReportProductiveSummary,
-    ReportPunctualitySummary, ReportRange, ReportSessionRow, ReportTimeByListRow, ReportingError,
+    report_history_snapshot_scoped, report_overview_scoped, ReportClassification,
+    ReportCompletedTaskRow, ReportCompletionTiming, ReportCompletionTimingKind,
+    ReportDailySeriesPoint, ReportDoneTaskInsight, ReportHistorySnapshot, ReportOverview,
+    ReportOverviewSummary, ReportProductiveSummary, ReportPunctualitySummary, ReportRange,
+    ReportSessionRow, ReportTimeByListRow, ReportingError,
 };
 use crate::session_reporting::{
-    load_sessions_report_scoped, load_task_sessions_detail, SessionsReportError, SessionsReportProjection,
-    SessionsReportRow, SessionsReportSummary, TaskSessionsDetailProjection,
+    load_sessions_report_scoped, load_task_sessions_detail, SessionsReportError,
+    SessionsReportProjection, SessionsReportRow, SessionsReportSummary,
+    TaskSessionsDetailProjection,
 };
 use rusqlite::Connection;
 use serde::Serialize;
@@ -127,29 +130,42 @@ pub struct ReportTimeBasisPayload {
 impl From<crate::reporting::ReportTimeBasis> for ReportTimeBasisPayload {
     fn from(value: crate::reporting::ReportTimeBasis) -> Self {
         Self {
-            sessions: value.sessions.into_iter().map(|row| ReportTimeSessionPayload {
-                session: row.session.into(),
-                original_source: row.history.original_source,
-                legacy: row.history.legacy,
-                start_in_range: row.start_in_range,
-                unallocated_seconds: row.history.unallocated_seconds.to_string(),
-                intervals: row.history.intervals.into_iter().map(|span| ReportTimeIntervalPayload {
-                    id: span.id.to_string(),
-                    started_at: span.started_at,
-                    ended_at: span.ended_at,
-                    elapsed_ms: span.elapsed_ms.map(|n| n.to_string()),
-                    credited_seconds: span.credited_seconds.to_string(),
-                    observed: span.observed,
-                }).collect(),
-            }).collect(),
-            adjustments: value.adjustments.into_iter().map(|row| ReportTimeAdjustmentPayload {
-                id: row.id.to_string(),
-                task_id: row.task_id.to_string(),
-                list_id: row.list_id.to_string(),
-                delta_seconds: row.delta_seconds,
-                occurred_at: row.occurred_at,
-                provenance: row.provenance,
-            }).collect(),
+            sessions: value
+                .sessions
+                .into_iter()
+                .map(|row| ReportTimeSessionPayload {
+                    session: row.session.into(),
+                    original_source: row.history.original_source,
+                    legacy: row.history.legacy,
+                    start_in_range: row.start_in_range,
+                    unallocated_seconds: row.history.unallocated_seconds.to_string(),
+                    intervals: row
+                        .history
+                        .intervals
+                        .into_iter()
+                        .map(|span| ReportTimeIntervalPayload {
+                            id: span.id.to_string(),
+                            started_at: span.started_at,
+                            ended_at: span.ended_at,
+                            elapsed_ms: span.elapsed_ms.map(|n| n.to_string()),
+                            credited_seconds: span.credited_seconds.to_string(),
+                            observed: span.observed,
+                        })
+                        .collect(),
+                })
+                .collect(),
+            adjustments: value
+                .adjustments
+                .into_iter()
+                .map(|row| ReportTimeAdjustmentPayload {
+                    id: row.id.to_string(),
+                    task_id: row.task_id.to_string(),
+                    list_id: row.list_id.to_string(),
+                    delta_seconds: row.delta_seconds,
+                    occurred_at: row.occurred_at,
+                    provenance: row.provenance,
+                })
+                .collect(),
         }
     }
 }
@@ -235,8 +251,10 @@ impl From<crate::reporting::ReportPeriodCredit> for ReportPeriodCreditPayload {
             observed_break_seconds: value.observed_break_seconds.to_string(),
             unallocated_break_seconds: value.unallocated_break_seconds.to_string(),
             adjustment_seconds: value.adjustment_seconds.to_string(),
-            corrected_work_seconds: value.corrected_work_seconds()
-                .map(|seconds| seconds.to_string()).unwrap_or_default(),
+            corrected_work_seconds: value
+                .corrected_work_seconds()
+                .map(|seconds| seconds.to_string())
+                .unwrap_or_default(),
         }
     }
 }
@@ -290,7 +308,9 @@ impl From<crate::reporting::ReportFocusPatterns> for ReportFocusPatternsPayload 
         Self {
             weekday_average_seconds: value.weekday_average_seconds,
             weekday_day_counts: value.weekday_day_counts.map(|count| count.to_string()),
-            observed_work_by_hour: value.observed_work_by_hour.map(|seconds| seconds.to_string()),
+            observed_work_by_hour: value
+                .observed_work_by_hour
+                .map(|seconds| seconds.to_string()),
             work_starts_by_hour: value.work_starts_by_hour.map(|count| count.to_string()),
         }
     }
@@ -318,14 +338,18 @@ impl From<crate::reporting::ReportActivityCalendar> for ReportActivityCalendarPa
     fn from(value: crate::reporting::ReportActivityCalendar) -> Self {
         Self {
             year: value.year,
-            days: value.days.into_iter().map(|day| ReportActivityDayPayload {
-                local_date: day.local_date,
-                work_seconds: day.work_seconds.to_string(),
-                completed_tasks: day.completed_tasks.to_string(),
-                work_starts: day.work_starts.to_string(),
-                habit_completed: day.habit_completed.to_string(),
-                habit_scheduled: day.habit_scheduled.to_string(),
-            }).collect(),
+            days: value
+                .days
+                .into_iter()
+                .map(|day| ReportActivityDayPayload {
+                    local_date: day.local_date,
+                    work_seconds: day.work_seconds.to_string(),
+                    completed_tasks: day.completed_tasks.to_string(),
+                    work_starts: day.work_starts.to_string(),
+                    habit_completed: day.habit_completed.to_string(),
+                    habit_scheduled: day.habit_scheduled.to_string(),
+                })
+                .collect(),
         }
     }
 }
@@ -462,21 +486,31 @@ pub struct TaskTimeHistoryPayload {
     pub adjustments: Vec<TaskHistoryAdjustmentPayload>,
 }
 
-fn history_row_payload(session: SessionRecord, history: crate::persistence::session_intervals::SessionIntervalHistory)
-    -> CommandResult<SessionHistoryRowPayload> {
-    let requires_continuous_replacement = crate::persistence::history_mutations::requires_continuous_replacement(&session, &history)
-        .map_err(map_history_mutation_error)?;
+fn history_row_payload(
+    session: SessionRecord,
+    history: crate::persistence::session_intervals::SessionIntervalHistory,
+) -> CommandResult<SessionHistoryRowPayload> {
+    let requires_continuous_replacement =
+        crate::persistence::history_mutations::requires_continuous_replacement(&session, &history)
+            .map_err(map_history_mutation_error)?;
     Ok(SessionHistoryRowPayload {
         session: session.into(),
         original_source: history.original_source,
         legacy: history.legacy,
         unallocated_seconds: history.unallocated_seconds.to_string(),
         requires_continuous_replacement,
-        intervals: history.intervals.into_iter().map(|span| ReportTimeIntervalPayload {
-            id: span.id.to_string(), started_at: span.started_at, ended_at: span.ended_at,
-            elapsed_ms: span.elapsed_ms.map(|n| n.to_string()), credited_seconds: span.credited_seconds.to_string(),
-            observed: span.observed,
-        }).collect(),
+        intervals: history
+            .intervals
+            .into_iter()
+            .map(|span| ReportTimeIntervalPayload {
+                id: span.id.to_string(),
+                started_at: span.started_at,
+                ended_at: span.ended_at,
+                elapsed_ms: span.elapsed_ms.map(|n| n.to_string()),
+                credited_seconds: span.credited_seconds.to_string(),
+                observed: span.observed,
+            })
+            .collect(),
     })
 }
 
@@ -667,7 +701,9 @@ impl From<SessionsReportRow> for ReportSessionsRowPayload {
         Self {
             session: value.session.into(),
             period_seconds: value.period_seconds.map(|seconds| seconds.to_string()),
-            unallocated_period_seconds: value.unallocated_period_seconds.map(|seconds| seconds.to_string()),
+            unallocated_period_seconds: value
+                .unallocated_period_seconds
+                .map(|seconds| seconds.to_string()),
             task_session_ordinal: value.task_session_ordinal.map(|value| value.to_string()),
         }
     }
@@ -747,7 +783,11 @@ fn sessions_csv(payload: &ReportSessionsPayload) -> String {
             csv_cell(&session.ended_at),
             csv_cell(&session.duration_seconds),
             csv_cell(session.source.as_str()),
-            csv_cell(row.period_seconds.as_deref().unwrap_or(&session.duration_seconds)),
+            csv_cell(
+                row.period_seconds
+                    .as_deref()
+                    .unwrap_or(&session.duration_seconds),
+            ),
             csv_cell(row.unallocated_period_seconds.as_deref().unwrap_or("")),
             csv_cell(session.task_id.as_deref().unwrap_or("")),
             csv_cell(session.list_id.as_deref().unwrap_or("")),
@@ -759,10 +799,18 @@ fn sessions_csv(payload: &ReportSessionsPayload) -> String {
     // Seconds for work and adjustment types for the corrected work total.
     for adjustment in &payload.adjustments {
         let values = [
-            csv_cell(""), csv_cell("adjustment"), csv_cell(""), csv_cell(""),
-            csv_cell(&adjustment.occurred_at), csv_cell(""), csv_cell(""),
-            csv_cell(&adjustment.provenance), csv_cell(&adjustment.delta_seconds),
-            csv_cell(""), csv_cell(&adjustment.task_id), csv_cell(&adjustment.list_id),
+            csv_cell(""),
+            csv_cell("adjustment"),
+            csv_cell(""),
+            csv_cell(""),
+            csv_cell(&adjustment.occurred_at),
+            csv_cell(""),
+            csv_cell(""),
+            csv_cell(&adjustment.provenance),
+            csv_cell(&adjustment.delta_seconds),
+            csv_cell(""),
+            csv_cell(&adjustment.task_id),
+            csv_cell(&adjustment.list_id),
         ];
         csv.push_str(&values.join(","));
         csv.push_str("\r\n");
@@ -979,10 +1027,18 @@ fn map_session_error(error: SessionStoreError) -> CommandError {
 fn map_history_mutation_error(error: HistoryMutationError) -> CommandError {
     match error {
         HistoryMutationError::Store(error) => map_session_error(error),
-        HistoryMutationError::InvalidDuration => CommandError::invalid_argument("durationSeconds", error.to_string()),
-        HistoryMutationError::Overlap { uncertain: true, .. } => CommandError::new("HISTORY_UNCERTAIN_OVERLAP", error.to_string()),
-        HistoryMutationError::Overlap { uncertain: false, .. } => CommandError::new("HISTORY_OVERLAP", error.to_string()),
-        HistoryMutationError::ReplaceUncertain(_) => CommandError::new("HISTORY_REPLACE_UNCERTAIN", error.to_string()),
+        HistoryMutationError::InvalidDuration => {
+            CommandError::invalid_argument("durationSeconds", error.to_string())
+        }
+        HistoryMutationError::Overlap {
+            uncertain: true, ..
+        } => CommandError::new("HISTORY_UNCERTAIN_OVERLAP", error.to_string()),
+        HistoryMutationError::Overlap {
+            uncertain: false, ..
+        } => CommandError::new("HISTORY_OVERLAP", error.to_string()),
+        HistoryMutationError::ReplaceUncertain(_) => {
+            CommandError::new("HISTORY_REPLACE_UNCERTAIN", error.to_string())
+        }
     }
 }
 
@@ -995,7 +1051,10 @@ pub async fn get_report_history(
     tag_ids: Option<Vec<String>>,
     folder_ids: Option<Vec<String>>,
 ) -> CommandResult<ReportHistoryPayload> {
-    let classification = ReportClassification { tag_ids: tag_ids.unwrap_or_default(), folder_ids: folder_ids.unwrap_or_default() };
+    let classification = ReportClassification {
+        tag_ids: tag_ids.unwrap_or_default(),
+        folder_ids: folder_ids.unwrap_or_default(),
+    };
     let range = ReportRange {
         start_at,
         end_at,
@@ -1003,7 +1062,8 @@ pub async fn get_report_history(
     };
     crate::blocking_read::read("REPORT_READ_FAILED", move || {
         let connection = app_database(&app_handle)?;
-        report_history_snapshot_scoped(&connection, range, classification).map(|(history,_)| history)
+        report_history_snapshot_scoped(&connection, range, classification)
+            .map(|(history, _)| history)
             .map(Into::into)
             .map_err(map_reporting_error)
     })
@@ -1020,7 +1080,10 @@ pub async fn get_report_overview(
     tag_ids: Option<Vec<String>>,
     folder_ids: Option<Vec<String>>,
 ) -> CommandResult<ReportOverviewPayload> {
-    let classification = ReportClassification { tag_ids: tag_ids.unwrap_or_default(), folder_ids: folder_ids.unwrap_or_default() };
+    let classification = ReportClassification {
+        tag_ids: tag_ids.unwrap_or_default(),
+        folder_ids: folder_ids.unwrap_or_default(),
+    };
     let range = ReportRange {
         start_at,
         end_at,
@@ -1097,7 +1160,10 @@ pub async fn get_report_sessions(
     tag_ids: Option<Vec<String>>,
     folder_ids: Option<Vec<String>>,
 ) -> CommandResult<ReportSessionsPayload> {
-    let classification = ReportClassification { tag_ids: tag_ids.unwrap_or_default(), folder_ids: folder_ids.unwrap_or_default() };
+    let classification = ReportClassification {
+        tag_ids: tag_ids.unwrap_or_default(),
+        folder_ids: folder_ids.unwrap_or_default(),
+    };
     let range = ReportRange {
         start_at,
         end_at,
@@ -1157,7 +1223,10 @@ pub async fn export_report_sessions_csv(
     tag_ids: Option<Vec<String>>,
     folder_ids: Option<Vec<String>>,
 ) -> CommandResult<ReportExportPayload> {
-    let classification = ReportClassification { tag_ids: tag_ids.unwrap_or_default(), folder_ids: folder_ids.unwrap_or_default() };
+    let classification = ReportClassification {
+        tag_ids: tag_ids.unwrap_or_default(),
+        folder_ids: folder_ids.unwrap_or_default(),
+    };
     let range = ReportRange {
         start_at,
         end_at,
@@ -1207,7 +1276,10 @@ pub async fn get_report_task_sessions(
 }
 
 #[tauri::command(rename_all = "camelCase")]
-pub async fn get_task_time_history(app_handle: tauri::AppHandle, task_id: String) -> CommandResult<TaskTimeHistoryPayload> {
+pub async fn get_task_time_history(
+    app_handle: tauri::AppHandle,
+    task_id: String,
+) -> CommandResult<TaskTimeHistoryPayload> {
     let task_id = parse_task_id(&task_id)?;
     crate::blocking_read::read("REPORT_READ_FAILED", move || {
         let conn = app_database(&app_handle)?;
@@ -1216,27 +1288,46 @@ pub async fn get_task_time_history(app_handle: tauri::AppHandle, task_id: String
         Ok(TaskTimeHistoryPayload {
             task_id: task_id.to_string(),
             time_taken_seconds: history.time_taken_seconds.to_string(),
-            sessions: history.sessions.into_iter().map(|row| history_row_payload(row.session, row.intervals)).collect::<CommandResult<Vec<_>>>()?,
-            adjustments: history.adjustments.into_iter().map(|row| TaskHistoryAdjustmentPayload {
-                id: row.id.to_string(), delta_seconds: row.delta_seconds().to_string(),
-                occurred_at: row.occurred_at, provenance: row.provenance,
-            }).collect(),
+            sessions: history
+                .sessions
+                .into_iter()
+                .map(|row| history_row_payload(row.session, row.intervals))
+                .collect::<CommandResult<Vec<_>>>()?,
+            adjustments: history
+                .adjustments
+                .into_iter()
+                .map(|row| TaskHistoryAdjustmentPayload {
+                    id: row.id.to_string(),
+                    delta_seconds: row.delta_seconds().to_string(),
+                    occurred_at: row.occurred_at,
+                    provenance: row.provenance,
+                })
+                .collect(),
         })
-    }).await
+    })
+    .await
 }
 
 #[tauri::command(rename_all = "camelCase")]
-pub async fn get_session_history(app_handle: tauri::AppHandle, session_id: String) -> CommandResult<SessionHistoryRowPayload> {
+pub async fn get_session_history(
+    app_handle: tauri::AppHandle,
+    session_id: String,
+) -> CommandResult<SessionHistoryRowPayload> {
     let id = parse_session_id(&session_id)?;
     crate::blocking_read::read("REPORT_READ_FAILED", move || {
         let conn = app_database(&app_handle)?;
-        let tx = conn.unchecked_transaction().map_err(|error| CommandError::new("REPORT_READ_FAILED", error.to_string()))?;
-        let session = crate::persistence::sessions::get_session(&tx, id).map_err(map_session_error)?;
+        let tx = conn
+            .unchecked_transaction()
+            .map_err(|error| CommandError::new("REPORT_READ_FAILED", error.to_string()))?;
+        let session =
+            crate::persistence::sessions::get_session(&tx, id).map_err(map_session_error)?;
         let history = crate::persistence::session_intervals::interval_history(&tx, &session)
             .map_err(|error| CommandError::new("REPORT_READ_FAILED", error.to_string()))?;
-        tx.commit().map_err(|error| CommandError::new("REPORT_READ_FAILED", error.to_string()))?;
+        tx.commit()
+            .map_err(|error| CommandError::new("REPORT_READ_FAILED", error.to_string()))?;
         history_row_payload(session, history)
-    }).await
+    })
+    .await
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -1259,18 +1350,30 @@ struct PublishedHistoryUndo {
 #[derive(Default)]
 pub struct HistoryUndoRegistry(std::sync::Mutex<Option<PublishedHistoryUndo>>);
 
-fn lock_history_undo(registry: &HistoryUndoRegistry)
-    -> CommandResult<std::sync::MutexGuard<'_, Option<PublishedHistoryUndo>>> {
-    registry.0.lock().map_err(|_| CommandError::new("HISTORY_UNDO_UNAVAILABLE", "History Undo is unavailable."))
+fn lock_history_undo(
+    registry: &HistoryUndoRegistry,
+) -> CommandResult<std::sync::MutexGuard<'_, Option<PublishedHistoryUndo>>> {
+    registry
+        .0
+        .lock()
+        .map_err(|_| CommandError::new("HISTORY_UNDO_UNAVAILABLE", "History Undo is unavailable."))
 }
 
-fn publish_history_undo(slot: &mut Option<PublishedHistoryUndo>, receipt: HistoryUndoReceipt, operation: &'static str) {
+fn publish_history_undo(
+    slot: &mut Option<PublishedHistoryUndo>,
+    receipt: HistoryUndoReceipt,
+    operation: &'static str,
+) {
     let notice = HistoryUndoNotice {
         token: SessionId::generate().to_string(),
         session_id: receipt.session_id().map(|id| id.to_string()),
         task_id: receipt.task_id().map(|id| id.to_string()),
         operation,
-        task_ids: receipt.affected_task_ids().into_iter().map(|id| id.to_string()).collect(),
+        task_ids: receipt
+            .affected_task_ids()
+            .into_iter()
+            .map(|id| id.to_string())
+            .collect(),
     };
     *slot = Some(PublishedHistoryUndo { notice, receipt });
 }
@@ -1286,8 +1389,13 @@ pub(crate) fn with_adjustment_undo<T>(
     // These existing metric commands run synchronously. Do not make them
     // wait on a Reports worker holding the registry across SQLite admission.
     let mut slot = registry.0.try_lock().map_err(|error| match error {
-        std::sync::TryLockError::WouldBlock => CommandError::new("HISTORY_UNDO_BUSY", "A history write is in progress. Try again."),
-        std::sync::TryLockError::Poisoned(_) => CommandError::new("HISTORY_UNDO_UNAVAILABLE", "History Undo is unavailable."),
+        std::sync::TryLockError::WouldBlock => CommandError::new(
+            "HISTORY_UNDO_BUSY",
+            "A history write is in progress. Try again.",
+        ),
+        std::sync::TryLockError::Poisoned(_) => {
+            CommandError::new("HISTORY_UNDO_UNAVAILABLE", "History Undo is unavailable.")
+        }
     })?;
     let (result, receipt) = operation()?;
     if let Some(receipt) = receipt {
@@ -1302,42 +1410,69 @@ fn map_history_undo_error(error: HistoryUndoError) -> CommandError {
     match error {
         HistoryUndoError::Mutation(error) => map_history_mutation_error(error),
         HistoryUndoError::Changed => CommandError::new("HISTORY_UNDO_STALE", error.to_string()),
-        HistoryUndoError::UnsafeRestore => CommandError::new("HISTORY_UNDO_CONFLICT", error.to_string()),
-        HistoryUndoError::InvalidOperation(_) => CommandError::new("HISTORY_INVALID_OPERATION", error.to_string()),
+        HistoryUndoError::UnsafeRestore => {
+            CommandError::new("HISTORY_UNDO_CONFLICT", error.to_string())
+        }
+        HistoryUndoError::InvalidOperation(_) => {
+            CommandError::new("HISTORY_INVALID_OPERATION", error.to_string())
+        }
     }
 }
 
-fn history_undo_for_token<'a>(slot: &'a Option<PublishedHistoryUndo>, token: &str)
-    -> CommandResult<&'a PublishedHistoryUndo> {
-    slot.as_ref().filter(|entry| entry.notice.token == token)
-        .ok_or_else(|| CommandError::new("HISTORY_UNDO_STALE", "This is no longer the latest history mutation."))
+fn history_undo_for_token<'a>(
+    slot: &'a Option<PublishedHistoryUndo>,
+    token: &str,
+) -> CommandResult<&'a PublishedHistoryUndo> {
+    slot.as_ref()
+        .filter(|entry| entry.notice.token == token)
+        .ok_or_else(|| {
+            CommandError::new(
+                "HISTORY_UNDO_STALE",
+                "This is no longer the latest history mutation.",
+            )
+        })
 }
 
 fn history_undo_conflict(error: &HistoryUndoError) -> bool {
-    matches!(error, HistoryUndoError::Changed | HistoryUndoError::UnsafeRestore
-        | HistoryUndoError::Mutation(HistoryMutationError::Overlap { .. })
-        | HistoryUndoError::Mutation(HistoryMutationError::Store(SessionStoreError::NotFound(_)
-            | SessionStoreError::TaskNotFound(_) | SessionStoreError::StaleVersion { .. }
-            | SessionStoreError::Sqlite(rusqlite::Error::QueryReturnedNoRows))))
+    matches!(
+        error,
+        HistoryUndoError::Changed
+            | HistoryUndoError::UnsafeRestore
+            | HistoryUndoError::Mutation(HistoryMutationError::Overlap { .. })
+            | HistoryUndoError::Mutation(HistoryMutationError::Store(
+                SessionStoreError::NotFound(_)
+                    | SessionStoreError::TaskNotFound(_)
+                    | SessionStoreError::StaleVersion { .. }
+                    | SessionStoreError::Sqlite(rusqlite::Error::QueryReturnedNoRows)
+            ))
+    )
 }
 
 #[tauri::command(rename_all = "camelCase")]
-pub async fn get_history_undo(app_handle: tauri::AppHandle) -> CommandResult<Option<HistoryUndoNotice>> {
+pub async fn get_history_undo(
+    app_handle: tauri::AppHandle,
+) -> CommandResult<Option<HistoryUndoNotice>> {
     run_manual_session_write(move || {
         let registry = app_handle.state::<HistoryUndoRegistry>();
         let slot = lock_history_undo(&registry)?;
         Ok(slot.as_ref().map(|entry| entry.notice.clone()))
-    }).await
+    })
+    .await
 }
 
 #[tauri::command(rename_all = "camelCase")]
-pub async fn undo_history_mutation(app_handle: tauri::AppHandle, token: String) -> CommandResult<()> {
+pub async fn undo_history_mutation(
+    app_handle: tauri::AppHandle,
+    token: String,
+) -> CommandResult<()> {
     run_manual_session_write(move || {
         let registry = app_handle.state::<HistoryUndoRegistry>();
         let mut slot = lock_history_undo(&registry)?;
         let entry = history_undo_for_token(&slot, &token)?;
         let mut connection = app_database(&app_handle)?;
-        let result = entry.receipt.undo(&mut connection, &chrono::Utc::now().to_rfc3339());
+        let result = entry
+            .receipt
+            .undo(&mut connection, &chrono::Utc::now().to_rfc3339());
         match result {
             Ok(()) => {
                 *slot = None;
@@ -1347,13 +1482,18 @@ pub async fn undo_history_mutation(app_handle: tauri::AppHandle, token: String) 
             }
             Err(error) => {
                 let retire = history_undo_conflict(&error);
-                if retire { *slot = None; }
+                if retire {
+                    *slot = None;
+                }
                 drop(slot);
-                if retire { invalidate_live_time_taken(&app_handle); }
+                if retire {
+                    invalidate_live_time_taken(&app_handle);
+                }
                 Err(map_history_undo_error(error))
             }
         }
-    }).await
+    })
+    .await
 }
 
 #[tauri::command(rename_all = "camelCase")]
@@ -1448,8 +1588,13 @@ pub async fn delete_report_session(
         let registry = app_handle.state::<HistoryUndoRegistry>();
         let mut slot = lock_history_undo(&registry)?;
         let mut connection = app_database(&app_handle)?;
-        let (session, receipt) = delete_with_undo(&mut connection, session_id, &expected_updated_at,
-            &chrono::Utc::now().to_rfc3339()).map_err(map_history_undo_error)?;
+        let (session, receipt) = delete_with_undo(
+            &mut connection,
+            session_id,
+            &expected_updated_at,
+            &chrono::Utc::now().to_rfc3339(),
+        )
+        .map_err(map_history_undo_error)?;
         publish_history_undo(&mut slot, receipt, "delete");
         drop(slot);
         invalidate_live_time_taken(&app_handle);
@@ -1458,12 +1603,18 @@ pub async fn delete_report_session(
     .await
 }
 
-#[derive(Debug,Serialize)]
-#[serde(rename_all="camelCase")]
-pub struct HistoryMoveTarget { task_id:String, title:String, list_title:String }
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HistoryMoveTarget {
+    task_id: String,
+    title: String,
+    list_title: String,
+}
 
-#[tauri::command(rename_all="camelCase")]
-pub async fn get_history_move_targets(app_handle:tauri::AppHandle)->CommandResult<Vec<HistoryMoveTarget>> {
+#[tauri::command(rename_all = "camelCase")]
+pub async fn get_history_move_targets(
+    app_handle: tauri::AppHandle,
+) -> CommandResult<Vec<HistoryMoveTarget>> {
     crate::blocking_read::read("REPORT_READ_FAILED",move||{
         let conn=app_database(&app_handle)?;
         let failure=|error:rusqlite::Error|CommandError::new("REPORT_READ_FAILED",error.to_string());
@@ -1474,45 +1625,98 @@ pub async fn get_history_move_targets(app_handle:tauri::AppHandle)->CommandResul
     }).await
 }
 
-#[tauri::command(rename_all="camelCase")]
-pub async fn preview_report_session_move(app_handle:tauri::AppHandle,session_id:String,expected_updated_at:String,destination_task_id:String)
-    ->CommandResult<HistoryMovePreview>
-{
-    let id=parse_session_id(&session_id)?;let destination=parse_task_id(&destination_task_id)?;
-    crate::blocking_read::read("REPORT_READ_FAILED",move||{
-        let conn=app_database(&app_handle)?;
-        preview_history_move(&conn,id,&expected_updated_at,destination).map_err(map_history_undo_error)
-    }).await
+#[tauri::command(rename_all = "camelCase")]
+pub async fn preview_report_session_move(
+    app_handle: tauri::AppHandle,
+    session_id: String,
+    expected_updated_at: String,
+    destination_task_id: String,
+) -> CommandResult<HistoryMovePreview> {
+    let id = parse_session_id(&session_id)?;
+    let destination = parse_task_id(&destination_task_id)?;
+    crate::blocking_read::read("REPORT_READ_FAILED", move || {
+        let conn = app_database(&app_handle)?;
+        preview_history_move(&conn, id, &expected_updated_at, destination)
+            .map_err(map_history_undo_error)
+    })
+    .await
 }
 
-#[tauri::command(rename_all="camelCase")]
-pub async fn split_report_session(app_handle:tauri::AppHandle,session_id:String,expected_updated_at:String,split_at:String)
-    ->CommandResult<ReportSessionMutationPayload>
-{
-    let id=parse_session_id(&session_id)?;
-    run_manual_session_write(move||{
-        let registry=app_handle.state::<HistoryUndoRegistry>();let mut slot=lock_history_undo(&registry)?;
-        let mut conn=app_database(&app_handle)?;
-        let (session,receipt)=split_with_undo(&mut conn,id,&expected_updated_at,&split_at,&chrono::Utc::now().to_rfc3339()).map_err(map_history_undo_error)?;
-        let mut payload:ReportSessionMutationPayload=session.into();
-        payload.affected_task_ids=Some(receipt.affected_task_ids().into_iter().map(|id|id.to_string()).collect());
-        publish_history_undo(&mut slot,receipt,"split");drop(slot);invalidate_live_time_taken(&app_handle);Ok(payload)
-    }).await
+#[tauri::command(rename_all = "camelCase")]
+pub async fn split_report_session(
+    app_handle: tauri::AppHandle,
+    session_id: String,
+    expected_updated_at: String,
+    split_at: String,
+) -> CommandResult<ReportSessionMutationPayload> {
+    let id = parse_session_id(&session_id)?;
+    run_manual_session_write(move || {
+        let registry = app_handle.state::<HistoryUndoRegistry>();
+        let mut slot = lock_history_undo(&registry)?;
+        let mut conn = app_database(&app_handle)?;
+        let (session, receipt) = split_with_undo(
+            &mut conn,
+            id,
+            &expected_updated_at,
+            &split_at,
+            &chrono::Utc::now().to_rfc3339(),
+        )
+        .map_err(map_history_undo_error)?;
+        let mut payload: ReportSessionMutationPayload = session.into();
+        payload.affected_task_ids = Some(
+            receipt
+                .affected_task_ids()
+                .into_iter()
+                .map(|id| id.to_string())
+                .collect(),
+        );
+        publish_history_undo(&mut slot, receipt, "split");
+        drop(slot);
+        invalidate_live_time_taken(&app_handle);
+        Ok(payload)
+    })
+    .await
 }
 
-#[tauri::command(rename_all="camelCase")]
-pub async fn move_report_session(app_handle:tauri::AppHandle,session_id:String,expected_updated_at:String,destination_task_id:String,
-    preview:HistoryMovePreview,confirm_floor:bool)->CommandResult<ReportSessionMutationPayload>
-{
-    let id=parse_session_id(&session_id)?;let destination=parse_task_id(&destination_task_id)?;
-    run_manual_session_write(move||{
-        let registry=app_handle.state::<HistoryUndoRegistry>();let mut slot=lock_history_undo(&registry)?;
-        let mut conn=app_database(&app_handle)?;
-        let (session,receipt)=move_with_undo(&mut conn,id,&expected_updated_at,destination,&preview,confirm_floor,&chrono::Utc::now().to_rfc3339()).map_err(map_history_undo_error)?;
-        let mut payload:ReportSessionMutationPayload=session.into();
-        payload.affected_task_ids=Some(receipt.affected_task_ids().into_iter().map(|id|id.to_string()).collect());
-        publish_history_undo(&mut slot,receipt,"move");drop(slot);invalidate_live_time_taken(&app_handle);Ok(payload)
-    }).await
+#[tauri::command(rename_all = "camelCase")]
+pub async fn move_report_session(
+    app_handle: tauri::AppHandle,
+    session_id: String,
+    expected_updated_at: String,
+    destination_task_id: String,
+    preview: HistoryMovePreview,
+    confirm_floor: bool,
+) -> CommandResult<ReportSessionMutationPayload> {
+    let id = parse_session_id(&session_id)?;
+    let destination = parse_task_id(&destination_task_id)?;
+    run_manual_session_write(move || {
+        let registry = app_handle.state::<HistoryUndoRegistry>();
+        let mut slot = lock_history_undo(&registry)?;
+        let mut conn = app_database(&app_handle)?;
+        let (session, receipt) = move_with_undo(
+            &mut conn,
+            id,
+            &expected_updated_at,
+            destination,
+            &preview,
+            confirm_floor,
+            &chrono::Utc::now().to_rfc3339(),
+        )
+        .map_err(map_history_undo_error)?;
+        let mut payload: ReportSessionMutationPayload = session.into();
+        payload.affected_task_ids = Some(
+            receipt
+                .affected_task_ids()
+                .into_iter()
+                .map(|id| id.to_string())
+                .collect(),
+        );
+        publish_history_undo(&mut slot, receipt, "move");
+        drop(slot);
+        invalidate_live_time_taken(&app_handle);
+        Ok(payload)
+    })
+    .await
 }
 
 fn invalidate_live_time_taken(app: &tauri::AppHandle) {
@@ -1533,33 +1737,64 @@ mod tests {
     #[test]
     fn latest_history_token_rejects_old_window_and_retains_new_receipt() {
         use crate::domain::{lists::NewListInput, model::PlanningLane, tasks::NewTaskInput};
-        use crate::persistence::{lists::create_list, tasks::create_task, run_migrations};
         use crate::persistence::task_time_taken_edit::set_non_live_task_time_taken_with_undo;
+        use crate::persistence::{lists::create_list, run_migrations, tasks::create_task};
         let t0 = "2026-09-04T10:00:00Z";
         let t1 = "2026-09-04T10:01:00Z";
         let t2 = "2026-09-04T10:02:00Z";
         let t3 = "2026-09-04T10:03:00Z";
         let mut conn = Connection::open_in_memory().unwrap();
         run_migrations(&mut conn).unwrap();
-        let list = create_list(&mut conn, NewListInput { title: "History".into(), color: None, icon_asset: None }, t0).unwrap();
-        let task = create_task(&mut conn, NewTaskInput {
-            list_id: list.id, title: "Task".into(), manual_lane: PlanningLane::Today, est_seconds: None,
-        }, t0).unwrap();
+        let list = create_list(
+            &mut conn,
+            NewListInput {
+                title: "History".into(),
+                color: None,
+                icon_asset: None,
+            },
+            t0,
+        )
+        .unwrap();
+        let task = create_task(
+            &mut conn,
+            NewTaskInput {
+                list_id: list.id,
+                title: "Task".into(),
+                manual_lane: PlanningLane::Today,
+                est_seconds: None,
+            },
+            t0,
+        )
+        .unwrap();
         let (session, receipt) = create_with_undo(&mut conn, task.id, t0, t1, 60, t1).unwrap();
         let mut slot = None;
         publish_history_undo(&mut slot, receipt, "add");
         let old = slot.as_ref().unwrap().notice.token.clone();
-        let (_, _, receipt) = set_non_live_task_time_taken_with_undo(&mut conn, task.id, list.id, 60, 75, t2).unwrap();
+        let (_, _, receipt) =
+            set_non_live_task_time_taken_with_undo(&mut conn, task.id, list.id, 60, 75, t2)
+                .unwrap();
         publish_history_undo(&mut slot, receipt.unwrap(), "adjustment");
         let latest = slot.as_ref().unwrap().notice.token.clone();
         assert_ne!(old, latest);
-        assert!(matches!(history_undo_for_token(&slot, &old), Err(error) if error.code == "HISTORY_UNDO_STALE"));
+        assert!(
+            matches!(history_undo_for_token(&slot, &old), Err(error) if error.code == "HISTORY_UNDO_STALE")
+        );
         assert_eq!(slot.as_ref().unwrap().notice.token, latest);
-        history_undo_for_token(&slot, &latest).unwrap().receipt.undo(&mut conn, t3).unwrap();
+        history_undo_for_token(&slot, &latest)
+            .unwrap()
+            .receipt
+            .undo(&mut conn, t3)
+            .unwrap();
         slot = None;
         assert!(history_undo_for_token(&slot, &latest).is_err());
-        assert_eq!(crate::persistence::sessions::get_session(&conn, session.id).unwrap(), session);
-        assert_eq!(crate::persistence::task_metadata::task_time_taken_seconds(&conn, task.id).unwrap(), 60);
+        assert_eq!(
+            crate::persistence::sessions::get_session(&conn, session.id).unwrap(),
+            session
+        );
+        assert_eq!(
+            crate::persistence::task_metadata::task_time_taken_seconds(&conn, task.id).unwrap(),
+            60
+        );
     }
 
     #[test]
@@ -1859,8 +2094,12 @@ mod tests {
             classification: Default::default(),
             period_credit: crate::reporting::ReportPeriodCredit::default().into(),
             adjustments: vec![ReportTimeAdjustmentPayload {
-                id: "1".into(), task_id: "task".into(), list_id: "list".into(),
-                delta_seconds: "-15".into(), occurred_at: "2026-09-30T12:00:00Z".into(), provenance: "manual".into(),
+                id: "1".into(),
+                task_id: "task".into(),
+                list_id: "list".into(),
+                delta_seconds: "-15".into(),
+                occurred_at: "2026-09-30T12:00:00Z".into(),
+                provenance: "manual".into(),
             }],
             summary: ReportSessionsSummaryPayload {
                 total_focus_seconds: "3600".into(),

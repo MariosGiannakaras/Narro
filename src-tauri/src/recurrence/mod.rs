@@ -2,8 +2,8 @@
 //!
 //! All creation paths share the same transaction and nominal identities.
 mod routine;
-pub use routine::{control_routine, next_local_date, RoutineAction};
 pub(crate) use routine::projected_dates;
+pub use routine::{control_routine, next_local_date, RoutineAction};
 
 use crate::domain::ids::{RecurrenceRuleId, TaskId};
 use crate::domain::model::{PlanningLane, RecurrenceUnit, ScheduleKind};
@@ -427,7 +427,8 @@ fn insert_occurrence_child(
             rule.id.to_string(),
             occurrence.local_date.as_str(),
             occurrence.local_time.as_deref(),
-            now, completion_source
+            now,
+            completion_source
         ],
     )?;
     Ok(child_id)
@@ -483,7 +484,12 @@ pub fn materialize_recurrence_week(
             continue;
         }
         report.created_child_ids.push(insert_occurrence_child(
-            &tx, &rule, &parent, occurrence, completion_source.as_deref(), now,
+            &tx,
+            &rule,
+            &parent,
+            occurrence,
+            completion_source.as_deref(),
+            now,
         )?);
     }
 

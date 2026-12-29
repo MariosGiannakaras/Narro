@@ -14,9 +14,8 @@ use crate::persistence::tasks::TaskStoreError;
 use crate::persistence::timer_runtime::{
     checkpoint_open_session_with_runtime, close_session_and_clear_runtime, load_runtime_checkpoint,
     open_focus_work_session_with_admission, open_rest_with_checkpoint,
-    replace_open_focus_session_with_checkpoint, replace_open_focus_session_with_admission,
-    TimerRuntimeStoreError, REST_CHECKPOINT_VERSION,
-    WORK_CHECKPOINT_VERSION,
+    replace_open_focus_session_with_admission, replace_open_focus_session_with_checkpoint,
+    TimerRuntimeStoreError, REST_CHECKPOINT_VERSION, WORK_CHECKPOINT_VERSION,
 };
 use chrono::DateTime;
 use rusqlite::{params, Connection, TransactionBehavior};
@@ -398,12 +397,17 @@ impl TimerRuntime {
         now_ms: u64,
         wall_time: &str,
     ) -> Result<TimerRuntimeSnapshot, TimerRuntimeError> {
-        self.start_task_with_admission(conn,task_id,mode,now_ms,wall_time,None)
+        self.start_task_with_admission(conn, task_id, mode, now_ms, wall_time, None)
     }
 
     pub(crate) fn start_task_with_admission(
-        &mut self, conn: &mut Connection, task_id: TaskId, mode: TimerMode,
-        now_ms: u64, wall_time: &str, admission: Option<&FocusQueueAdmission>,
+        &mut self,
+        conn: &mut Connection,
+        task_id: TaskId,
+        mode: TimerMode,
+        now_ms: u64,
+        wall_time: &str,
+        admission: Option<&FocusQueueAdmission>,
     ) -> Result<TimerRuntimeSnapshot, TimerRuntimeError> {
         if self.binding.is_some() {
             return Err(TimerRuntimeError::BindingMismatch);
@@ -412,7 +416,8 @@ impl TimerRuntime {
         let mut engine = self.engine.clone();
         let snapshot = engine.start_task(task_id, mode, now_ms)?;
         let payload = checkpoint_payload_for(&engine, 0, 0, now_ms)?;
-        let session = open_focus_work_session_with_admission(conn, task_id, wall_time, &payload, admission)?;
+        let session =
+            open_focus_work_session_with_admission(conn, task_id, wall_time, &payload, admission)?;
 
         self.engine = engine;
         self.binding = Some(SessionBinding::from_record(&session));
@@ -712,12 +717,17 @@ impl TimerRuntime {
         now_ms: u64,
         wall_time: &str,
     ) -> Result<PersistedTimerSwitch, TimerRuntimeError> {
-        self.switch_task_with_admission(conn,task_id,mode,now_ms,wall_time,None)
+        self.switch_task_with_admission(conn, task_id, mode, now_ms, wall_time, None)
     }
 
     pub(crate) fn switch_task_with_admission(
-        &mut self, conn: &mut Connection, task_id: TaskId, mode: TimerMode,
-        now_ms: u64, wall_time: &str, admission: Option<&FocusQueueAdmission>,
+        &mut self,
+        conn: &mut Connection,
+        task_id: TaskId,
+        mode: TimerMode,
+        now_ms: u64,
+        wall_time: &str,
+        admission: Option<&FocusQueueAdmission>,
     ) -> Result<PersistedTimerSwitch, TimerRuntimeError> {
         let current = self
             .binding
@@ -792,8 +802,13 @@ impl TimerRuntime {
         let current_duration = current_total
             .checked_sub(self.closed_work_seconds)
             .ok_or(TimerRuntimeError::DurationAccountingUnderflow)?;
-        let closed =
-            close_session_and_clear_runtime(conn, current.id, current_duration, exit.work_elapsed_ms, wall_time)?;
+        let closed = close_session_and_clear_runtime(
+            conn,
+            current.id,
+            current_duration,
+            exit.work_elapsed_ms,
+            wall_time,
+        )?;
 
         self.engine = engine;
         self.binding = None;
@@ -834,7 +849,13 @@ impl TimerRuntime {
                     .engine
                     .rest_elapsed(now_ms)
                     .ok_or(TimerRuntimeError::BindingMismatch)?;
-                close_session_and_clear_runtime(conn, current.id, seconds(elapsed), elapsed, wall_time)?;
+                close_session_and_clear_runtime(
+                    conn,
+                    current.id,
+                    seconds(elapsed),
+                    elapsed,
+                    wall_time,
+                )?;
                 next_binding = None;
                 checkpoint_written = true;
             }
@@ -1256,27 +1277,72 @@ mod live_estimate_tests {
         use crate::persistence::sessions::get_session;
         let (mut conn, _, task_id) = fixture(None);
         let mut runtime = TimerRuntime::new();
-        let start = runtime.start_task(&mut conn, task_id, TimerMode::CountUp, 0, "2026-09-10T23:59:50Z").unwrap();
+        let start = runtime
+            .start_task(
+                &mut conn,
+                task_id,
+                TimerMode::CountUp,
+                0,
+                "2026-09-10T23:59:50Z",
+            )
+            .unwrap();
         let id = start.open_session_id.unwrap();
-        runtime.pause(&mut conn, 5_000, "2026-09-10T23:59:55Z").unwrap();
-        runtime.resume(&mut conn, 15_000, "2026-09-11T00:00:05Z").unwrap();
-        runtime.checkpoint(&mut conn, 20_000, "2026-09-11T00:00:10Z").unwrap();
+        runtime
+            .pause(&mut conn, 5_000, "2026-09-10T23:59:55Z")
+            .unwrap();
+        runtime
+            .resume(&mut conn, 15_000, "2026-09-11T00:00:05Z")
+            .unwrap();
+        runtime
+            .checkpoint(&mut conn, 20_000, "2026-09-11T00:00:10Z")
+            .unwrap();
         // Five credited seconds across a sixty-second wall gap cannot be
         // assigned to a specific portion of that gap.
-        runtime.checkpoint(&mut conn, 25_000, "2026-09-11T00:01:10Z").unwrap();
+        runtime
+            .checkpoint(&mut conn, 25_000, "2026-09-11T00:01:10Z")
+            .unwrap();
         let saved = interval_history(&conn, &get_session(&conn, id).unwrap()).unwrap();
         assert_eq!(saved.unallocated_seconds, 5);
         assert_eq!(saved.intervals.iter().filter(|row| row.observed).count(), 2);
-        assert_eq!(saved.intervals.iter().map(|row| row.credited_seconds).sum::<u64>(), 15);
+        assert_eq!(
+            saved
+                .intervals
+                .iter()
+                .map(|row| row.credited_seconds)
+                .sum::<u64>(),
+            15
+        );
         let mut recovered = TimerRuntime::recover(&mut conn, 0, "2026-09-11T00:02:10Z").unwrap();
-        assert_eq!(interval_history(&conn, &get_session(&conn, id).unwrap()).unwrap(), saved);
-        recovered.resume(&mut conn, 0, "2026-09-11T00:02:10Z").unwrap();
-        let closed = recovered.skip_task(&mut conn, 1_000, "2026-09-11T00:02:11Z").unwrap().closed_session;
+        assert_eq!(
+            interval_history(&conn, &get_session(&conn, id).unwrap()).unwrap(),
+            saved
+        );
+        recovered
+            .resume(&mut conn, 0, "2026-09-11T00:02:10Z")
+            .unwrap();
+        let closed = recovered
+            .skip_task(&mut conn, 1_000, "2026-09-11T00:02:11Z")
+            .unwrap()
+            .closed_session;
         let final_history = interval_history(&conn, &closed).unwrap();
         assert_eq!(closed.duration_seconds, 16);
         assert_eq!(final_history.unallocated_seconds, 5);
-        assert_eq!(final_history.intervals.iter().filter(|row| row.observed).count(), 3);
-        assert_eq!(final_history.intervals.iter().map(|row| row.credited_seconds).sum::<u64>(), 16);
+        assert_eq!(
+            final_history
+                .intervals
+                .iter()
+                .filter(|row| row.observed)
+                .count(),
+            3
+        );
+        assert_eq!(
+            final_history
+                .intervals
+                .iter()
+                .map(|row| row.credited_seconds)
+                .sum::<u64>(),
+            16
+        );
         assert_eq!(final_history.original_source, "focus");
     }
 
@@ -1286,13 +1352,27 @@ mod live_estimate_tests {
         for duration in [0u64, 1, 59, 60] {
             let (mut conn, _, task_id) = fixture(None);
             let mut runtime = TimerRuntime::new();
-            runtime.start_task(&mut conn, task_id, TimerMode::CountUp, 0, T0).unwrap();
-            let end = (DateTime::parse_from_rfc3339(T0).unwrap() + chrono::Duration::seconds(duration as i64)).to_rfc3339();
-            let closed = runtime.skip_task(&mut conn, duration * 1000, &end).unwrap().closed_session;
+            runtime
+                .start_task(&mut conn, task_id, TimerMode::CountUp, 0, T0)
+                .unwrap();
+            let end = (DateTime::parse_from_rfc3339(T0).unwrap()
+                + chrono::Duration::seconds(duration as i64))
+            .to_rfc3339();
+            let closed = runtime
+                .skip_task(&mut conn, duration * 1000, &end)
+                .unwrap()
+                .closed_session;
             let history = interval_history(&conn, &closed).unwrap();
             assert_eq!(closed.duration_seconds, duration);
             assert_eq!(history.unallocated_seconds, 0);
-            assert_eq!(history.intervals.iter().map(|row| row.credited_seconds).sum::<u64>(), duration);
+            assert_eq!(
+                history
+                    .intervals
+                    .iter()
+                    .map(|row| row.credited_seconds)
+                    .sum::<u64>(),
+                duration
+            );
             assert_eq!(history.intervals.is_empty(), duration == 0);
         }
     }

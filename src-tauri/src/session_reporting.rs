@@ -4,7 +4,9 @@ use crate::persistence::lists::{get_list, ListStoreError};
 use crate::persistence::sessions::{sessions_for_task, SessionStoreError};
 use crate::persistence::tasks::{get_task, TaskStoreError};
 use crate::reporting::{
-    report_history_snapshot_scoped, ReportClassification, ReportClassificationOptions, ReportHistorySnapshot, ReportPeriodCredit, ReportRange, ReportSessionRow, ReportTimeAdjustment, ReportingError,
+    report_history_snapshot_scoped, ReportClassification, ReportClassificationOptions,
+    ReportHistorySnapshot, ReportPeriodCredit, ReportRange, ReportSessionRow, ReportTimeAdjustment,
+    ReportingError,
 };
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
@@ -121,7 +123,10 @@ fn closed_work_ordinals(
     for task_id in ordered_task_ids {
         let mut ordinal = 0_u64;
         for session in sessions_for_task(conn, task_id)? {
-            if session.kind != SessionKind::Work || session.ended_at.is_none() || session.duration_seconds == 0 {
+            if session.kind != SessionKind::Work
+                || session.ended_at.is_none()
+                || session.duration_seconds == 0
+            {
                 continue;
             }
             ordinal = ordinal
@@ -157,7 +162,9 @@ pub fn project_sessions_report(
     let mut rows = Vec::with_capacity(credits.len());
 
     for (session, credit) in credits {
-        let period_seconds = credit.observed_seconds.checked_add(credit.unallocated_seconds)
+        let period_seconds = credit
+            .observed_seconds
+            .checked_add(credit.unallocated_seconds)
             .ok_or(SessionsReportError::DurationOverflow)?;
         match session.kind {
             SessionKind::Work => {
@@ -219,12 +226,20 @@ pub fn load_sessions_report(
     range: ReportRange,
     show_break_sessions: bool,
 ) -> Result<SessionsReportProjection, SessionsReportError> {
-    load_sessions_report_scoped(conn,range,show_break_sessions,ReportClassification::default())
+    load_sessions_report_scoped(
+        conn,
+        range,
+        show_break_sessions,
+        ReportClassification::default(),
+    )
 }
-pub fn load_sessions_report_scoped(conn: &Connection, range: ReportRange, show_break_sessions: bool, classification: ReportClassification)
-    -> Result<SessionsReportProjection,SessionsReportError>
-{
-    let (history,options) = report_history_snapshot_scoped(conn,range,classification)?;
+pub fn load_sessions_report_scoped(
+    conn: &Connection,
+    range: ReportRange,
+    show_break_sessions: bool,
+    classification: ReportClassification,
+) -> Result<SessionsReportProjection, SessionsReportError> {
+    let (history, options) = report_history_snapshot_scoped(conn, range, classification)?;
     let mut task_ids = HashSet::new();
     for (session, _) in history.period_session_rows()? {
         if session.kind == SessionKind::Work {
@@ -344,16 +359,20 @@ mod tests {
     fn history(sessions: Vec<ReportSessionRow>) -> ReportHistorySnapshot {
         ReportHistorySnapshot {
             time_basis: crate::reporting::ReportTimeBasis {
-                sessions: sessions.iter().cloned().map(|session| crate::reporting::ReportTimeSession {
-                    history: crate::persistence::session_intervals::SessionIntervalHistory {
-                        original_source: "unknown".into(),
-                        legacy: true,
-                        intervals: vec![],
-                        unallocated_seconds: session.duration_seconds,
-                    },
-                    session,
-                    start_in_range: true,
-                }).collect(),
+                sessions: sessions
+                    .iter()
+                    .cloned()
+                    .map(|session| crate::reporting::ReportTimeSession {
+                        history: crate::persistence::session_intervals::SessionIntervalHistory {
+                            original_source: "unknown".into(),
+                            legacy: true,
+                            intervals: vec![],
+                            unallocated_seconds: session.duration_seconds,
+                        },
+                        session,
+                        start_in_range: true,
+                    })
+                    .collect(),
                 adjustments: vec![],
             },
             range: ReportRange {
