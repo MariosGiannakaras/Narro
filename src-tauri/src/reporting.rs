@@ -326,6 +326,7 @@ fn focus_patterns(attribution: &ReportPeriodAttribution) -> Result<ReportFocusPa
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ReportOverview {
+    pub activity_calendar: Option<ReportActivityCalendar>,
     pub period_credit: ReportPeriodCredit,
     pub focus_patterns: ReportFocusPatterns,
     pub planning_accuracy: ReportPlanningAccuracy,
@@ -772,13 +773,21 @@ pub fn report_history_snapshot(
     conn: &Connection,
     range: ReportRange,
 ) -> Result<ReportHistorySnapshot, ReportingError> {
-    let validated = validate_range(&range)?;
-    // Read the three related projections from a single SQLite snapshot.
     let tx = conn.unchecked_transaction()?;
-    let (sessions, time_sessions) = report_sessions(&tx, &range, &validated)?;
-    let completed_tasks = report_completed_tasks(&tx, &range, &validated)?;
-    let adjustments = report_adjustments(&tx, &range, &validated)?;
+    let history = read_report_history(&tx, range)?;
     tx.commit()?;
+    Ok(history)
+}
+
+// A caller may read multiple projections inside the same SQLite snapshot.
+fn read_report_history(
+    conn: &Connection,
+    range: ReportRange,
+) -> Result<ReportHistorySnapshot, ReportingError> {
+    let validated = validate_range(&range)?;
+    let (sessions, time_sessions) = report_sessions(conn, &range, &validated)?;
+    let completed_tasks = report_completed_tasks(conn, &range, &validated)?;
+    let adjustments = report_adjustments(conn, &range, &validated)?;
     Ok(ReportHistorySnapshot {
         range,
         sessions,
@@ -1235,6 +1244,7 @@ pub fn overview_from_history(
         .ok_or(ReportingError::AggregationOverflow)?;
 
     Ok(ReportOverview {
+        activity_calendar: None,
         period_credit,
         focus_patterns,
         planning_accuracy: planning_accuracy(&history.completed_tasks)?,
@@ -1263,13 +1273,108 @@ pub fn overview_from_history(
     })
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReportActivityDay {
+    pub local_date: String,
+    pub work_seconds: u64,
+    pub completed_tasks: u64,
+    pub work_starts: u64,
+    pub habit_completed: u64,
+    pub habit_scheduled: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReportActivityCalendar {
+    pub year: i32,
+    pub days: Vec<ReportActivityDay>,
+}
+
+/// The calendar shows the full local year containing the last selected day.
+/// Its list scope is the same as the main report. Habit periods retain their
+/// original scheduled day, goal and completion rule even after retirement.
+fn activity_calendar(
+    conn: &Connection,
+    selected: &ReportRange,
+    display_timezone: &str,
+) -> Result<ReportActivityCalendar, ReportingError> {
+    let timezone = resolve_report_timezone(display_timezone)?;
+    let validated = validate_range(selected)?;
+    let last = validated.end.checked_sub_signed(chrono::Duration::nanoseconds(1))
+        .ok_or(ReportingError::EmptyOrReversedRange)?;
+    let date = timezone.to_datetime(report_instant(last)?).date().to_string();
+    let year = NaiveDate::parse_from_str(&date, "%Y-%m-%d")
+        .map_err(|_| ReportingError::TimezoneConversionFailed(date))?.year();
+    let first = NaiveDate::from_ymd_opt(year, 1, 1)
+        .ok_or(ReportingError::DailySeriesRangeTooLong)?;
+    let next = NaiveDate::from_ymd_opt(year + 1, 1, 1)
+        .ok_or(ReportingError::DailySeriesRangeTooLong)?;
+    let day_start = |day| crate::scheduling::day_start(day, display_timezone)
+        .map(|instant| instant.to_string())
+        .map_err(|_| ReportingError::TimezoneConversionFailed(display_timezone.into()));
+    let annual = read_report_history(conn, ReportRange {
+        start_at: day_start(first)?,
+        end_at: day_start(next)?,
+        list_ids: selected.list_ids.clone(),
+    })?;
+    let attribution = annual.period_attribution(display_timezone)?;
+    let mut days = BTreeMap::new();
+    for (local_date, day) in attribution.days {
+        days.insert(local_date.clone(), ReportActivityDay {
+            local_date,
+            work_seconds: day.credit.recorded_work_seconds()?,
+            completed_tasks: 0,
+            work_starts: day.work_starts,
+            habit_completed: 0,
+            habit_scheduled: 0,
+        });
+    }
+    for task in annual.completed_tasks {
+        let bucket = local_session_bucket(&task.completed_at, &timezone)?;
+        if let Some(day) = days.get_mut(&bucket.date) {
+            checked_aggregate_add(&mut day.completed_tasks, 1)?;
+        }
+    }
+
+    // Same completion rule as Habit check-in: count uses checked;
+    // duration uses max(checked, recorded work), never manual corrections.
+    // No synthetic slots are generated and no historic target is replaced.
+    let mut statement = conn.prepare(
+        "SELECT p.day,h.list_id,p.target,p.checked,p.unit,
+                COALESCE((SELECT SUM(s.duration_seconds) FROM sessions s
+                          WHERE s.task_id=p.task_id AND s.kind='work'),0)
+         FROM habit_periods p JOIN habits h ON h.id=p.habit_id
+         WHERE p.day>=?1 AND p.day<?2 ORDER BY p.day,p.habit_id,p.slot"
+    )?;
+    let rows = statement.query_map(rusqlite::params![first.to_string(), next.to_string()], |row| {
+        Ok((row.get::<_,String>(0)?, row.get::<_,String>(1)?,
+            row.get::<_,i64>(2)?, row.get::<_,i64>(3)?, row.get::<_,String>(4)?, row.get::<_,i64>(5)?))
+    })?;
+    for row in rows {
+        let (date, list, target, checked, unit, work) = row?;
+        if !selected.includes_list(Some(parse_list_id(list)?)) { continue; }
+        if let Some(day) = days.get_mut(&date) {
+            checked_aggregate_add(&mut day.habit_scheduled, 1)?;
+            let progress = if unit == "seconds" { checked.max(work) } else { checked };
+            if progress >= target {
+                checked_aggregate_add(&mut day.habit_completed, 1)?;
+            }
+        }
+    }
+    Ok(ReportActivityCalendar { year, days: days.into_values().collect() })
+}
+
 pub fn report_overview(
     conn: &Connection,
     range: ReportRange,
     display_timezone: &str,
 ) -> Result<ReportOverview, ReportingError> {
-    let history = report_history_snapshot(conn, range)?;
-    overview_from_history(&history, display_timezone)
+    // All report sections, including annual activity, see one read snapshot.
+    let tx = conn.unchecked_transaction()?;
+    let history = read_report_history(&tx, range)?;
+    let mut overview = overview_from_history(&history, display_timezone)?;
+    overview.activity_calendar = Some(activity_calendar(&tx, &history.range, display_timezone)?);
+    tx.commit()?;
+    Ok(overview)
 }
 
 #[cfg(test)]
@@ -1942,6 +2047,43 @@ mod tests {
         assert_eq!(sessions.rows[0].period_seconds, Some(10));
         assert_eq!(sessions.adjustments.len(), 1);
         assert!(!history.time_basis.sessions.iter().any(|row| row.session.id == zero.id));
+    }
+
+    #[test]
+    fn annual_activity_preserves_local_year_list_scope_and_historic_habit_goals() {
+        use crate::persistence::sessions::create_manual_work_session;
+        let mut conn = migrated();
+        let list = create_test_list(&mut conn, "Annual");
+        let other = create_test_list(&mut conn, "Other");
+        let task = create_test_task(&mut conn, list, "Crossing", Some(60));
+        let habit_task = create_test_task(&mut conn, list, "Habit duration", None);
+        let excluded = create_test_task(&mut conn, other, "Other list", None);
+        // Athens local midnight at the start of leap year 2028.
+        create_manual_work_session(&mut conn, task, "2027-12-31T21:59:50Z",
+            "2027-12-31T22:00:10Z", 20, "2028-01-01T10:00:00Z").unwrap();
+        create_manual_work_session(&mut conn, habit_task, "2028-01-01T09:00:00Z",
+            "2028-01-01T09:01:00Z", 60, "2028-01-01T10:00:00Z").unwrap();
+        create_manual_work_session(&mut conn, excluded, "2028-01-01T10:00:00Z",
+            "2028-01-01T10:01:00Z", 60, "2028-01-01T11:00:00Z").unwrap();
+        conn.execute("UPDATE tasks SET completed_at='2028-01-01T10:00:00Z' WHERE id=?1", [task.to_string()]).unwrap();
+        conn.execute("INSERT INTO habits(id,list_id,name,config,deleted,next_day) VALUES('retired',?1,'Habit','{}',1,'2028-01-02')", [list.to_string()]).unwrap();
+        conn.execute("INSERT INTO habit_periods(habit_id,day,slot,timezone,name,label,unit,target,timer,in_focus,on_calendar,task_id,checked)
+            VALUES('retired','2028-01-01','09:00','Europe/Athens','Old goal','','seconds',60,1,0,0,?1,0),
+                  ('retired','2028-01-01','10:00','Europe/Athens','Old goal','','count',2,0,0,0,NULL,1)", [habit_task.to_string()]).unwrap();
+        let result = report_overview(&conn, ReportRange {
+            start_at: "2027-12-31T22:00:00Z".into(),
+            end_at: "2028-01-01T22:00:00Z".into(), list_ids: vec![list],
+        }, "Europe/Athens").unwrap();
+        let calendar = result.activity_calendar.unwrap();
+        assert_eq!(calendar.year, 2028);
+        assert_eq!(calendar.days.len(), 366);
+        assert_eq!(calendar.days[0], ReportActivityDay {
+            local_date: "2028-01-01".into(), work_seconds: 70, completed_tasks: 1,
+            work_starts: 1, habit_completed: 1, habit_scheduled: 2,
+        });
+        assert_eq!(calendar.days.last().unwrap().local_date, "2028-12-31");
+        assert_eq!(calendar.days[1].habit_scheduled, 0);
+        assert_eq!(calendar.days[1].work_seconds, 0);
     }
 
     #[test]

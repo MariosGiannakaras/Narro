@@ -47,6 +47,14 @@ const pdfDayCount = Number(params.get("pdfDays"));
 const canonicalFixture = params.get("period") === "canonical";
 const fixtureCredit = { observedWorkSeconds: "110", unallocatedWorkSeconds: "20",
   adjustmentSeconds: "-15", correctedWorkSeconds: "115", observedBreakSeconds: "30", unallocatedBreakSeconds: "0" };
+const fixtureActivity = {
+  year: 2028,
+  days: Array.from({ length: 366 }, (_, index) => ({
+    localDate: new Date(Date.UTC(2028, 0, index + 1)).toISOString().slice(0, 10),
+    workSeconds: index === 0 ? "110" : "0", completedTasks: index === 0 ? "2" : "0",
+    workStarts: index === 0 ? "1" : "0", habitCompleted: index === 0 ? "1" : "0", habitScheduled: index === 0 ? "2" : "0",
+  })),
+};
 const fixturePatterns = {
   weekdayAverageSeconds: [0, 40, 90, null, null, null, null],
   weekdayDayCounts: ["1", "1", "1", "0", "0", "0", "0"],
@@ -490,6 +498,8 @@ flushSync(() => {
         periodCredit={canonicalFixture || [8, 31, 61, 91].includes(pdfDayCount) ? fixtureCredit : undefined}
         dailyCredits={canonicalFixture || [8, 31, 61, 91].includes(pdfDayCount) ? [{ date: "2026-09-30", credit: fixtureCredit }] : undefined}
         focusPatterns={canonicalFixture || [8, 31, 61, 91].includes(pdfDayCount) ? fixturePatterns : undefined}
+        activityCalendar={canonicalFixture || [8, 31, 61, 91].includes(pdfDayCount) ? fixtureActivity : undefined}
+        onOpenActivityDay={date => { document.documentElement.dataset.reportActivitySelectedDay = date; }}
         planningAccuracy={mode === "overview" && new URLSearchParams(location.search).get("accuracy") === "empty"
           ? { earlyCount: "0", withinCount: "0", lateCount: "0", eligibleCount: "0", excludedCount: "2" }
           : { earlyCount: "1", withinCount: "3", lateCount: "1", eligibleCount: "5", excludedCount: "2" }}
@@ -531,6 +541,15 @@ const markReady = () => {
     }
     const patterns = document.querySelector<HTMLElement>('[data-report-focus-patterns="true"]');
     if (!mode.startsWith("sessions-")) {
+      const activity = document.querySelector<HTMLElement>('[data-report-activity-calendar="true"]');
+      requireFixture(activity?.querySelectorAll('[data-report-activity-day]').length === 366, "Activity Calendar lost a leap-year day.");
+      const habitMode = activity?.querySelector<HTMLButtonElement>('[data-report-activity-mode="habits"]');
+      requireFixture(habitMode, "Activity Calendar Habit mode is missing.");
+      flushSync(() => habitMode!.click());
+      const firstDay = activity?.querySelector<HTMLButtonElement>('[data-report-activity-day="2028-01-01"]');
+      requireFixture(firstDay?.getAttribute("aria-label")?.includes("1 of 2") && firstDay?.dataset.level === "2", "Habit consistency intensity or accessible detail is incorrect.");
+      firstDay!.click();
+      requireFixture(document.documentElement.dataset.reportActivitySelectedDay === "2028-01-01", "Activity Calendar day navigation failed.");
       requireFixture(patterns?.querySelectorAll('[data-report-focus-hour]').length === 24, "Focus Patterns hourly buckets are missing.");
       requireFixture(patterns?.querySelector('[data-report-focus-hour="9"]')?.textContent?.includes("35 s"), "Observed-hour duration is missing.");
       const starts = patterns?.querySelector<HTMLButtonElement>('[data-report-focus-mode="starts"]');

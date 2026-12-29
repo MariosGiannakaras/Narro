@@ -49,6 +49,7 @@ type ReportsOverviewProps = {
   filters: ReportFilters;
   onBack?: () => void;
   onOpenSessions?: () => void;
+  onOpenActivityDay?: (date: string) => void;
 };
 
 type DraftRangeState = {
@@ -139,7 +140,7 @@ function doneTaskPresentation(
   });
 }
 
-export function ReportsOverview({ filters, onBack, onOpenSessions }: ReportsOverviewProps) {
+export function ReportsOverview({ filters, onBack, onOpenSessions, onOpenActivityDay }: ReportsOverviewProps) {
   const locale = resolvedLocale();
   const preferences = usePreferenceSettingsProjection();
   const [home, setHome] = useState<HomeSnapshot | null>(null);
@@ -464,6 +465,8 @@ export function ReportsOverview({ filters, onBack, onOpenSessions }: ReportsOver
         planningAccuracy={overviewForCurrentRequest.planningAccuracy}
         periodCredit={overviewForCurrentRequest.periodCredit}
         focusPatterns={overviewForCurrentRequest.focusPatterns}
+        activityCalendar={overviewForCurrentRequest.activityCalendar}
+        onOpenActivityDay={onOpenActivityDay}
         dailyCredits={overviewForCurrentRequest.dailySeries.map(day => ({ date: day.localDate, credit: day.periodCredit }))}
         chartDays={overviewForCurrentRequest.dailySeries.map((day) => ({
           id: day.localDate,

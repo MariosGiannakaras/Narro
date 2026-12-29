@@ -296,9 +296,44 @@ impl From<crate::reporting::ReportFocusPatterns> for ReportFocusPatternsPayload 
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReportActivityDayPayload {
+    pub local_date: String,
+    pub work_seconds: String,
+    pub completed_tasks: String,
+    pub work_starts: String,
+    pub habit_completed: String,
+    pub habit_scheduled: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReportActivityCalendarPayload {
+    pub year: i32,
+    pub days: Vec<ReportActivityDayPayload>,
+}
+
+impl From<crate::reporting::ReportActivityCalendar> for ReportActivityCalendarPayload {
+    fn from(value: crate::reporting::ReportActivityCalendar) -> Self {
+        Self {
+            year: value.year,
+            days: value.days.into_iter().map(|day| ReportActivityDayPayload {
+                local_date: day.local_date,
+                work_seconds: day.work_seconds.to_string(),
+                completed_tasks: day.completed_tasks.to_string(),
+                work_starts: day.work_starts.to_string(),
+                habit_completed: day.habit_completed.to_string(),
+                habit_scheduled: day.habit_scheduled.to_string(),
+            }).collect(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ReportOverviewPayload {
+    pub activity_calendar: Option<ReportActivityCalendarPayload>,
     pub period_credit: ReportPeriodCreditPayload,
     pub focus_patterns: ReportFocusPatternsPayload,
     pub planning_accuracy: ReportPlanningAccuracyPayload,
@@ -564,6 +599,7 @@ impl From<ReportPunctualitySummary> for ReportPunctualitySummaryPayload {
 impl From<ReportOverview> for ReportOverviewPayload {
     fn from(value: ReportOverview) -> Self {
         Self {
+            activity_calendar: value.activity_calendar.map(Into::into),
             period_credit: value.period_credit.into(),
             focus_patterns: value.focus_patterns.into(),
             planning_accuracy: value.planning_accuracy.into(),

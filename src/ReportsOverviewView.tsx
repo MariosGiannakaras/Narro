@@ -5,7 +5,8 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type 
 import { ReportListBadges } from "./ReportListBadges";
 import { Menu, MenuItem } from "./overlayPrimitives";
 import type { ReportChartPreset } from "./reportChartSeriesPreset";
-import type { ReportPlanningAccuracy, ReportPeriodCredit, ReportFocusPatterns } from "./reportsApi";
+import type { ReportPlanningAccuracy, ReportPeriodCredit, ReportFocusPatterns, ReportActivityCalendar } from "./reportsApi";
+import { ActivityCalendarPanel } from "./ActivityCalendarPanel";
 import { FocusPatternsPanel } from "./FocusPatternsPanel";
 import { ReportPeriodBreakdown } from "./ReportPeriodBreakdown";
 import type { ReportDatePreset } from "./reportOverviewPresentation";
@@ -80,6 +81,8 @@ export type ReportsOverviewViewProps = {
   planningAccuracy?: ReportPlanningAccuracy;
   periodCredit?: ReportPeriodCredit;
   focusPatterns?: ReportFocusPatterns;
+  activityCalendar?: ReportActivityCalendar | null;
+  onOpenActivityDay?: (date: string) => void;
   dailyCredits?: { date: string; credit?: ReportPeriodCredit }[];
   chartDays: ReportsChartDay[];
   productive: ReportsProductiveSummary;
@@ -462,6 +465,8 @@ export function ReportsOverviewView({
   planningAccuracy,
   periodCredit,
   focusPatterns,
+  activityCalendar,
+  onOpenActivityDay,
   dailyCredits,
   chartDays,
   productive,
@@ -675,6 +680,8 @@ export function ReportsOverviewView({
         onToggleSeries={onToggleChartSeries}
         onSelectPreset={onSelectChartPreset}
       />
+
+      {activityCalendar ? <ActivityCalendarPanel calendar={activityCalendar} onOpenDay={onOpenActivityDay} /> : null}
 
       <div className="reports-overview__productive-grid" data-report-productive-cards="true">
         {[

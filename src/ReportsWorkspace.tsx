@@ -30,10 +30,25 @@ export function ReportsWorkspace({ onBack, historyRequest, onHistoryRequestConsu
   useEffect(() => { if (historyRequest) setTab("sessions"); }, [historyRequest]);
 
   const filters = useReportFilters();
+  // Calendar drill-down owns a temporary Sessions date scope. Other filters
+  // are shared; returning to Overview restores its original applied period.
+  const [drillRange, setDrillRange] = useState<ReportDateRange | null>(null);
+  const sessionsFilters = drillRange === null ? filters : {
+    ...filters, appliedRange: drillRange, setAppliedRange: setDrillRange,
+  };
   return tab === "sessions" ? (
-    <ReportsSessions filters={filters} onBack={onBack} onOpenOverview={() => setTab("overview")}
+    <ReportsSessions filters={sessionsFilters} onBack={onBack} onOpenOverview={() => {
+      setDrillRange(null);
+      setTab("overview");
+    }}
       historyRequest={historyRequest} onHistoryRequestConsumed={onHistoryRequestConsumed} />
   ) : (
-    <ReportsOverview filters={filters} onBack={onBack} onOpenSessions={() => setTab("sessions")} />
+    <ReportsOverview filters={filters} onBack={onBack} onOpenSessions={() => {
+      setDrillRange(null);
+      setTab("sessions");
+    }} onOpenActivityDay={date => {
+      setDrillRange({ startDateKey: date, endDateKey: date });
+      setTab("sessions");
+    }} />
   );
 }

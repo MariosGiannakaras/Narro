@@ -148,7 +148,19 @@ export type ReportFocusPatterns = {
   workStartsByHour: string[];
 };
 
+export type ReportActivityDay = {
+  localDate: string;
+  workSeconds: string;
+  completedTasks: string;
+  workStarts: string;
+  habitCompleted: string;
+  habitScheduled: string;
+};
+
+export type ReportActivityCalendar = { year: number; days: ReportActivityDay[] };
+
 export type ReportOverview = {
+  activityCalendar?: ReportActivityCalendar | null;
   periodCredit?: ReportPeriodCredit;
   focusPatterns?: ReportFocusPatterns;
   planningAccuracy?: ReportPlanningAccuracy;
