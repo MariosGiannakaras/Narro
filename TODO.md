@@ -822,7 +822,7 @@ Do **not** analyze/fix findings opportunistically while the capture campaign is 
     - [x] [Timer source and regression definitions](docs/m11-windows/QUALITY.md#chains) · 0482e15a and 491bedb4. No additional feature credit.
     - [x] Paused editor session identity source in P0b, a3286b5c; V02 regression definition NOT RUN.
     - [x] Atomic Next eligibility in P1, V03: aee5ed2e + 1eb75e91 source and regression definitions (NOT RUN); stale proposal does not start another task. D08.5 includes open-view clock transitions.
-  - [ ] 2. Run consolidated logic and automated tests, including new Timer identity, alert, rollback and stale result cases. [Phase 2 run ledger](work-log/2026-12-29-m11-phase2-admission.md): develop-source CI active; TypeScript and Rust formatting PASS at b93e9aea; frontend incomplete, native NOT RUN. Local environment still unavailable.
+  - [ ] 2. Run consolidated logic and automated tests, including new Timer identity, alert, rollback and stale result cases. [Phase 2 run ledger](work-log/2026-12-29-m11-phase2-admission.md): develop-source CI active; third run 52614690838 TypeScript/rustfmt PASS, frontend 93/122 PASS and 29 FAIL at 0078aa60; corrections through 40fd4bc0, fourth run 52617004667 TypeScript PASS, remaining suite unverified; native NOT RUN. Local environment still unavailable.
   - [ ] 3. Complete deep pre-physical review and prepare the combined Windows checklist.
   - [ ] 4. Build and identify the reviewed Windows candidate.
   - [ ] 5. W4 · Batch Windows paths Α/Β/Γ and once-only recurrence V10 on the same candidate. Reuse shared actions and reconcile V01–V22 with evidence in one report.
