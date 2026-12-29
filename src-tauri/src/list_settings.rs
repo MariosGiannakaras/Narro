@@ -569,8 +569,12 @@ pub fn undo_list_archive(
     let app_dir = app_data_dir(&app_handle)?;
     let mut connection = open_database(&app_dir).map_err(command_error)?;
     crate::persistence::lists::undo_list_archive(
-        &mut connection, id, &archived_at, &chrono::Utc::now().to_rfc3339(),
-    ).map_err(|error| command_error(error.into()))
+        &mut connection,
+        id,
+        &archived_at,
+        &chrono::Utc::now().to_rfc3339(),
+    )
+    .map_err(|error| command_error(error.into()))
 }
 
 #[tauri::command(rename_all = "camelCase")]

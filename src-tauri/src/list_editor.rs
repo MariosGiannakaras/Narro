@@ -4,8 +4,8 @@ use crate::error::{CommandError, CommandResult};
 use crate::list_builtin_icons::is_builtin_list_icon_id;
 use crate::persistence;
 use crate::persistence::lists::{
-    create_list_with_builtin_icon, duplicate_list_if_current, get_list, update_list_with_builtin_icon,
-    ListStoreError,
+    create_list_with_builtin_icon, duplicate_list_if_current, get_list,
+    update_list_with_builtin_icon, ListStoreError,
 };
 use serde::{Deserialize, Serialize};
 use std::fmt::{Display, Formatter};
@@ -43,7 +43,9 @@ pub enum ListIconSelection {
 }
 
 /// All persisted builtins must be whitelist-owned identifiers, not SVG data.
-pub(crate) fn icon_intent(request: &ListEditorRequest) -> Result<Option<&ListIconSelection>, ListEditorError> {
+pub(crate) fn icon_intent(
+    request: &ListEditorRequest,
+) -> Result<Option<&ListIconSelection>, ListEditorError> {
     if request.icon_selection.is_some() && request.icon_upload.is_some() {
         return Err(ListEditorError::InvalidIconSelection);
     }
@@ -188,7 +190,10 @@ fn resolve_owned_icon(app_dir: &Path, relative: &str) -> Option<PathBuf> {
     }
 }
 
-pub(crate) fn write_imported_icon(app_dir: &Path, upload: &ListIconUpload) -> Result<String, ListEditorError> {
+pub(crate) fn write_imported_icon(
+    app_dir: &Path,
+    upload: &ListIconUpload,
+) -> Result<String, ListEditorError> {
     let extension = normalized_extension(&upload.filename)?;
     validate_icon_bytes(extension, &upload.bytes)?;
 
@@ -392,7 +397,11 @@ pub fn duplicate(app_dir: &Path, id: ListId, now: &str) -> Result<ListRecord, Li
         .transpose()?;
 
     let result = duplicate_list_if_current(
-        &mut connection, id, duplicated_icon.clone(), now, Some(&existing),
+        &mut connection,
+        id,
+        duplicated_icon.clone(),
+        now,
+        Some(&existing),
     );
     match result {
         Ok(duplicated) => Ok(duplicated),
@@ -708,8 +717,15 @@ mod tests {
         let list = create(&app_dir, request("emoji-rocket"), "2026-10-09T11:00:00Z").unwrap();
         assert_eq!(list.icon_id.as_deref(), Some("emoji-rocket"));
         assert!(list.icon_asset.is_none());
-        assert!(matches!(update(&app_dir, list.id, request("emoji-unknown"), "2026-10-09T11:01:00Z"),
-            Err(ListEditorError::InvalidIconSelection)));
+        assert!(matches!(
+            update(
+                &app_dir,
+                list.id,
+                request("emoji-unknown"),
+                "2026-10-09T11:01:00Z"
+            ),
+            Err(ListEditorError::InvalidIconSelection)
+        ));
         let copy = duplicate(&app_dir, list.id, "2026-10-09T11:02:00Z").unwrap();
         assert_eq!(copy.icon_id, list.icon_id);
         std::fs::remove_dir_all(&app_dir).unwrap();

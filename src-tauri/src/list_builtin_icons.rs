@@ -227,11 +227,15 @@ pub fn is_builtin_list_icon_id(id: &str) -> bool {
     }
     // Both layers use the same local registry. Persist only stable allowlisted IDs.
     #[derive(serde::Deserialize)]
-    struct Emoji { id: String }
+    struct Emoji {
+        id: String,
+    }
     static IDS: std::sync::OnceLock<Vec<Emoji>> = std::sync::OnceLock::new();
     IDS.get_or_init(|| {
         serde_json::from_str(include_str!("../../src/listEmojiCatalog.json")).unwrap_or_default()
-    }).iter().any(|entry| entry.id == id)
+    })
+    .iter()
+    .any(|entry| entry.id == id)
 }
 
 #[cfg(test)]

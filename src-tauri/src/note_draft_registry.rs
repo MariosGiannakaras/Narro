@@ -176,7 +176,9 @@ mod tests {
         let registry = NoteDraftRegistry::default();
         let a = TaskId::generate();
         let b = TaskId::generate();
-        let first = registry.replace(a, None, Some(draft("Board", None))).unwrap();
+        let first = registry
+            .replace(a, None, Some(draft("Board", None)))
+            .unwrap();
         assert_eq!(registry.read(a).unwrap(), first);
         assert_eq!(registry.read(b).unwrap(), NoteDraftSlot::default());
         let next = registry
@@ -208,7 +210,10 @@ mod tests {
         let value = draft("unsaved", Some("v1"));
         let slot = registry.replace(task, None, Some(value.clone())).unwrap();
         let result: CommandResult<()> = registry.commit(
-            task, slot.revision.as_deref(), Some("v1"), &value.document,
+            task,
+            slot.revision.as_deref(),
+            Some("v1"),
+            &value.document,
             || Err(CommandError::new("NOTE_STALE", "changed")),
         );
         assert_eq!(result.unwrap_err().code, "NOTE_STALE");

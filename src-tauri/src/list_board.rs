@@ -285,7 +285,11 @@ impl LaneAccumulator {
         self.tasks.sort_by(|left, right| {
             left.list_rank
                 .cmp(&right.list_rank)
-                .then_with(|| prefix.contains(&right.task.id).cmp(&prefix.contains(&left.task.id)))
+                .then_with(|| {
+                    prefix
+                        .contains(&right.task.id)
+                        .cmp(&prefix.contains(&left.task.id))
+                })
                 .then_with(|| left.task.sort_rank.cmp(&right.task.sort_rank))
                 .then_with(|| left.task.id.to_string().cmp(&right.task.id.to_string()))
         });
@@ -328,7 +332,10 @@ impl LaneAccumulator {
                 subtask_total_count: projected.subtask_total_count,
                 subtask_completed_count: projected.subtask_completed_count,
                 auto_move_do_date: projected.task.auto_move_do_date,
-                do_display_date: projected.planning.do_display_date.map(|date| date.to_string()),
+                do_display_date: projected
+                    .planning
+                    .do_display_date
+                    .map(|date| date.to_string()),
                 scheduled_local_date: projected.task.scheduled_local_date,
                 scheduled_local_time: projected.task.scheduled_local_time,
                 recurrence_rule_id: projected.task.recurrence_rule_id,
@@ -387,7 +394,9 @@ fn selected_timezone(conn: &Connection, fallback: &str) -> Result<String, ListBo
 }
 
 fn display_local_date(now: Timestamp, display_timezone: &str) -> Result<String, ListBoardError> {
-    Ok(scheduling::local_date_at(now, display_timezone)?.format("%Y-%m-%d").to_string())
+    Ok(scheduling::local_date_at(now, display_timezone)?
+        .format("%Y-%m-%d")
+        .to_string())
 }
 
 fn display_local_month_key(
@@ -455,11 +464,14 @@ fn task_completed_in_display_week(
         .map_err(|_| ListBoardError::InvalidDisplayLocalDate(completed_local_date))?;
     let today = NaiveDate::parse_from_str(current_date, "%Y-%m-%d")
         .map_err(|_| ListBoardError::InvalidDisplayLocalDate(current_date.to_owned()))?;
-    if scheduling::week_start(completed_date, starts_on)? != scheduling::week_start(today, starts_on)? {
+    if scheduling::week_start(completed_date, starts_on)?
+        != scheduling::week_start(today, starts_on)?
+    {
         return Ok(false);
     }
     Ok(
-        scheduling::task_planning_in_week(task, completed_timestamp, display_timezone, starts_on)?.lane
+        scheduling::task_planning_in_week(task, completed_timestamp, display_timezone, starts_on)?
+            .lane
             == PlanningLane::ThisWeek,
     )
 }
@@ -509,10 +521,13 @@ fn project_task(
         (_, Some(at)) => Some(display_local_date(at, display_timezone)?),
         _ => None,
     };
-    let active = task.completed_at.is_none() && task.archived_at.is_none()
+    let active = task.completed_at.is_none()
+        && task.archived_at.is_none()
         && task.recurrence_rule_id.is_none();
     let deadline_overdue = active && due.is_some_and(|at| now >= at);
-    let next_deadline_ms = due.filter(|at| active && *at > now).map(|at| at.as_millisecond());
+    let next_deadline_ms = due
+        .filter(|at| active && *at > now)
+        .map(|at| at.as_millisecond());
     Ok(ProjectedTask {
         habit_period: false,
         tags: crate::tags::for_task(conn, &task.id.to_string())?,
@@ -577,7 +592,10 @@ fn load_projection(
         },
     };
 
-    let week_starts_on: u8 = conn.query_row("SELECT starts_on FROM calendar_week WHERE id=1", [], |r| r.get(0))?;
+    let week_starts_on: u8 =
+        conn.query_row("SELECT starts_on FROM calendar_week WHERE id=1", [], |r| {
+            r.get(0)
+        })?;
     let display_timezone = selected_timezone(conn, fallback_display_timezone)?;
     let current_display_date = display_local_date(now, &display_timezone)?;
     let current_display_month = display_local_month_key(now, &display_timezone)?;
@@ -596,14 +614,27 @@ fn load_projection(
     // Keep an explicitly started task addressable by both Focus surfaces,
     // without reclassifying the task on the planning Board.
     let live: Option<String> = if focus {
-        conn.query_row("SELECT (SELECT task_id FROM sessions WHERE ended_at IS NULL LIMIT 1)",
-            [], |r| r.get(0))?
-    } else { None };
+        conn.query_row(
+            "SELECT (SELECT task_id FROM sessions WHERE ended_at IS NULL LIMIT 1)",
+            [],
+            |r| r.get(0),
+        )?
+    } else {
+        None
+    };
     for list in selected_lists {
         if focus {
             for id in crate::habit_focus::queue(conn, list.id, &current_display_date, true)? {
-                let mut projected = project_task(week_starts_on, conn, list.sort_rank, get_task(conn,id)?,
-                    list.title.clone(), list.color.clone(), now, &display_timezone)?;
+                let mut projected = project_task(
+                    week_starts_on,
+                    conn,
+                    list.sort_rank,
+                    get_task(conn, id)?,
+                    list.title.clone(),
+                    list.color.clone(),
+                    now,
+                    &display_timezone,
+                )?;
                 projected.habit_period = true;
                 if let Some(at) = projected.planning.next_do_transition_ms {
                     next_planning_transition_ms = next_planning_transition_ms.min(at);
@@ -614,13 +645,19 @@ fn load_projection(
         for manual_lane in ACTIVE_MANUAL_LANES {
             for task in active_tasks_in_bucket(conn, list.id, manual_lane)? {
                 if list_id.is_some() {
-                    order_version.push((task.id, manual_lane.as_str().to_string(), task.sort_rank, task.updated_at.clone()));
+                    order_version.push((
+                        task.id,
+                        manual_lane.as_str().to_string(),
+                        task.sort_rank,
+                        task.updated_at.clone(),
+                    ));
                 }
                 if !seen.insert(task.id) {
                     return Err(ListBoardError::DuplicateTaskProjection(task.id));
                 }
                 let projected = project_task(
-                    week_starts_on, conn,
+                    week_starts_on,
+                    conn,
                     list.sort_rank,
                     task,
                     list.title.clone(),
@@ -634,7 +671,10 @@ fn load_projection(
                 if let Some(at) = projected.planning.next_do_transition_ms {
                     next_planning_transition_ms = next_planning_transition_ms.min(at);
                 }
-                if live.as_ref().is_some_and(|id| *id == projected.task.id.to_string()) {
+                if live
+                    .as_ref()
+                    .is_some_and(|id| *id == projected.task.id.to_string())
+                {
                     today.push(projected);
                     continue;
                 }
@@ -652,7 +692,12 @@ fn load_projection(
                     .checked_add(1)
                     .ok_or(ListBoardError::CountOverflow)?;
             }
-            if task_completed_in_display_week(week_starts_on, &task, &current_display_date, &display_timezone)? {
+            if task_completed_in_display_week(
+                week_starts_on,
+                &task,
+                &current_display_date,
+                &display_timezone,
+            )? {
                 this_week_completion_count = this_week_completion_count
                     .checked_add(1)
                     .ok_or(ListBoardError::CountOverflow)?;
@@ -666,7 +711,8 @@ fn load_projection(
                 return Err(ListBoardError::DuplicateTaskProjection(task.id));
             }
             done.push(project_task(
-                week_starts_on, conn,
+                week_starts_on,
+                conn,
                 list.sort_rank,
                 task,
                 list.title.clone(),
@@ -696,18 +742,32 @@ fn load_projection(
 
 fn change_week(conn: &Connection, expected: u8, starts_on: u8) -> CommandResult<()> {
     if starts_on > 6 {
-        return Err(CommandError::invalid_argument("startsOn", "choose a weekday"));
+        return Err(CommandError::invalid_argument(
+            "startsOn",
+            "choose a weekday",
+        ));
     }
-    let changed = conn.execute("UPDATE calendar_week SET starts_on=?1 WHERE id=1 AND starts_on=?2",
-        params![starts_on,expected]).map_err(|e| CommandError::new("CALENDAR_WEEK", e.to_string()))?;
+    let changed = conn
+        .execute(
+            "UPDATE calendar_week SET starts_on=?1 WHERE id=1 AND starts_on=?2",
+            params![starts_on, expected],
+        )
+        .map_err(|e| CommandError::new("CALENDAR_WEEK", e.to_string()))?;
     if changed != 1 {
-        return Err(CommandError::new("CALENDAR_WEEK", "Week start changed. Refresh Calendar."));
+        return Err(CommandError::new(
+            "CALENDAR_WEEK",
+            "Week start changed. Refresh Calendar.",
+        ));
     }
     Ok(())
 }
 
 #[tauri::command]
-pub fn set_calendar_week(app_handle: tauri::AppHandle, expected: u8, starts_on: u8) -> CommandResult<()> {
+pub fn set_calendar_week(
+    app_handle: tauri::AppHandle,
+    expected: u8,
+    starts_on: u8,
+) -> CommandResult<()> {
     change_week(&app_database(&app_handle)?, expected, starts_on)
 }
 
@@ -751,7 +811,13 @@ pub async fn get_list_board_snapshot(
         if focus.unwrap_or(false) {
             crate::habit_focus::rollover(&mut connection, now)?;
         }
-        load_projection(&connection, parsed_list_id, now, &display_timezone, focus.unwrap_or(false))
+        load_projection(
+            &connection,
+            parsed_list_id,
+            now,
+            &display_timezone,
+            focus.unwrap_or(false),
+        )
         .map_err(|error| CommandError::new("LIST_BOARD_FAILED", error.to_string()))
     })
     .await
@@ -981,20 +1047,24 @@ mod tests {
     #[test]
     fn sunday_start_changes_this_week_without_changing_the_task() {
         let mut conn = setup();
-        let list = create_named_list(&mut conn,"Calendar",None);
-        let id = add_task(&mut conn,list,"Sunday",PlanningLane::Today,None);
-        conn.execute("UPDATE tasks SET schedule_kind='date_only',scheduled_local_date='2026-09-13'
-            WHERE id=?1",[id.to_string()]).unwrap();
+        let list = create_named_list(&mut conn, "Calendar", None);
+        let id = add_task(&mut conn, list, "Sunday", PlanningLane::Today, None);
+        conn.execute(
+            "UPDATE tasks SET schedule_kind='date_only',scheduled_local_date='2026-09-13'
+            WHERE id=?1",
+            [id.to_string()],
+        )
+        .unwrap();
         let day = "2026-09-12T12:00:00Z".parse::<Timestamp>().unwrap();
-        let before = load_at(&conn,Some(list),day,"UTC").unwrap();
-        assert_eq!(before.this_week.tasks[0].id,id);
-        change_week(&conn,1,0).unwrap();
-        assert!(change_week(&conn,1,2).is_err());
-        assert!(change_week(&conn,0,7).is_err());
-        let after = load_at(&conn,Some(list),day,"UTC").unwrap();
-        assert_eq!(after.week_starts_on,0);
-        assert_eq!(after.backlog.tasks[0].id,id);
-        assert_eq!(after.order_version,before.order_version);
+        let before = load_at(&conn, Some(list), day, "UTC").unwrap();
+        assert_eq!(before.this_week.tasks[0].id, id);
+        change_week(&conn, 1, 0).unwrap();
+        assert!(change_week(&conn, 1, 2).is_err());
+        assert!(change_week(&conn, 0, 7).is_err());
+        let after = load_at(&conn, Some(list), day, "UTC").unwrap();
+        assert_eq!(after.week_starts_on, 0);
+        assert_eq!(after.backlog.tasks[0].id, id);
+        assert_eq!(after.order_version, before.order_version);
     }
 
     #[test]
@@ -1331,29 +1401,61 @@ mod tests {
             Some("2026-09-07")
         );
         assert!(projected.do_date_late);
-        assert!(!projected.is_overdue, "a late Do Date is not a missed deadline");
+        assert!(
+            !projected.is_overdue,
+            "a late Do Date is not a missed deadline"
+        );
     }
 
     #[test]
     fn independent_deadline_expires_at_local_day_end_without_changing_admission() {
         let mut conn = setup();
         let list = create_named_list(&mut conn, "Work", None);
-        let task = add_task(&mut conn, list, "Deadline only", PlanningLane::Backlog, None);
-        conn.execute("UPDATE tasks SET deadline_local_date='2026-03-29' WHERE id=?1", [task.to_string()]).unwrap();
-        let before = load_at(&conn, Some(list), "2026-03-29T20:59:59Z".parse().unwrap(), "Europe/Athens").unwrap();
+        let task = add_task(
+            &mut conn,
+            list,
+            "Deadline only",
+            PlanningLane::Backlog,
+            None,
+        );
+        conn.execute(
+            "UPDATE tasks SET deadline_local_date='2026-03-29' WHERE id=?1",
+            [task.to_string()],
+        )
+        .unwrap();
+        let before = load_at(
+            &conn,
+            Some(list),
+            "2026-03-29T20:59:59Z".parse().unwrap(),
+            "Europe/Athens",
+        )
+        .unwrap();
         assert!(!before.backlog.tasks[0].is_overdue);
         let boundary: Timestamp = "2026-03-29T21:00:00Z".parse().unwrap();
-        assert_eq!(before.next_planning_transition_ms, boundary.as_millisecond());
+        assert_eq!(
+            before.next_planning_transition_ms,
+            boundary.as_millisecond()
+        );
         let after = load_at(&conn, Some(list), boundary, "Europe/Athens").unwrap();
         assert!(after.backlog.tasks[0].is_overdue);
-        assert_eq!(after.backlog.tasks[0].focus_eligibility, FocusEligibility::NotToday);
+        assert_eq!(
+            after.backlog.tasks[0].focus_eligibility,
+            FocusEligibility::NotToday
+        );
         assert!(after.done.tasks.is_empty());
-        conn.execute("UPDATE tasks SET deadline_local_date='2026-03-30', deadline_local_time='01:30',
-            deadline_timezone='Europe/Athens' WHERE id=?1", [task.to_string()]).unwrap();
+        conn.execute(
+            "UPDATE tasks SET deadline_local_date='2026-03-30', deadline_local_time='01:30',
+            deadline_timezone='Europe/Athens' WHERE id=?1",
+            [task.to_string()],
+        )
+        .unwrap();
         let timed = load_at(&conn, None, boundary, "UTC").unwrap();
         let due: Timestamp = "2026-03-29T22:30:00Z".parse().unwrap();
         assert_eq!(timed.next_planning_transition_ms, due.as_millisecond());
-        assert_eq!(timed.backlog.tasks[0].deadline_display_date.as_deref(), Some("2026-03-29"));
+        assert_eq!(
+            timed.backlog.tasks[0].deadline_display_date.as_deref(),
+            Some("2026-03-29")
+        );
         assert!(load_at(&conn, None, due, "UTC").unwrap().backlog.tasks[0].is_overdue);
     }
 
@@ -1409,12 +1511,18 @@ mod tests {
         assert_eq!(projected.scheduled_local_time.as_deref(), Some("15:00"));
         assert!(!projected.is_overdue);
         assert!(!projected.do_date_late);
-        assert_eq!(projected.focus_eligibility, FocusEligibility::FutureScheduledTime);
+        assert_eq!(
+            projected.focus_eligibility,
+            FocusEligibility::FutureScheduledTime
+        );
         let due: Timestamp = "2026-09-08T12:00:00Z".parse().unwrap();
         assert_eq!(board.next_planning_transition_ms, due.as_millisecond());
         let later: Timestamp = "2026-09-08T12:00:01Z".parse().unwrap();
         let after = load_at(&conn, None, later, "Europe/Athens").unwrap();
-        assert_eq!(after.today.tasks[0].focus_eligibility, FocusEligibility::Eligible);
+        assert_eq!(
+            after.today.tasks[0].focus_eligibility,
+            FocusEligibility::Eligible
+        );
         assert!(after.today.tasks[0].do_date_late);
         let midnight: Timestamp = "2026-09-08T21:00:00Z".parse().unwrap();
         assert_eq!(after.next_planning_transition_ms, midnight.as_millisecond());
@@ -1425,8 +1533,12 @@ mod tests {
         let mut conn = setup();
         let list_id = create_named_list(&mut conn, "Work", None);
         let task_id = add_task(&mut conn, list_id, "Due now", PlanningLane::Backlog, None);
-        conn.execute("UPDATE tasks SET schedule_kind='local_datetime', scheduled_local_date='2026-09-08',
-            scheduled_local_time='12:00', schedule_timezone='Europe/Athens' WHERE id=?1", [task_id.to_string()]).unwrap();
+        conn.execute(
+            "UPDATE tasks SET schedule_kind='local_datetime', scheduled_local_date='2026-09-08',
+            scheduled_local_time='12:00', schedule_timezone='Europe/Athens' WHERE id=?1",
+            [task_id.to_string()],
+        )
+        .unwrap();
         let at: Timestamp = "2026-09-08T09:00:00Z".parse().unwrap();
         let board = load_at(&conn, Some(list_id), at, "Europe/Athens").unwrap();
         let task = &board.today.tasks[0];
@@ -1445,9 +1557,12 @@ mod tests {
         let mut conn = setup();
         let list = create_named_list(&mut conn, "Work", None);
         let id = add_task(&mut conn, list, "Late UTC", PlanningLane::Backlog, None);
-        conn.execute("UPDATE tasks SET schedule_kind='local_datetime', scheduled_local_date='2026-12-31',
+        conn.execute(
+            "UPDATE tasks SET schedule_kind='local_datetime', scheduled_local_date='2026-12-31',
             scheduled_local_time='23:30', schedule_timezone='UTC', auto_move_do_date=0 WHERE id=?1",
-            [id.to_string()]).unwrap();
+            [id.to_string()],
+        )
+        .unwrap();
         let now = "2026-12-31T12:00:00Z".parse().unwrap();
         let board = load_at(&conn, Some(list), now, "Europe/Athens").unwrap();
         assert_eq!(board.display_today, "2026-12-31");

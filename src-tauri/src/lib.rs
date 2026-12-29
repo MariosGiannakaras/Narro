@@ -4,10 +4,10 @@ pub mod board_task_editor;
 pub mod board_task_metrics;
 pub mod board_task_mutation;
 pub mod board_task_notes;
-mod note_draft_registry;
-mod title_draft_registry;
 pub mod board_task_schedule;
 pub mod board_task_subtasks;
+mod calendar;
+mod calendar_overlays;
 pub mod domain;
 pub mod error;
 pub mod floating_placement;
@@ -18,32 +18,29 @@ mod focus_mode_raster;
 mod focus_motion_v4_raster;
 pub mod focus_preferences;
 pub mod focus_webview;
-pub mod home_snapshot;
 pub mod folders;
+mod habit_focus;
+mod habits;
+pub mod home_snapshot;
 pub mod list_board;
 pub mod list_builtin_icons;
 pub mod list_editor;
 pub mod list_settings;
 pub mod main_focus_morph;
 mod main_focus_raster;
+mod matrix;
 mod monitor_display;
 mod normal_shutdown;
+mod note_draft_registry;
 pub mod notifications;
 pub mod persistence;
 #[cfg(feature = "physical-observability")]
 mod physical_trace;
 pub mod preference_settings;
-mod calendar;
-mod matrix;
-mod calendar_overlays;
-mod habit_focus;
-mod habits;
 pub mod recurrence;
 pub mod recurrence_service;
 pub mod reminder_acceptance;
 pub mod reminder_service;
-pub mod task_alerts;
-pub mod tags;
 pub mod report_commands;
 mod report_pdf;
 pub mod reporting;
@@ -51,11 +48,14 @@ pub mod scheduling;
 pub mod session_reporting;
 pub mod shortcut_settings;
 pub mod shortcuts;
+pub mod tags;
+pub mod task_alerts;
 pub mod theme_settings;
 pub mod timer;
 mod timer_diagnostics;
 pub mod timer_region;
 pub mod timer_service;
+mod title_draft_registry;
 pub mod validation_log;
 pub mod windows;
 
@@ -3621,8 +3621,11 @@ pub fn run() {
                 .map_err(|error| startup_error("recover authoritative timer runtime", error))?;
             app.manage(timer_service.time_taken_invalidator());
             app.manage(timer_service);
-            recurrence_service::install_background_orchestration(background_database_path.clone(), app.handle().clone())
-                .map_err(|error| startup_error("start recurrence orchestration runtime", error))?;
+            recurrence_service::install_background_orchestration(
+                background_database_path.clone(),
+                app.handle().clone(),
+            )
+            .map_err(|error| startup_error("start recurrence orchestration runtime", error))?;
             reminder_service::install_background_delivery(
                 app.handle().clone(),
                 background_database_path,
