@@ -2,7 +2,7 @@
 
 **2026-12-29 · M11 / P7 · PARTIAL SOURCE · NEW TESTS NOT RUN**
 
-**Owner** · Shared implementation (ChatGPT continuing from the last Codex checkpoint under the user decision of 2026-12-29). Latest source [78d73c2e](https://github.com/MariosGiannakaras/Narro/commit/78d73c2eaa6bd4cdd32e367d792223e86d208472) on `develop`. See [batch log](work-log/2026-12-29-m11-batch.md) and [earlier P1](work-log/2026-12-29-m11-p1-planning.md). Keep `main` stable until consolidated validation. No open integration requested.
+**Owner** · Shared implementation (ChatGPT continuing from the last Codex checkpoint under the user decision of 2026-12-29). Latest source [9302742f](https://github.com/MariosGiannakaras/Narro/commit/9302742fe90d8ada9b50d94af4d6f8bdab8cd7af) on `develop` (P7 partial). See [batch log](work-log/2026-12-29-m11-batch.md) and [earlier P1](work-log/2026-12-29-m11-p1-planning.md). Keep `main` stable until consolidated validation. No open integration requested.
 
 **Progress reporting** · Read the [live counters](docs/m11-windows/IMPLEMENTATION.md#delivery) before each update. Include phase x/5, implementations x/y, substeps x/y and active D x/y. Update totals with the affected rows in one commit.
 
