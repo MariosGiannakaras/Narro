@@ -213,9 +213,32 @@ pub struct ReportPunctualitySummaryPayload {
     pub late_percent: Option<f64>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReportPlanningAccuracyPayload {
+    pub early_count: String,
+    pub within_count: String,
+    pub late_count: String,
+    pub eligible_count: String,
+    pub excluded_count: String,
+}
+
+impl From<crate::reporting::ReportPlanningAccuracy> for ReportPlanningAccuracyPayload {
+    fn from(value: crate::reporting::ReportPlanningAccuracy) -> Self {
+        Self {
+            early_count: value.early_count.to_string(),
+            within_count: value.within_count.to_string(),
+            late_count: value.late_count.to_string(),
+            eligible_count: value.eligible_count.to_string(),
+            excluded_count: value.excluded_count.to_string(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ReportOverviewPayload {
+    pub planning_accuracy: ReportPlanningAccuracyPayload,
     pub summary: ReportOverviewSummaryPayload,
     pub daily_series: Vec<ReportDailySeriesPointPayload>,
     pub productive: ReportProductiveSummaryPayload,
@@ -473,6 +496,7 @@ impl From<ReportPunctualitySummary> for ReportPunctualitySummaryPayload {
 impl From<ReportOverview> for ReportOverviewPayload {
     fn from(value: ReportOverview) -> Self {
         Self {
+            planning_accuracy: value.planning_accuracy.into(),
             summary: value.summary.into(),
             daily_series: value.daily_series.into_iter().map(Into::into).collect(),
             productive: value.productive.into(),

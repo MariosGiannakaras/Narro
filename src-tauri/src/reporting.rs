@@ -261,8 +261,47 @@ pub struct ReportPunctualitySummary {
     pub late_percent: Option<f64>,
 }
 
+/// Estimate accuracy is counted per eligible completed task, not weighted by
+/// duration or the current editable estimate. Percentages use the eligible sample.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReportPlanningAccuracy {
+    pub early_count: u64,
+    pub within_count: u64,
+    pub late_count: u64,
+    pub eligible_count: u64,
+    pub excluded_count: u64,
+}
+
+pub fn planning_accuracy(tasks: &[ReportCompletedTaskRow]) -> Result<ReportPlanningAccuracy, ReportingError> {
+    let mut result = ReportPlanningAccuracy::default();
+    for task in tasks {
+        let Some(estimate) = task.original_est_seconds.filter(|value| *value > 0) else {
+            checked_aggregate_add(&mut result.excluded_count, 1)?;
+            continue;
+        };
+        if task.original_est_state != "known" {
+            checked_aggregate_add(&mut result.excluded_count, 1)?;
+            continue;
+        }
+        // Cross multiply before rounding. u128 safely holds u64 seconds * 100.
+        let actual = u128::from(task.time_taken_seconds) * 100;
+        let estimate = u128::from(estimate);
+        let bucket = if actual < estimate * 90 {
+            &mut result.early_count
+        } else if actual > estimate * 110 {
+            &mut result.late_count
+        } else {
+            &mut result.within_count
+        };
+        checked_aggregate_add(bucket, 1)?;
+        checked_aggregate_add(&mut result.eligible_count, 1)?;
+    }
+    Ok(result)
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ReportOverview {
+    pub planning_accuracy: ReportPlanningAccuracy,
     pub summary: ReportOverviewSummary,
     pub daily_series: Vec<ReportDailySeriesPoint>,
     pub productive: ReportProductiveSummary,
@@ -1006,6 +1045,7 @@ pub fn overview_from_history(
         .ok_or(ReportingError::AggregationOverflow)?;
 
     Ok(ReportOverview {
+        planning_accuracy: planning_accuracy(&history.completed_tasks)?,
         summary: ReportOverviewSummary {
             total_work_days,
             total_tasks_done,
@@ -1160,6 +1200,9 @@ mod tests {
         };
 
         let overview = overview_from_history(&history, "UTC").expect("aggregate overview");
+        assert_eq!(overview.planning_accuracy.eligible_count, 2);
+        assert_eq!(overview.planning_accuracy.within_count, 1);
+        assert_eq!(overview.planning_accuracy.late_count, 1);
         assert_eq!(overview.summary.total_work_days, 2);
         assert_eq!(overview.summary.total_tasks_done, 2);
         assert_eq!(overview.summary.average_tasks_per_work_day, Some(1.0));
@@ -1186,6 +1229,46 @@ mod tests {
         assert_eq!(overview.productive.month_key.as_deref(), Some("2026-09"));
         assert_eq!(overview.time_by_list.len(), 1);
         assert_eq!(overview.time_by_list[0].work_seconds, 6_000);
+    }
+
+    #[test]
+    fn planning_accuracy_uses_original_est_and_inclusive_ten_percent_boundaries() {
+        let list = ListId::generate();
+        let task = |actual| {
+            let mut row = completed_snapshot_task(
+                TaskId::generate(), list, "Accuracy", Some(100), actual, T1,
+            );
+            row.est_seconds = Some(999);
+            row
+        };
+        let mut unknown = task(100);
+        unknown.original_est_state = "legacy_unknown".into();
+        let mut missing = task(100);
+        missing.original_est_seconds = None;
+        let mut zero = task(100);
+        zero.original_est_seconds = Some(0);
+        let result = planning_accuracy(&[
+            task(89), task(90), task(100), task(110), task(111), unknown, missing, zero,
+        ]).unwrap();
+        assert_eq!(result, ReportPlanningAccuracy {
+            early_count: 1,
+            within_count: 3,
+            late_count: 1,
+            eligible_count: 5,
+            excluded_count: 3,
+        });
+        assert_eq!(planning_accuracy(&[task(u64::MAX)]).unwrap().late_count, 1);
+    }
+
+    #[test]
+    fn planning_accuracy_empty_and_unknown_samples_remain_empty() {
+        assert_eq!(planning_accuracy(&[]).unwrap(), ReportPlanningAccuracy::default());
+        let row = completed_snapshot_task(
+            TaskId::generate(), ListId::generate(), "No estimate", None, 100, T1,
+        );
+        let result = planning_accuracy(&[row]).unwrap();
+        assert_eq!(result.eligible_count, 0);
+        assert_eq!(result.excluded_count, 1);
     }
 
     #[test]

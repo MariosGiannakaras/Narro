@@ -497,6 +497,43 @@
   font-size: var(--font-size-task-title);
 }
 
+.reports-overview__accuracy {
+  min-height: 0;
+  margin-top: 14px;
+}
+
+.reports-overview__accuracy-note {
+  margin: 8px 0;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-fine-label);
+}
+
+.reports-overview__accuracy-bar {
+  display: flex;
+  height: 8px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--color-surface-interactive);
+}
+
+.reports-overview__accuracy-bar i { display: block; flex-shrink: 0; }
+.reports-overview__accuracy .is-early { background: var(--color-success); }
+.reports-overview__accuracy .is-within { background: var(--report-tasks); }
+.reports-overview__accuracy .is-late { background: var(--color-warning); }
+
+.reports-overview__accuracy-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
+  gap: var(--space-3);
+  margin-top: 12px;
+}
+
+.reports-overview__accuracy-groups > div { display: grid; gap: 4px; min-width: 0; }
+.reports-overview__accuracy-groups span { display: flex; align-items: center; gap: 6px; font-size: var(--font-size-fine-label); }
+.reports-overview__accuracy-groups span i { width: 8px; height: 8px; flex: 0 0 8px; border-radius: 2px; }
+.reports-overview__accuracy-groups strong { font-variant-numeric: tabular-nums; }
+.reports-overview__accuracy-groups small { color: var(--color-text-secondary); }
+
 .reports-overview__lower-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);

@@ -476,6 +476,9 @@ flushSync(() => {
     ) : (
       <ReportsOverviewView
         metrics={metrics}
+        planningAccuracy={mode === "overview" && new URLSearchParams(location.search).get("accuracy") === "empty"
+          ? { earlyCount: "0", withinCount: "0", lateCount: "0", eligibleCount: "0", excludedCount: "2" }
+          : { earlyCount: "1", withinCount: "3", lateCount: "1", eligibleCount: "5", excludedCount: "2" }}
         chartDays={mode === "chart-containment" ? containmentDays : [8, 31, 61, 91].includes(pdfDayCount)
           ? Array.from({ length: pdfDayCount }, (_, index) => ({
             id: `pdf-${index}`, label: new Intl.DateTimeFormat("en-US", {
@@ -505,6 +508,15 @@ flushSync(() => {
 });
 
 const markReady = () => {
+  const accuracy = document.querySelector<HTMLElement>('[data-report-planning-accuracy="true"]');
+  if (accuracy) {
+    const empty = mode === "overview" && new URLSearchParams(location.search).get("accuracy") === "empty";
+    const sample = accuracy.querySelector('[data-report-accuracy-sample="true"]')?.textContent;
+    requireFixture(sample?.includes(empty ? "0 eligible" : "5 eligible") && sample.includes("2 excluded"), "Planning Accuracy sample mismatch.");
+    const groups = Array.from(accuracy.querySelectorAll('[data-report-accuracy-group]'));
+    requireFixture(empty ? groups.length === 0 && accuracy.textContent?.includes("No completed tasks") : groups.length === 3 && groups[1]?.textContent?.includes("3 (60.0%)"), "Planning Accuracy groups mismatch.");
+    document.documentElement.dataset.reportPlanningAccuracyPass = "true";
+  }
   if (mode === "list-filter" || mode === "sessions-populated") {
     const trigger = document.querySelector<HTMLElement>(
       mode === "list-filter" ? '[data-report-list-filter="true"]' : '[data-report-session-list-filter="true"]',

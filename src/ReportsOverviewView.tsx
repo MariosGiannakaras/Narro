@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type 
 import { ReportListBadges } from "./ReportListBadges";
 import { Menu, MenuItem } from "./overlayPrimitives";
 import type { ReportChartPreset } from "./reportChartSeriesPreset";
+import type { ReportPlanningAccuracy } from "./reportsApi";
 import type { ReportDatePreset } from "./reportOverviewPresentation";
 import { placeReportChartTooltip } from "./reportChartTooltipPlacement";
 import "./reportsOverview.css";
@@ -74,6 +75,7 @@ export type ReportsCalendarMonth = {
 
 export type ReportsOverviewViewProps = {
   metrics: ReportsMetric[];
+  planningAccuracy?: ReportPlanningAccuracy;
   chartDays: ReportsChartDay[];
   productive: ReportsProductiveSummary;
   timeByList: ReportsListTime[];
@@ -408,8 +410,51 @@ function DateRangePicker({
   );
 }
 
+function PlanningAccuracyPanel({ accuracy }: { accuracy: ReportPlanningAccuracy }) {
+  const sample = Number(accuracy.eligibleCount);
+  const groups = [
+    { key: "early", label: "Under estimate", count: accuracy.earlyCount, range: "Less than −10%" },
+    { key: "within", label: "Within estimate", count: accuracy.withinCount, range: "−10% to +10%" },
+    { key: "late", label: "Over estimate", count: accuracy.lateCount, range: "More than +10%" },
+  ];
+  const percent = (count: string) => sample > 0 ? Number(count) / sample * 100 : 0;
+  return (
+    <section className="reports-overview__panel reports-overview__accuracy" aria-labelledby="reports-accuracy-title"
+      data-report-planning-accuracy="true">
+      <div className="reports-overview__panel-heading">
+        <h2 id="reports-accuracy-title">Planning Accuracy</h2>
+      </div>
+      <p className="reports-overview__accuracy-note">
+        Original estimate versus total time taken for tasks completed in the selected period.
+      </p>
+      {sample > 0 ? (
+        <>
+          <div className="reports-overview__accuracy-bar" aria-hidden="true">
+            {groups.map((group) => (
+              <i key={group.key} className={`is-${group.key}`} style={{ width: `${percent(group.count)}%` }} />
+            ))}
+          </div>
+          <div className="reports-overview__accuracy-groups">
+            {groups.map((group) => (
+              <div key={group.key} data-report-accuracy-group={group.key}>
+                <span><i className={`is-${group.key}`} aria-hidden="true" />{group.label}</span>
+                <strong>{group.count} ({percent(group.count).toFixed(1)}%)</strong>
+                <small>{group.range}</small>
+              </div>
+            ))}
+          </div>
+        </>
+      ) : <p className="reports-overview__empty">No completed tasks with a known positive original estimate.</p>}
+      <p className="reports-overview__accuracy-note" data-report-accuracy-sample="true">
+        Sample: {accuracy.eligibleCount} eligible · {accuracy.excludedCount} excluded (missing or unknown original estimate)
+      </p>
+    </section>
+  );
+}
+
 export function ReportsOverviewView({
   metrics,
+  planningAccuracy,
   chartDays,
   productive,
   timeByList,
@@ -633,6 +678,8 @@ export function ReportsOverviewView({
           </article>
         ))}
       </div>
+
+      {planningAccuracy ? <PlanningAccuracyPanel accuracy={planningAccuracy} /> : null}
 
       <div className="reports-overview__lower-grid" data-report-lower-panels="true">
         <section className="reports-overview__panel" aria-labelledby="reports-time-by-list-title">

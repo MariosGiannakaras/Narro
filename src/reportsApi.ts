@@ -123,7 +123,16 @@ export type ReportPunctualitySummary = {
   latePercent: number | null;
 };
 
+export type ReportPlanningAccuracy = {
+  earlyCount: string;
+  withinCount: string;
+  lateCount: string;
+  eligibleCount: string;
+  excludedCount: string;
+};
+
 export type ReportOverview = {
+  planningAccuracy?: ReportPlanningAccuracy;
   summary: ReportOverviewSummary;
   dailySeries: ReportDailySeriesPoint[];
   productive: ReportProductiveSummary;

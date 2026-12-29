@@ -460,6 +460,7 @@ export function ReportsOverview({ filters, onBack, onOpenSessions }: ReportsOver
       ) : null}
       <ReportsOverviewView
         metrics={buildMetrics(overviewForCurrentRequest)}
+        planningAccuracy={overviewForCurrentRequest.planningAccuracy}
         chartDays={overviewForCurrentRequest.dailySeries.map((day) => ({
           id: day.localDate,
           label: formatReportDayLabel(day.localDate, locale),

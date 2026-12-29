@@ -43,6 +43,11 @@ export async function validateReportPrintLayout() {
       || visibleLabels[visibleLabels.length - 1] !== days[days.length - 1].querySelector('.reports-overview__chart-label')) {
       throw new Error('Print labels lost a range endpoint.');
     }
+    const accuracy = document.querySelector<HTMLElement>('[data-report-planning-accuracy="true"]');
+    if (!accuracy || accuracy.getBoundingClientRect().height <= 0
+      || !accuracy.textContent?.includes('5 eligible')) {
+      throw new Error('Print layout dropped Planning Accuracy or its sample.');
+    }
     document.documentElement.dataset.reportsPrintLabelBounds = JSON.stringify(measured);
     document.documentElement.dataset.reportsPrintLayoutPass = 'true';
   } finally {

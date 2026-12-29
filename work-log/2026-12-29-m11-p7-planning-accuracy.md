@@ -1,0 +1,7 @@
+# M11 P7 · Planning Accuracy · 2026-12-29
+
+Phase 1/5 · 18/23 implementations · 90/99 substeps · D23 2/7. Source and regression definitions only, NOT RUN. Baseline 3f55ebe6c8796e3ceb8c49618aca637b1fb6497d.
+
+D23.2 · C20/C28 · V20/V21. Native Overview computes the count of eligible completions per selected period/list from original known positive EST and effective task time taken; no mutable EST or period-only session sum. Inclusive -10%/+10% boundary using integer cross multiplication. Missing/unknown estimates excluded and counted; empty sample has no percentages. Existing punctuality remains distinct. Overview renders the three categories and sample; the live Overview PDF prints the same panel, using the existing export request freeze. No new CSV report type (existing Sessions CSV does not export Overview metrics).
+
+Definitions: native tests for 89/90/100/110/111 against 100, changed EST, unknown/missing/zero, large duration, empty sample; existing Overview test verifies integration. Mounted reports fixture defines 1/3/1 sample and empty state (?accuracy=empty on overview), print-layout regression verifies the panel remains present. Phase 2 must run these and the affected report fixture/print coverage. No compile, tests, build, CI or physical run. The period-credit consumer switch from the earlier P7 checkpoint remains incomplete; the new accuracy calculation is independent of it. Next canonical daily/hourly attribution, Sessions and export parity, remaining D11/D20/D23.
