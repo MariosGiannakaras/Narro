@@ -812,7 +812,7 @@ Do **not** analyze/fix findings opportunistically while the capture campaign is 
 - [x] P2b · Shared filters, progress, visible positions and full-order drag. Source [a081b5ce](https://github.com/MariosGiannakaras/Narro/commit/a081b5ce4e67d52ec3cc590458556018b6ed099e) · regression definitions NOT RUN.
 - [x] P3 · Recurrence, Routines and Habits. Source [e6651acf](https://github.com/MariosGiannakaras/Narro/commit/e6651acff9875a32f072ea4b675b3737d4a991e1), additional cases c118965d. NOT RUN. Reuse V10.
 - [x] P5b · List actions, selective duplication and archive recovery. Source [aa86a99a](https://github.com/MariosGiannakaras/Narro/commit/aa86a99a2a3d8b6d48cf3a02be1d755ea60efcf3) · regression definitions NOT RUN.
-- [ ] P4 · Calendar, time blocks and workload on shared selections, occurrences and history.
+- [x] P4 · Calendar, time blocks and workload on shared selections, occurrences and history. Source [442db020](https://github.com/MariosGiannakaras/Narro/commit/442db02018028970d95b8b5f696b37f0f8eac46d), NOT RUN.
 - [ ] P6 · Matrix and Quick Prioritize.
 - [ ] P7 · Reports, Habits analytics and comparisons. Independent of Matrix and the list menu.
 - [ ] P8 · Split, Move and cross-view reconciliation. Save path Γ for W4.
