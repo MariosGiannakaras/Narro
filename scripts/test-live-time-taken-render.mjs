@@ -9,16 +9,17 @@ import { renderToStaticMarkup } from "react-dom/server";
 // icon/tooltip shells. Formatting, task binding and editor initialization stay real.
 const stubs = {
   diagnosticApi: "export const formatInvokeError=String;",
-  listBoardApi: "export const getListBoardSnapshot=()=>{throw new Error('unexpected IPC')};",
-  timerSessionApi: "export const setPausedTimerEstimate=()=>{throw new Error('unexpected IPC')};export const setPausedTimerTimeTaken=setPausedTimerEstimate;",
+  nativeCore: "export const invoke=()=>{throw new Error('unexpected native IPC')};",
+  nativeEvent: "export const listen=()=>{throw new Error('unexpected native listen')};export const emit=listen;export const emitTo=listen;",
   overlayPrimitives: "export const Tooltip=({children})=>children;",
   ActionIcon: "export const ActionIcon=()=>null;",
 };
 const result = await build({
   entryPoints:["src/FocusLiveMetrics.tsx"],bundle:true,write:false,format:"cjs",platform:"node",
-  external:["react","react/*"],loader:{".css":"empty"},jsx:"automatic",
+  external:["react","react/*","react-dom","react-dom/*"],loader:{".css":"empty"},jsx:"automatic",
   plugins:[{name:"isolated-metrics-ipc",setup(b){
-    b.onResolve({filter:/^\.\/(diagnosticApi|listBoardApi|timerSessionApi|overlayPrimitives|ActionIcon)$/},args=>({path:args.path.slice(2),namespace:"stubs"}));
+    b.onResolve({filter:/^\.\/(diagnosticApi|overlayPrimitives|ActionIcon)$/},args=>({path:args.path.slice(2),namespace:"stubs"}));
+    b.onResolve({filter:/^@tauri-apps\/api\/(core|event)$/},args=>({path:args.path.endsWith("/core")?"nativeCore":"nativeEvent",namespace:"stubs"}));
     b.onLoad({filter:/.*/,namespace:"stubs"},args=>({contents:stubs[args.path],loader:"js"}));
   }}],
 });

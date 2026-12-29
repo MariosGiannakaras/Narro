@@ -137,7 +137,6 @@ if (richEditorStart < 0 || validSnapshotStart < 0) {
 }
 const richEditor = notes.slice(richEditorStart, validSnapshotStart);
 for (const forbidden of [
-  "getListBoardTaskNote(",
   "saveListBoardTaskNote(",
   "deleteListBoardTaskNote(",
   "openUrl(",
@@ -147,6 +146,20 @@ for (const forbidden of [
   }
 }
 
+// Shared draft reconciliation is an approved read owner inside the existing
+// editor; it must never commit a different task or initiate a write itself.
+const reconcileStart = richEditor.indexOf("const reconcileShared = async () => {");
+const reconcileEnd = richEditor.indexOf("\n  };", reconcileStart);
+const reconcile = richEditor.slice(reconcileStart, reconcileEnd);
+if (reconcileStart < 0 || reconcileEnd <= reconcileStart
+  || (richEditor.match(/getListBoardTaskNote\(/g) ?? []).length !== 1
+  || !reconcile.includes("await writer.settled();")
+  || !reconcile.includes("getListBoardTaskNote(taskId, listId)")
+  || !reconcile.includes("generation !== editEpoch.current")
+  || !reconcile.includes("validSnapshot(payload, taskId, listId)")
+  || !reconcile.includes("onReconcile(payload)")) {
+  throw new Error("Shared note reconciliation must remain identity- and generation-guarded.");
+}
 const presentationStateIndex = richEditor.indexOf("const [largePresentation, setLargePresentation] = useState(false);");
 const editorRefIndex = richEditor.indexOf('data-task-note-control="editor"');
 if (presentationStateIndex < 0 || editorRefIndex < presentationStateIndex) {

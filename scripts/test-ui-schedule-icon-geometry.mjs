@@ -62,7 +62,7 @@ assert.ok(calendar.includes('disabled={disabled || month === "0001-01"}') &&
   "Native calendar bounds and disabled behavior must not be altered");
 assert.ok(dialog.includes('className="task-schedule-dialog__pick-date motion-interactive"') &&
   dialog.includes('data-task-schedule-control="pick-date"') &&
-  dialog.includes('onClick={() => setCalendarStep("date")}') &&
+  dialog.includes('onClick={() => { setReturnToDetails(true); setCalendarStep("date"); }}') &&
   dialog.includes('<ActionIcon name="chevron-left" /> PICK DATE'),
   "Icon/text alignment may not change the Back-to-date owner or label");
 assert.ok(dialog.includes('className="task-schedule-dialog__text-action motion-interactive"') &&

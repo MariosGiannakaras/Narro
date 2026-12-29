@@ -10,7 +10,7 @@ import { openTaskHistoryInReports } from "./taskHistoryNavigation";
 import "./sessionHistory.css";
 
 type Props = {
-  taskId: string; value: string; timeZone?: string; surface: "board" | "focus" | "done";
+  taskId: string; value: string; unavailable?: boolean; timeZone?: string; surface: "board" | "focus" | "done";
   disabled?: boolean; onAdjustTotal?: () => void; refreshToken?: string | number | null;
 };
 type Edit = { kind: "add" } | { kind: "edit" | "delete"; row: SessionHistoryRow };
@@ -19,7 +19,7 @@ const signedDuration = (value: string) => {
   const n = BigInt(value);
   return (n < 0n ? "−" : "+") + formatExactDuration((n < 0n ? -n : n).toString());
 };
-export function TaskHistoryPopover({ taskId, value, timeZone, surface, disabled = false, onAdjustTotal, refreshToken }: Props) {
+export function TaskHistoryPopover({ taskId, value, unavailable = false, timeZone, surface, disabled = false, onAdjustTotal, refreshToken }: Props) {
   const zone = timeZone || Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
   const id = useId();
   const trigger = useRef<HTMLButtonElement>(null);
@@ -120,7 +120,8 @@ export function TaskHistoryPopover({ taskId, value, timeZone, surface, disabled 
       className={board ? "list-board-task__metric list-board-task__metric-button motion-interactive" : surface === "done" ? "focus-panel__done-time type-metadata session-history-trigger" : "focus-panel__metric-value timer-numerals motion-interactive"}
       data-task-metric={board ? "time_taken" : undefined} data-task-metric-control={board ? "open" : undefined}
       data-focus-metric-control={!board ? "open" : undefined}
-      aria-label={`Time Taken history: ${value}`} aria-expanded={open} aria-haspopup="dialog" aria-controls={open ? id : undefined}
+      title={unavailable ? "Live Time Taken is temporarily unavailable." : undefined}
+      aria-label={unavailable ? "Time Taken history: Live Time Taken is temporarily unavailable." : `Time Taken history: ${value}`} aria-expanded={open} aria-haspopup="dialog" aria-controls={open ? id : undefined}
       onPointerDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); if (open) close(); else setOpen(true); }}>
       {board ? <><span>Taken:</span> <strong>{value}</strong></> : value}
     </button>

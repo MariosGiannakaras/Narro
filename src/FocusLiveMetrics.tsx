@@ -334,7 +334,7 @@ export function FocusLiveMetrics({
                 </span>
               </>
             ) : metric === "time_taken" && !fixtureMode ? (
-              <TaskHistoryPopover key={task.id} taskId={task.id} surface="focus" value={values[metric]}
+              <TaskHistoryPopover key={task.id} taskId={task.id} surface="focus" value={values[metric]} unavailable={timeTakenUnavailable}
                 disabled={interactionBlocked || pending} onAdjustTotal={canEdit ? () => startEdit(metric) : undefined}
                 refreshToken={sessionId} />
             ) : canEdit ? (

@@ -32,8 +32,11 @@ const board = fs.readFileSync("src/ListBoard.tsx", "utf8");
 const button = fs.readFileSync("src/BlitzEntryButton.tsx", "utf8");
 const css = fs.readFileSync("src/blitzEntryButton.css", "utf8");
 const backend = fs.readFileSync("src-tauri/src/list_board.rs", "utf8");
-assert(backend.includes("ScheduleKind::LocalDateTime => Ok(matches!(")
-  && backend.includes("FocusEligibility::Eligible"),
+const scheduling = fs.readFileSync("src-tauri/src/scheduling/mod.rs", "utf8");
+assert(backend.includes("focus_eligibility: projected.planning.focus_eligibility")
+  && backend.includes("scheduling::task_planning_in_week(&task, now, display_timezone, starts_on)?")
+  && scheduling.includes("scheduled > now")
+  && scheduling.includes("FocusEligibility::Eligible"),
   "timed eligibility advisory comes from authoritative Rust board projection");
 // Empty copy now has production DOM coverage for all four lanes in
 // m7IntegrationRegression (sourceEmptyAllFourLanes), required by the capture validator.

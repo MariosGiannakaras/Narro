@@ -69,7 +69,7 @@ function has(source, needle, label) {
 }
 {
   const s = read("src/TaskScheduleDialog.tsx");
-  has(s, "[displayTimezone, listId, taskId, loadAttempt]", "Schedule retry must reload authoritative editor");
+  has(s, "[displayTimezone, listId, taskId, loadAttempt, inline, routineRuleId]", "Schedule retry must reload authoritative editor");
   has(s, "if (disposed) return;", "Schedule result must ignore unmounted/stale reads");
 }
 
