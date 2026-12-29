@@ -807,7 +807,7 @@ Do **not** analyze/fix findings opportunistically while the capture campaign is 
   - [x] D19.2 source · a35fb92b shared local day/week, readiness and persisted per-task movement. NOT RUN.
   - [x] D19.1 and D19.3 source · 24f7374f progressive scheduling in Board and Focus, Deadline storage, warning, clock and separation from lane and admission. NOT RUN.
   - [x] D19.4–5 · absolute and relative reminders, occurrence-scoped Snooze, recalculation, completion and deduplication per C15. 6b6cae2e · NOT RUN.
-- [ ] P2a · Tags, quick entry and selection. P5a can proceed independently.
+- [x] P2a · Tags, quick entry and selection. P5a can proceed independently. Source [c024660b](https://github.com/MariosGiannakaras/Narro/commit/c024660bedbaca060e53520a908bae0b7a1df169) · regression definitions NOT RUN.
 - [ ] P5a · List and folder form, hierarchy and Home.
 - [ ] P2b · Shared filters, progress, visible positions and full-order drag.
 - [ ] P3 · Recurrence, Routines and Habits. Reuse the V10 scenario.
