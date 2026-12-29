@@ -162,7 +162,7 @@ export function ReportsSessions({ filters, onBack, onOpenOverview, historyReques
   // Render rows only for the request that produced them. A previously accepted
   // filter's rows must not be relabelled as a newly committed filter.
   const [sessionsRequestKey, setSessionsRequestKey] = useState<string | null>(null);
-  const { selectedListIds, setSelectedListIds, appliedRange, setAppliedRange,
+  const { selectedListIds, setSelectedListIds, selectedTagIds, setSelectedTagIds, selectedFolderIds, setSelectedFolderIds, appliedRange, setAppliedRange,
     showBreakSessions, setShowBreakSessions } = filters;
   const [draftRange, setDraftRange] = useState<DraftRangeState | null>(null);
   const [calendarAnchor, setCalendarAnchor] = useState(() => appliedRange ? reportMonthStart(appliedRange.startDateKey) : null);
@@ -250,9 +250,11 @@ export function ReportsSessions({ filters, onBack, onOpenOverview, historyReques
     return {
       ...reportRangeRequestBounds(appliedRange, timeZone),
       listIds: selectedListIds,
+      ...(selectedTagIds?.length ? { tagIds: [...selectedTagIds].sort() } : {}),
+      ...(selectedFolderIds?.length ? { folderIds: [...selectedFolderIds].sort() } : {}),
       showBreakSessions,
     };
-  }, [appliedRange, selectedListIds, showBreakSessions, timeZone]);
+  }, [appliedRange, selectedListIds, selectedTagIds, selectedFolderIds, showBreakSessions, timeZone]);
 
   const refreshSessions = useCallback(async () => {
     const request = currentRequest();
@@ -681,6 +683,7 @@ export function ReportsSessions({ filters, onBack, onOpenOverview, historyReques
         }}
         groups={groups}
         periodCredit={sessionsForCurrentRequest.periodCredit}
+        classification={sessionsForCurrentRequest.classification ? { options: sessionsForCurrentRequest.classification, tagIds: selectedTagIds ?? [], folderIds: selectedFolderIds ?? [], onTags: setSelectedTagIds, onFolders: setSelectedFolderIds } : undefined}
         adjustments={sessionsForCurrentRequest.adjustments?.map(row => ({ id: row.id, date: sessionDateLabel(row.occurredAt, locale, timeZone), delta: formatSignedReportSeconds(row.deltaSeconds) }))}
         listLabel={listLabel}
         selectedListIds={selectedListIds}

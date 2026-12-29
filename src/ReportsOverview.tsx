@@ -166,7 +166,7 @@ export function ReportsOverview({ filters, onBack, onOpenSessions, onOpenActivit
   const exportInFlightRef = useRef(false);
   const [exportStatus, setExportStatus] = useState<string | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
-  const { selectedListIds, setSelectedListIds, appliedRange, setAppliedRange,
+  const { selectedListIds, setSelectedListIds, selectedTagIds, setSelectedTagIds, selectedFolderIds, setSelectedFolderIds, appliedRange, setAppliedRange,
     visibleSeries, setVisibleSeries } = filters;
   const [draftRange, setDraftRange] = useState<DraftRangeState | null>(null);
   const [calendarAnchor, setCalendarAnchor] = useState(() => appliedRange ? reportMonthStart(appliedRange.startDateKey) : null);
@@ -182,9 +182,11 @@ export function ReportsOverview({ filters, onBack, onOpenSessions, onOpenActivit
     return {
       ...bounds,
       listIds: [...selectedListIds].sort(),
+      ...(selectedTagIds?.length ? { tagIds: [...selectedTagIds].sort() } : {}),
+      ...(selectedFolderIds?.length ? { folderIds: [...selectedFolderIds].sort() } : {}),
       displayTimezone: timeZone,
     };
-  }, [appliedRange, preferenceError, preferenceReady, selectedListIds, timeZone]);
+  }, [appliedRange, preferenceError, preferenceReady, selectedListIds, selectedTagIds, selectedFolderIds, timeZone]);
   const reportRequestKey = useMemo(
     () => reportRequest === null ? null : JSON.stringify(reportRequest),
     [reportRequest],
@@ -464,6 +466,8 @@ export function ReportsOverview({ filters, onBack, onOpenSessions, onOpenActivit
         metrics={buildMetrics(overviewForCurrentRequest)}
         planningAccuracy={overviewForCurrentRequest.planningAccuracy}
         periodCredit={overviewForCurrentRequest.periodCredit}
+        classification={overviewForCurrentRequest.classification ? { options: overviewForCurrentRequest.classification, tagIds: selectedTagIds ?? [], folderIds: selectedFolderIds ?? [], onTags: setSelectedTagIds, onFolders: setSelectedFolderIds } : undefined}
+        classifiedTime={overviewForCurrentRequest.classifiedTime}
         focusPatterns={overviewForCurrentRequest.focusPatterns}
         activityCalendar={overviewForCurrentRequest.activityCalendar}
         plannedActual={overviewForCurrentRequest.plannedActual}

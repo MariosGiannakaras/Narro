@@ -326,6 +326,8 @@ fn focus_patterns(attribution: &ReportPeriodAttribution) -> Result<ReportFocusPa
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ReportOverview {
+    pub classification: ReportClassificationOptions,
+    pub classified_time: ReportClassifiedTime,
     pub habits: Vec<ReportHabitAnalytics>,
     pub comparison: Option<ReportPeriodComparison>,
     pub planned_actual: Vec<ReportPlannedActualDay>,
@@ -772,31 +774,153 @@ fn report_completed_tasks(
     Ok(result)
 }
 
+#[derive(Debug, Clone, Default)]
+pub struct ReportClassification {
+    pub tag_ids: Vec<String>,
+    pub folder_ids: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReportClassificationItem { pub id: String, pub name: String }
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReportClassificationOptions {
+    pub tags: Vec<ReportClassificationItem>,
+    pub folders: Vec<ReportClassificationItem>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReportClassificationTimeRow {
+    pub id: Option<String>,
+    pub name: String,
+    pub work_seconds: String,
+}
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReportClassifiedTime {
+    pub tags: Vec<ReportClassificationTimeRow>,
+    pub folders: Vec<ReportClassificationTimeRow>,
+}
+#[derive(Debug, Default)]
+struct ResolvedReportScope {
+    selected: ReportClassification,
+    options: ReportClassificationOptions,
+    task_tags: HashMap<TaskId, Vec<String>>,
+    list_folders: HashMap<ListId, String>,
+}
+impl ResolvedReportScope {
+    fn read(conn: &Connection, selected: ReportClassification) -> Result<Self, ReportingError> {
+        fn options(conn: &Connection, sql: &str) -> Result<Vec<ReportClassificationItem>, ReportingError> {
+            let mut query = conn.prepare(sql)?;
+            let rows = query.query_map([], |r| Ok(ReportClassificationItem { id:r.get(0)?, name:r.get(1)? }))?;
+            Ok(rows.collect::<Result<Vec<_>,_>>()?)
+        }
+        let mut result = Self {
+            selected,
+            options: ReportClassificationOptions {
+                tags: options(conn, "SELECT id,name FROM tags ORDER BY name COLLATE NOCASE,id")?,
+                folders: options(conn, "SELECT id,title FROM home_folders ORDER BY title COLLATE NOCASE,id")?,
+            },
+            ..Default::default()
+        };
+        let mut query = conn.prepare("SELECT task_id,tag_id FROM task_tags ORDER BY task_id,tag_id")?;
+        let rows = query.query_map([], |r| Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?)))?;
+        for row in rows {
+            let (task,tag) = row?;
+            result.task_tags.entry(parse_task_id("tag.task_id",task)?).or_default().push(tag);
+        }
+        let mut query = conn.prepare("SELECT list_id,folder_id FROM home_folder_lists")?;
+        let rows = query.query_map([], |r| Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?)))?;
+        for row in rows {
+            let (list,folder) = row?;
+            result.list_folders.insert(parse_list_id(list)?,folder);
+        }
+        Ok(result)
+    }
+    fn includes(&self, list: Option<ListId>, task: Option<TaskId>) -> bool {
+        (self.selected.folder_ids.is_empty() || list.and_then(|id| self.list_folders.get(&id))
+            .is_some_and(|folder| self.selected.folder_ids.contains(folder)))
+        && (self.selected.tag_ids.is_empty() || task.and_then(|id| self.task_tags.get(&id))
+            .is_some_and(|tags| tags.iter().any(|tag| self.selected.tag_ids.contains(tag))))
+    }
+
+    fn filter(&self, history: &mut ReportHistorySnapshot) {
+        history.sessions.retain(|row| self.includes(row.list_id,row.task_id));
+        history.time_basis.sessions.retain(|row| self.includes(row.session.list_id,row.session.task_id));
+        history.completed_tasks.retain(|row| self.includes(Some(row.list_id),Some(row.task_id)));
+        history.time_basis.adjustments.retain(|row| self.includes(Some(row.list_id),Some(row.task_id)));
+    }
+
+    fn classified_time(&self, history: &ReportHistorySnapshot) -> Result<ReportClassifiedTime, ReportingError> {
+        let mut tags = BTreeMap::<Option<String>,u64>::new();
+        let mut folders = BTreeMap::<Option<String>,u64>::new();
+        // One canonical work session first, then independent classification
+        // buckets. Never use tag sums as the general report total.
+        for (session, credit) in history.period_session_rows()? {
+            if session.kind != SessionKind::Work { continue; }
+            let work = credit.observed_seconds.checked_add(credit.unallocated_seconds)
+                .ok_or(ReportingError::AggregationOverflow)?;
+            match session.task_id.and_then(|id| self.task_tags.get(&id)) {
+                Some(ids) if !ids.is_empty() => {
+                    for id in ids { checked_aggregate_add(tags.entry(Some(id.clone())).or_default(), work)?; }
+                }
+                _ => checked_aggregate_add(tags.entry(None).or_default(),work)?,
+            }
+            let folder = session.list_id.and_then(|id| self.list_folders.get(&id)).cloned();
+            checked_aggregate_add(folders.entry(folder).or_default(),work)?;
+        }
+        let labels = |buckets: BTreeMap<Option<String>,u64>, options: &[ReportClassificationItem], empty: &str| {
+            let mut rows: Vec<_> = buckets.into_iter().map(|(id,seconds)| {
+                let name = id.as_ref().and_then(|id| options.iter().find(|row| &row.id == id))
+                    .map(|row| row.name.clone()).unwrap_or_else(|| empty.into());
+                (seconds, ReportClassificationTimeRow { id, name, work_seconds:seconds.to_string() })
+            }).collect();
+            rows.sort_by(|a,b| b.0.cmp(&a.0).then(a.1.name.cmp(&b.1.name)));
+            rows.into_iter().map(|(_,row)| row).collect()
+        };
+        Ok(ReportClassifiedTime { tags: labels(tags,&self.options.tags,"Untagged"),
+            folders: labels(folders,&self.options.folders,"No folder") })
+    }
+}
+
 pub fn report_history_snapshot(
     conn: &Connection,
     range: ReportRange,
 ) -> Result<ReportHistorySnapshot, ReportingError> {
+    report_history_snapshot_scoped(conn, range, ReportClassification::default()).map(|(history,_)| history)
+}
+
+pub fn report_history_snapshot_scoped(conn: &Connection, range: ReportRange, classification: ReportClassification)
+    -> Result<(ReportHistorySnapshot, ReportClassificationOptions), ReportingError>
+{
     let tx = conn.unchecked_transaction()?;
-    let history = read_report_history(&tx, range)?;
+    let scope = ResolvedReportScope::read(&tx, classification)?;
+    let history = read_report_history(&tx, range, &scope)?;
     tx.commit()?;
-    Ok(history)
+    Ok((history, scope.options))
 }
 
 // A caller may read multiple projections inside the same SQLite snapshot.
 fn read_report_history(
     conn: &Connection,
     range: ReportRange,
+    scope: &ResolvedReportScope,
 ) -> Result<ReportHistorySnapshot, ReportingError> {
     let validated = validate_range(&range)?;
     let (sessions, time_sessions) = report_sessions(conn, &range, &validated)?;
     let completed_tasks = report_completed_tasks(conn, &range, &validated)?;
     let adjustments = report_adjustments(conn, &range, &validated)?;
-    Ok(ReportHistorySnapshot {
+    let mut history = ReportHistorySnapshot {
         range,
         sessions,
         completed_tasks,
         time_basis: ReportTimeBasis { sessions: time_sessions, adjustments },
-    })
+    };
+    scope.filter(&mut history);
+    Ok(history)
 }
 
 #[derive(Debug, Clone)]
@@ -1247,6 +1371,8 @@ pub fn overview_from_history(
         .ok_or(ReportingError::AggregationOverflow)?;
 
     Ok(ReportOverview {
+        classification: ReportClassificationOptions::default(),
+        classified_time: ReportClassifiedTime::default(),
         habits: Vec::new(),
         comparison: None,
         planned_actual: Vec::new(),
@@ -1302,6 +1428,7 @@ fn activity_calendar(
     conn: &Connection,
     selected: &ReportRange,
     display_timezone: &str,
+    scope: &ResolvedReportScope,
 ) -> Result<ReportActivityCalendar, ReportingError> {
     let timezone = resolve_report_timezone(display_timezone)?;
     let validated = validate_range(selected)?;
@@ -1321,7 +1448,7 @@ fn activity_calendar(
         start_at: day_start(first)?,
         end_at: day_start(next)?,
         list_ids: selected.list_ids.clone(),
-    })?;
+    }, scope)?;
     let attribution = annual.period_attribution(display_timezone)?;
     let mut days = BTreeMap::new();
     for (local_date, day) in attribution.days {
@@ -1345,7 +1472,7 @@ fn activity_calendar(
     // duration uses max(checked, recorded work), never manual corrections.
     // No synthetic slots are generated and no historic target is replaced.
     let mut statement = conn.prepare(
-        "SELECT p.day,h.list_id,p.target,p.checked,p.unit,
+        "SELECT p.day,h.list_id,p.target,p.checked,p.unit,p.task_id,
                 COALESCE((SELECT SUM(s.duration_seconds) FROM sessions s
                           WHERE s.task_id=p.task_id AND s.kind='work'),0)
          FROM habit_periods p JOIN habits h ON h.id=p.habit_id
@@ -1353,11 +1480,13 @@ fn activity_calendar(
     )?;
     let rows = statement.query_map(rusqlite::params![first.to_string(), next.to_string()], |row| {
         Ok((row.get::<_,String>(0)?, row.get::<_,String>(1)?,
-            row.get::<_,i64>(2)?, row.get::<_,i64>(3)?, row.get::<_,String>(4)?, row.get::<_,i64>(5)?))
+            row.get::<_,i64>(2)?, row.get::<_,i64>(3)?, row.get::<_,String>(4)?, row.get::<_,Option<String>>(5)?, row.get::<_,i64>(6)?))
     })?;
     for row in rows {
-        let (date, list, target, checked, unit, work) = row?;
-        if !selected.includes_list(Some(parse_list_id(list)?)) { continue; }
+        let (date, list, target, checked, unit, task, work) = row?;
+        let list = Some(parse_list_id(list)?);
+        let task = task.map(|id| parse_task_id("habit.task_id",id)).transpose()?;
+        if !selected.includes_list(list) || !scope.includes(list,task) { continue; }
         if let Some(day) = days.get_mut(&date) {
             checked_aggregate_add(&mut day.habit_scheduled, 1)?;
             let progress = if unit == "seconds" { checked.max(work) } else { checked };
@@ -1392,6 +1521,7 @@ fn planned_actual(
     range: &ReportRange,
     display_timezone: &str,
     daily: &[ReportDailySeriesPoint],
+    scope: &ResolvedReportScope,
 ) -> Result<Vec<ReportPlannedActualDay>, ReportingError> {
     let validated = validate_range(range)?;
     let start = calendar_ms(validated.start);
@@ -1399,19 +1529,20 @@ fn planned_actual(
     // Current persisted blocks, including completed/archived tasks whose
     // history is still included by Reports. No reconstruction of old plans.
     let mut statement = conn.prepare(
-        "SELECT b.start_ms,b.end_ms,t.list_id FROM calendar_blocks b
+        "SELECT b.start_ms,b.end_ms,t.list_id,b.task_id FROM calendar_blocks b
          JOIN tasks t ON t.id=b.task_id
          WHERE b.start_ms<?2 AND b.end_ms>?1 ORDER BY b.start_ms,b.end_ms,b.id"
     )?;
     let sql_start = i64::try_from(start).map_err(|_| ReportingError::AggregationOverflow)?;
     let sql_end = i64::try_from(end).map_err(|_| ReportingError::AggregationOverflow)?;
     let rows = statement.query_map(rusqlite::params![sql_start, sql_end], |row| {
-        Ok((row.get::<_,i64>(0)?, row.get::<_,i64>(1)?, row.get::<_,String>(2)?))
+        Ok((row.get::<_,i64>(0)?, row.get::<_,i64>(1)?, row.get::<_,String>(2)?, row.get::<_,String>(3)?))
     })?;
     let mut blocks = Vec::new();
     for row in rows {
-        let (from, to, list_id) = row?;
-        if range.includes_list(Some(parse_list_id(list_id)?)) {
+        let (from, to, list_id, task_id) = row?;
+        let list = Some(parse_list_id(list_id)?);
+        if range.includes_list(list) && scope.includes(list, Some(parse_task_id("block.task_id",task_id)?)) {
             blocks.push((i128::from(from).max(start), i128::from(to).min(end)));
         }
     }
@@ -1604,7 +1735,7 @@ struct HabitAggregate {
     days: BTreeMap<String, HabitCounts>,
     work: u64,
 }
-fn habit_analytics(conn: &Connection, history: &ReportHistorySnapshot, daily: &[ReportDailySeriesPoint])
+fn habit_analytics(conn: &Connection, history: &ReportHistorySnapshot, daily: &[ReportDailySeriesPoint], scope: &ResolvedReportScope)
     -> Result<Vec<ReportHabitAnalytics>, ReportingError>
 {
     let (Some(first), Some(last)) = (daily.first(), daily.last()) else { return Ok(vec![]); };
@@ -1622,7 +1753,8 @@ fn habit_analytics(conn: &Connection, history: &ReportHistorySnapshot, daily: &[
     let mut task_to_habit = HashMap::<TaskId, String>::new();
     while let Some(row) = rows.next()? {
         let list = parse_list_id(row.get(2)?)?;
-        if !history.range.includes_list(Some(list)) { continue; }
+        let task = row.get::<_,Option<String>>(9)?.map(|id| parse_task_id("habit.task_id",id)).transpose()?;
+        if !history.range.includes_list(Some(list)) || !scope.includes(Some(list),task) { continue; }
         let id: String = row.get(0)?;
         let name = row.get(1)?;
         let list_title = row.get(3)?;
@@ -1630,8 +1762,8 @@ fn habit_analytics(conn: &Connection, history: &ReportHistorySnapshot, daily: &[
         let habit = habits.entry(id.clone()).or_insert(HabitAggregate {
             name, list_title, retired, days: BTreeMap::new(), work: 0,
         });
-        if let Some(task) = row.get::<_,Option<String>>(9)? {
-            task_to_habit.insert(parse_task_id("habit.task_id", task)?, id);
+        if let Some(task) = task {
+            task_to_habit.insert(task, id);
         }
         let Some(day) = row.get::<_,Option<String>>(5)? else { continue; };
         if day > last.local_date { continue; }
@@ -1695,15 +1827,23 @@ pub fn report_overview(
     range: ReportRange,
     display_timezone: &str,
 ) -> Result<ReportOverview, ReportingError> {
-    // All report sections, including annual activity, see one read snapshot.
+    report_overview_scoped(conn,range,display_timezone,ReportClassification::default())
+}
+pub fn report_overview_scoped(conn: &Connection, range: ReportRange, display_timezone: &str, classification: ReportClassification)
+    -> Result<ReportOverview,ReportingError>
+{
+    // One current classification and one SQLite snapshot for every section.
     let tx = conn.unchecked_transaction()?;
-    let history = read_report_history(&tx, range)?;
+    let scope = ResolvedReportScope::read(&tx,classification)?;
+    let history = read_report_history(&tx, range, &scope)?;
     let mut overview = overview_from_history(&history, display_timezone)?;
-    overview.activity_calendar = Some(activity_calendar(&tx, &history.range, display_timezone)?);
-    overview.planned_actual = planned_actual(&tx, &history.range, display_timezone, &overview.daily_series)?;
-    let previous = read_report_history(&tx, previous_report_range(&history.range, display_timezone)?)?;
+    overview.activity_calendar = Some(activity_calendar(&tx, &history.range, display_timezone, &scope)?);
+    overview.planned_actual = planned_actual(&tx, &history.range, display_timezone, &overview.daily_series, &scope)?;
+    let previous = read_report_history(&tx, previous_report_range(&history.range, display_timezone)?, &scope)?;
     overview.comparison = Some(compare_periods(&history, &previous)?);
-    overview.habits = habit_analytics(&tx, &history, &overview.daily_series)?;
+    overview.habits = habit_analytics(&tx, &history, &overview.daily_series, &scope)?;
+    overview.classified_time = scope.classified_time(&history)?;
+    overview.classification = scope.options;
     tx.commit()?;
     Ok(overview)
 }
@@ -2381,6 +2521,41 @@ mod tests {
     }
 
     #[test]
+    fn current_classification_filters_once_and_tag_groups_each_receive_full_work() {
+        let mut conn = migrated();
+        let list = create_test_list(&mut conn,"Selected");
+        let other = create_test_list(&mut conn,"Other");
+        let task = create_test_task(&mut conn,list,"Two tags",None);
+        let excluded = create_test_task(&mut conn,other,"One tag",None);
+        for (id,name) in [("a","Alpha"),("b","Beta")] {
+            conn.execute("INSERT INTO tags(id,name,name_key,color) VALUES(?1,?2,?1,'#123456')",rusqlite::params![id,name]).unwrap();
+        }
+        for (task,tag) in [(task,"a"),(task,"b"),(excluded,"a")] {
+            conn.execute("INSERT INTO task_tags(task_id,tag_id) VALUES(?1,?2)",rusqlite::params![task.to_string(),tag]).unwrap();
+        }
+        conn.execute("INSERT INTO home_folders(id,revision,title) VALUES('f','1','Folder')",[]).unwrap();
+        conn.execute("INSERT INTO home_folder_lists(list_id,folder_id) VALUES(?1,'f')",[list.to_string()]).unwrap();
+        for (task,seconds,end) in [(task,110,"2026-09-30T09:01:50Z"),(excluded,60,"2026-09-30T09:01:00Z")] {
+            crate::persistence::sessions::create_manual_work_session(&mut conn,task,T0,end,seconds,T2).unwrap();
+        }
+        let range = ReportRange { start_at:START.into(),end_at:END.into(),list_ids:vec![] };
+        let classification = ReportClassification { tag_ids:vec!["a".into(),"b".into()],folder_ids:vec!["f".into()] };
+        let report = report_overview_scoped(&conn,range.clone(),"UTC",classification.clone()).unwrap();
+        assert_eq!(report.summary.total_time_seconds,110);
+        assert_eq!(report.classified_time.tags.len(),2);
+        assert!(report.classified_time.tags.iter().all(|row| row.work_seconds=="110"));
+        assert_eq!(report.classified_time.folders[0].work_seconds,"110");
+        let sessions = crate::session_reporting::load_sessions_report_scoped(&conn,range.clone(),true,classification.clone()).unwrap();
+        assert_eq!(sessions.rows.len(),1);
+        assert_eq!(sessions.summary.total_focus_seconds,110);
+        let empty = report_overview_scoped(&conn,ReportRange {list_ids:vec![other],..range.clone()},"UTC",classification).unwrap();
+        assert_eq!(empty.summary.total_time_seconds,0);
+        conn.execute("DELETE FROM home_folder_lists WHERE list_id=?1",[list.to_string()]).unwrap();
+        let moved = report_overview_scoped(&conn,range,"UTC",ReportClassification {tag_ids:vec![],folder_ids:vec!["f".into()]}).unwrap();
+        assert_eq!(moved.summary.total_time_seconds,0);
+    }
+
+    #[test]
     fn habit_analytics_uses_original_slots_and_real_time_with_scheduled_day_streaks() {
         let mut conn = migrated();
         let list = create_test_list(&mut conn, "Habit report");
@@ -2497,7 +2672,7 @@ mod tests {
             period_credit: ReportPeriodCredit { observed_work_seconds: 10, unallocated_work_seconds: 25,
                 adjustment_seconds: -5, ..Default::default() },
         }];
-        let days = planned_actual(&conn, &range, "Europe/Athens", &daily).unwrap();
+        let days = planned_actual(&conn, &range, "Europe/Athens", &daily, &ResolvedReportScope::default()).unwrap();
         assert_eq!(days[0].planned_ms, 7_200_000);
         assert_eq!(days[0].covered_ms, 7_200_000);
         assert_eq!(days[0].observed_work_seconds, 10);

@@ -643,6 +643,16 @@
 .reports-habits__calendar span[data-complete="true"] { border-color: var(--color-accent-solid); }
 .reports-habits select { color: var(--color-text-primary); background: var(--color-surface-interactive); padding: 5px; max-width: 100%; }
 @media print { html[data-report-pdf-export="true"] .reports-habits__selector { display: none; } }
+.reports-classification { margin: 10px 0; font-size: var(--font-size-fine-label); }
+.reports-classification summary { cursor: pointer; color: var(--color-text-primary); }
+.reports-classification__choices { display: flex; flex-wrap: wrap; gap: 12px; }
+.reports-classification fieldset { min-width: 0; border: 1px solid var(--color-border-subtle); padding: 8px; border-radius: 6px; flex: 1; }
+.reports-classification label { display: inline-flex; gap: 5px; align-items: center; margin: 4px; }
+.reports-classification p { color: var(--color-text-secondary); margin: 6px 0; }
+.reports-overview__panel.reports-classified-time { min-height: 0; margin-top: 14px; }
+.reports-classified-time dl { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 6px; font-size: var(--font-size-fine-label); }
+.reports-classified-time dd { margin: 0; font-variant-numeric: tabular-nums; }
+@media print { html[data-report-pdf-export="true"] .reports-classification details { display: none; } }
 .reports-overview__lower-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);

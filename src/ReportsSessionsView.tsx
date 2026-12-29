@@ -14,6 +14,7 @@ import { positionReportAddSession } from "./reportAddSessionPlacement";
 import { listIconContrast } from "./listSpectrumColor";
 import type { ReportPeriodCredit } from "./reportsApi";
 import { ReportPeriodBreakdown } from "./ReportPeriodBreakdown";
+import { ClassificationControls, type ClassificationControlsProps } from "./ReportClassificationControls";
 import "./reportsOverview.css";
 import "./reportsSessions.css";
 
@@ -796,6 +797,7 @@ export function ReportAddSessionDialog({
 }
 
 export type ReportsSessionsViewProps = {
+  classification?: ClassificationControlsProps;
   periodCredit?: ReportPeriodCredit;
   adjustments?: { id: string; date: string; delta: string }[];
   summary: ReportsSessionsSummaryView;
@@ -837,6 +839,7 @@ export type ReportsSessionsViewProps = {
 };
 
 export function ReportsSessionsView({
+  classification,
   periodCredit,
   adjustments,
   summary,
@@ -1016,6 +1019,7 @@ export function ReportsSessionsView({
         </div>
       </div>
 
+      {classification ? <ClassificationControls {...classification} /> : null}
       <div className="reports-sessions__summary" data-report-sessions-summary="true">
         {[
           ["Total Time", summary.totalTime],

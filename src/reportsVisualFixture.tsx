@@ -47,6 +47,8 @@ const pdfDayCount = Number(params.get("pdfDays"));
 const canonicalFixture = params.get("period") === "canonical";
 const fixtureCredit = { observedWorkSeconds: "110", unallocatedWorkSeconds: "20",
   adjustmentSeconds: "-15", correctedWorkSeconds: "115", observedBreakSeconds: "30", unallocatedBreakSeconds: "0" };
+const fixtureClassification = { tags: [{ id: "a", name: "Alpha" }, { id: "b", name: "Beta" }], folders: [{ id: "f", name: "Folder" }] };
+const fixtureClassifiedTime = { tags: [{ id: "a", name: "Alpha", workSeconds: "110" }, { id: "b", name: "Beta", workSeconds: "110" }], folders: [{ id: "f", name: "Folder", workSeconds: "110" }] };
 const fixtureHabits = [{
   id: "read", name: "Read", listTitle: "Study", retired: false, completed: "3", scheduled: "4",
   consistencyPercent: 75, currentStreak: "2", longestStreak: "3", recordedWorkSeconds: "110",
@@ -521,6 +523,8 @@ flushSync(() => {
         plannedActual={canonicalFixture || [8, 31, 61, 91].includes(pdfDayCount) ? fixturePlannedActual : undefined}
         comparison={canonicalFixture || [8, 31, 61, 91].includes(pdfDayCount) ? fixtureComparison : undefined}
         habits={canonicalFixture || [8, 31, 61, 91].includes(pdfDayCount) ? fixtureHabits : undefined}
+        classification={canonicalFixture ? { options: fixtureClassification, tagIds: ["a","b"], folderIds: ["f"], onTags: ids => { document.documentElement.dataset.reportTagSelection = ids.join(","); } } : undefined}
+        classifiedTime={canonicalFixture || [8, 31, 61, 91].includes(pdfDayCount) ? fixtureClassifiedTime : undefined}
         onOpenActivityDay={date => { document.documentElement.dataset.reportActivitySelectedDay = date; }}
         planningAccuracy={mode === "overview" && new URLSearchParams(location.search).get("accuracy") === "empty"
           ? { earlyCount: "0", withinCount: "0", lateCount: "0", eligibleCount: "0", excludedCount: "2" }
@@ -567,6 +571,13 @@ const markReady = () => {
     }
     const patterns = document.querySelector<HTMLElement>('[data-report-focus-patterns="true"]');
     if (!mode.startsWith("sessions-")) {
+      const classification = document.querySelector('[data-report-classified-time="true"]');
+      requireFixture(classification?.textContent?.includes("Alpha") && classification.textContent.includes("Beta")
+        && classification.querySelectorAll('[data-report-classified-tag]').length === 2, "Independent tag allocation missing.");
+      const tag = document.querySelector<HTMLInputElement>('[data-report-scope-tag="a"]');
+      requireFixture(tag?.checked, "Selected Tag scope is missing.");
+      tag!.click();
+      requireFixture(document.documentElement.dataset.reportTagSelection === "b", "Tag selection callback failed.");
       const habits = document.querySelector('[data-report-habits="true"]');
       requireFixture(habits?.textContent?.includes("75.0%") && habits.textContent.includes("110 s")
         && habits.querySelectorAll('[data-report-habit-day]').length === 2, "Habit consistency, time or calendar missing.");

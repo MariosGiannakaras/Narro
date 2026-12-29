@@ -194,7 +194,13 @@ export type ReportHabitAnalytics = {
   currentStreak: string; longestStreak: string; recordedWorkSeconds: string;
   days: ReportHabitBucket[]; weeks: ReportHabitBucket[]; months: ReportHabitBucket[];
 };
+export type ReportClassificationItem = { id: string; name: string };
+export type ReportClassificationOptions = { tags: ReportClassificationItem[]; folders: ReportClassificationItem[] };
+export type ReportClassificationTimeRow = { id: string | null; name: string; workSeconds: string };
+export type ReportClassifiedTime = { tags: ReportClassificationTimeRow[]; folders: ReportClassificationTimeRow[] };
 export type ReportOverview = {
+  classification?: ReportClassificationOptions;
+  classifiedTime?: ReportClassifiedTime;
   habits?: ReportHabitAnalytics[];
   comparison?: ReportPeriodComparison | null;
   plannedActual?: ReportPlannedActualDay[];
@@ -224,6 +230,7 @@ export type ReportSessionsRow = {
 };
 
 export type ReportSessions = {
+  classification?: ReportClassificationOptions;
   periodCredit?: ReportPeriodCredit;
   adjustments?: ReportTimeBasis["adjustments"];
   summary: ReportSessionsSummary;
@@ -255,12 +262,16 @@ export type ReportSessionMutation = {
 };
 
 export type GetReportHistoryRequest = {
+  tagIds?: string[];
+  folderIds?: string[];
   startAt: string;
   endAt: string;
   listIds: string[];
 };
 
 export type GetReportOverviewRequest = {
+  tagIds?: string[];
+  folderIds?: string[];
   startAt: string;
   endAt: string;
   listIds: string[];
@@ -268,6 +279,8 @@ export type GetReportOverviewRequest = {
 };
 
 export type GetReportSessionsRequest = {
+  tagIds?: string[];
+  folderIds?: string[];
   startAt: string;
   endAt: string;
   listIds: string[];

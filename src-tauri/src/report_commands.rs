@@ -8,13 +8,13 @@ use crate::persistence::sessions::{
 use crate::persistence::history_mutations::HistoryMutationError;
 use crate::persistence::history_undo::{create_with_undo, edit_with_undo, delete_with_undo, HistoryUndoError, HistoryUndoReceipt};
 use crate::reporting::{
-    report_history_snapshot, report_overview, ReportCompletedTaskRow, ReportCompletionTiming,
+    report_history_snapshot_scoped, report_overview_scoped, ReportClassification, ReportCompletedTaskRow, ReportCompletionTiming,
     ReportCompletionTimingKind, ReportDailySeriesPoint, ReportDoneTaskInsight,
     ReportHistorySnapshot, ReportOverview, ReportOverviewSummary, ReportProductiveSummary,
     ReportPunctualitySummary, ReportRange, ReportSessionRow, ReportTimeByListRow, ReportingError,
 };
 use crate::session_reporting::{
-    load_sessions_report, load_task_sessions_detail, SessionsReportError, SessionsReportProjection,
+    load_sessions_report_scoped, load_task_sessions_detail, SessionsReportError, SessionsReportProjection,
     SessionsReportRow, SessionsReportSummary, TaskSessionsDetailProjection,
 };
 use rusqlite::Connection;
@@ -359,6 +359,8 @@ impl From<crate::reporting::ReportPlannedActualDay> for ReportPlannedActualDayPa
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ReportOverviewPayload {
+    pub classification: crate::reporting::ReportClassificationOptions,
+    pub classified_time: crate::reporting::ReportClassifiedTime,
     pub habits: Vec<crate::reporting::ReportHabitAnalytics>,
     pub comparison: Option<crate::reporting::ReportPeriodComparison>,
     pub planned_actual: Vec<ReportPlannedActualDayPayload>,
@@ -394,6 +396,7 @@ pub struct ReportSessionsRowPayload {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ReportSessionsPayload {
+    pub classification: crate::reporting::ReportClassificationOptions,
     pub summary: ReportSessionsSummaryPayload,
     pub period_credit: ReportPeriodCreditPayload,
     pub adjustments: Vec<ReportTimeAdjustmentPayload>,
@@ -628,6 +631,8 @@ impl From<ReportPunctualitySummary> for ReportPunctualitySummaryPayload {
 impl From<ReportOverview> for ReportOverviewPayload {
     fn from(value: ReportOverview) -> Self {
         Self {
+            classification: value.classification,
+            classified_time: value.classified_time,
             habits: value.habits,
             comparison: value.comparison,
             planned_actual: value.planned_actual.into_iter().map(Into::into).collect(),
@@ -669,6 +674,7 @@ impl From<SessionsReportRow> for ReportSessionsRowPayload {
 impl From<SessionsReportProjection> for ReportSessionsPayload {
     fn from(value: SessionsReportProjection) -> Self {
         Self {
+            classification: value.classification,
             period_credit: value.period_credit.into(),
             adjustments: value.adjustments.into_iter().map(Into::into).collect(),
             summary: value.summary.into(),
@@ -983,7 +989,10 @@ pub async fn get_report_history(
     start_at: String,
     end_at: String,
     list_ids: Vec<String>,
+    tag_ids: Option<Vec<String>>,
+    folder_ids: Option<Vec<String>>,
 ) -> CommandResult<ReportHistoryPayload> {
+    let classification = ReportClassification { tag_ids: tag_ids.unwrap_or_default(), folder_ids: folder_ids.unwrap_or_default() };
     let range = ReportRange {
         start_at,
         end_at,
@@ -991,7 +1000,7 @@ pub async fn get_report_history(
     };
     crate::blocking_read::read("REPORT_READ_FAILED", move || {
         let connection = app_database(&app_handle)?;
-        report_history_snapshot(&connection, range)
+        report_history_snapshot_scoped(&connection, range, classification).map(|(history,_)| history)
             .map(Into::into)
             .map_err(map_reporting_error)
     })
@@ -1005,7 +1014,10 @@ pub async fn get_report_overview(
     end_at: String,
     list_ids: Vec<String>,
     display_timezone: String,
+    tag_ids: Option<Vec<String>>,
+    folder_ids: Option<Vec<String>>,
 ) -> CommandResult<ReportOverviewPayload> {
+    let classification = ReportClassification { tag_ids: tag_ids.unwrap_or_default(), folder_ids: folder_ids.unwrap_or_default() };
     let range = ReportRange {
         start_at,
         end_at,
@@ -1013,7 +1025,7 @@ pub async fn get_report_overview(
     };
     crate::blocking_read::read("REPORT_READ_FAILED", move || {
         let connection = app_database(&app_handle)?;
-        report_overview(&connection, range, &display_timezone)
+        report_overview_scoped(&connection, range, &display_timezone, classification)
             .map(Into::into)
             .map_err(map_reporting_error)
     })
@@ -1079,7 +1091,10 @@ pub async fn get_report_sessions(
     end_at: String,
     list_ids: Vec<String>,
     show_break_sessions: bool,
+    tag_ids: Option<Vec<String>>,
+    folder_ids: Option<Vec<String>>,
 ) -> CommandResult<ReportSessionsPayload> {
+    let classification = ReportClassification { tag_ids: tag_ids.unwrap_or_default(), folder_ids: folder_ids.unwrap_or_default() };
     let range = ReportRange {
         start_at,
         end_at,
@@ -1087,7 +1102,7 @@ pub async fn get_report_sessions(
     };
     crate::blocking_read::read("REPORT_READ_FAILED", move || {
         let connection = app_database(&app_handle)?;
-        load_sessions_report(&connection, range, show_break_sessions)
+        load_sessions_report_scoped(&connection, range, show_break_sessions, classification)
             .map(Into::into)
             .map_err(map_sessions_report_error)
     })
@@ -1136,7 +1151,10 @@ pub async fn export_report_sessions_csv(
     list_ids: Vec<String>,
     show_break_sessions: bool,
     display_timezone: Option<String>,
+    tag_ids: Option<Vec<String>>,
+    folder_ids: Option<Vec<String>>,
 ) -> CommandResult<ReportExportPayload> {
+    let classification = ReportClassification { tag_ids: tag_ids.unwrap_or_default(), folder_ids: folder_ids.unwrap_or_default() };
     let range = ReportRange {
         start_at,
         end_at,
@@ -1151,7 +1169,7 @@ pub async fn export_report_sessions_csv(
     crate::blocking_read::read("REPORT_EXPORT_FAILED", move || {
         let connection = app_database(&app_handle)?;
         let payload: ReportSessionsPayload =
-            load_sessions_report(&connection, range, show_break_sessions)
+            load_sessions_report_scoped(&connection, range, show_break_sessions, classification)
                 .map(Into::into)
                 .map_err(map_sessions_report_error)?;
         let csv = sessions_csv(&payload);
@@ -1775,6 +1793,7 @@ mod tests {
             task_session_ordinal: None,
         };
         let csv = sessions_csv(&ReportSessionsPayload {
+            classification: Default::default(),
             period_credit: crate::reporting::ReportPeriodCredit::default().into(),
             adjustments: vec![ReportTimeAdjustmentPayload {
                 id: "1".into(), task_id: "task".into(), list_id: "list".into(),

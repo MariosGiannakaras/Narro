@@ -4,7 +4,7 @@ use crate::persistence::lists::{get_list, ListStoreError};
 use crate::persistence::sessions::{sessions_for_task, SessionStoreError};
 use crate::persistence::tasks::{get_task, TaskStoreError};
 use crate::reporting::{
-    report_history_snapshot, ReportHistorySnapshot, ReportPeriodCredit, ReportRange, ReportSessionRow, ReportTimeAdjustment, ReportingError,
+    report_history_snapshot_scoped, ReportClassification, ReportClassificationOptions, ReportHistorySnapshot, ReportPeriodCredit, ReportRange, ReportSessionRow, ReportTimeAdjustment, ReportingError,
 };
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
@@ -28,6 +28,7 @@ pub struct SessionsReportRow {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SessionsReportProjection {
+    pub classification: ReportClassificationOptions,
     pub summary: SessionsReportSummary,
     pub period_credit: ReportPeriodCredit,
     pub adjustments: Vec<ReportTimeAdjustment>,
@@ -201,6 +202,7 @@ pub fn project_sessions_report(
     rows.reverse();
 
     Ok(SessionsReportProjection {
+        classification: ReportClassificationOptions::default(),
         period_credit: history.period_credit()?,
         adjustments: history.time_basis.adjustments.clone(),
         summary: SessionsReportSummary {
@@ -217,7 +219,12 @@ pub fn load_sessions_report(
     range: ReportRange,
     show_break_sessions: bool,
 ) -> Result<SessionsReportProjection, SessionsReportError> {
-    let history = report_history_snapshot(conn, range)?;
+    load_sessions_report_scoped(conn,range,show_break_sessions,ReportClassification::default())
+}
+pub fn load_sessions_report_scoped(conn: &Connection, range: ReportRange, show_break_sessions: bool, classification: ReportClassification)
+    -> Result<SessionsReportProjection,SessionsReportError>
+{
+    let (history,options) = report_history_snapshot_scoped(conn,range,classification)?;
     let mut task_ids = HashSet::new();
     for (session, _) in history.period_session_rows()? {
         if session.kind == SessionKind::Work {
@@ -229,7 +236,9 @@ pub fn load_sessions_report(
         }
     }
     let ordinals = closed_work_ordinals(conn, &task_ids)?;
-    project_sessions_report(&history, show_break_sessions, &ordinals)
+    let mut projection = project_sessions_report(&history, show_break_sessions, &ordinals)?;
+    projection.classification = options;
+    Ok(projection)
 }
 
 pub fn load_task_sessions_detail(

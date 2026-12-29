@@ -5,7 +5,8 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type 
 import { ReportListBadges } from "./ReportListBadges";
 import { Menu, MenuItem } from "./overlayPrimitives";
 import type { ReportChartPreset } from "./reportChartSeriesPreset";
-import type { ReportPlanningAccuracy, ReportPeriodCredit, ReportFocusPatterns, ReportActivityCalendar, ReportPlannedActualDay, ReportPeriodComparison, ReportHabitAnalytics } from "./reportsApi";
+import type { ReportPlanningAccuracy, ReportPeriodCredit, ReportFocusPatterns, ReportActivityCalendar, ReportPlannedActualDay, ReportPeriodComparison, ReportHabitAnalytics, ReportClassifiedTime } from "./reportsApi";
+import { ClassificationControls, ClassifiedTimePanel, type ClassificationControlsProps } from "./ReportClassificationControls";
 import { HabitReportsPanel } from "./HabitReportsPanel";
 import { PeriodComparisonPanel } from "./PeriodComparisonPanel";
 import { PlannedActualPanel } from "./PlannedActualPanel";
@@ -81,6 +82,8 @@ export type ReportsCalendarMonth = {
 
 export type ReportsOverviewViewProps = {
   metrics: ReportsMetric[];
+  classification?: ClassificationControlsProps;
+  classifiedTime?: ReportClassifiedTime;
   planningAccuracy?: ReportPlanningAccuracy;
   periodCredit?: ReportPeriodCredit;
   focusPatterns?: ReportFocusPatterns;
@@ -469,6 +472,8 @@ function PlanningAccuracyPanel({ accuracy }: { accuracy: ReportPlanningAccuracy 
 
 export function ReportsOverviewView({
   metrics,
+  classification,
+  classifiedTime,
   planningAccuracy,
   periodCredit,
   focusPatterns,
@@ -672,6 +677,7 @@ export function ReportsOverviewView({
         </div>
       </div>
 
+      {classification ? <ClassificationControls {...classification} /> : null}
       <div className="reports-overview__metrics" data-report-summary-metrics="true">
         {metrics.slice(0, 4).map((metric) => (
           <article className="reports-overview__metric" key={metric.label}>
@@ -712,6 +718,7 @@ export function ReportsOverviewView({
       {planningAccuracy ? <PlanningAccuracyPanel accuracy={planningAccuracy} /> : null}
       {plannedActual ? <PlannedActualPanel days={plannedActual} /> : null}
       {habits ? <HabitReportsPanel habits={habits} /> : null}
+      {classifiedTime ? <ClassifiedTimePanel time={classifiedTime} /> : null}
 
       <div className="reports-overview__lower-grid" data-report-lower-panels="true">
         <section className="reports-overview__panel" aria-labelledby="reports-time-by-list-title">

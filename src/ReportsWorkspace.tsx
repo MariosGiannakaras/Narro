@@ -8,12 +8,14 @@ import type { ReportsChartVisibility } from "./ReportsOverviewView";
 // belong only to the mounted tab and cannot leak into a different request.
 function useReportFilters() {
   const [selectedListIds, setSelectedListIds] = useState<string[]>([]);
+  const [selectedTagIds, setSelectedTagIds] = useState<string[]>([]);
+  const [selectedFolderIds, setSelectedFolderIds] = useState<string[]>([]);
   const [appliedRange, setAppliedRange] = useState<ReportDateRange | null>(null);
   const [showBreakSessions, setShowBreakSessions] = useState(true);
   const [visibleSeries, setVisibleSeries] = useState<ReportsChartVisibility>({
     tasks: true, breaks: true, total: true,
   });
-  return { selectedListIds, setSelectedListIds, appliedRange, setAppliedRange,
+  return { selectedListIds, setSelectedListIds, selectedTagIds, setSelectedTagIds, selectedFolderIds, setSelectedFolderIds, appliedRange, setAppliedRange,
     showBreakSessions, setShowBreakSessions, visibleSeries, setVisibleSeries };
 }
 

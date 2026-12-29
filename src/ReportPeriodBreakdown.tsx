@@ -25,7 +25,7 @@ export function ReportPeriodBreakdown({ credit, dailyCredits, adjustments, showB
         </> : null}
       </dl>
       <p>Recorded session time is shown separately from corrections. Unknown placement is assigned to the start day, not an hour.</p>
-      {adjustments ? <p>Session rows marked * have partial period credit or unknown placement; focus or hover for details.</p> : null}
+      {adjustments ? <p>Focus or hover marked session durations for exact credit, full-session duration and unknown placement details.</p> : null}
       {dated.length ? <dl aria-label="Dated corrections by day">
         {dated.map(day => <div key={day.date} style={{ display: "contents" }}>
           <dt>{day.date}</dt><dd>{formatSignedReportSeconds(day.credit!.adjustmentSeconds)}</dd>
