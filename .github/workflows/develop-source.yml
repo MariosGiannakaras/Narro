@@ -1,0 +1,101 @@
+name: Develop source verification
+
+# Opt-in source verification without opening the integration PR or producing
+# Windows candidate binaries. Source checkpoints may continue to use [skip ci].
+on:
+  push:
+    branches: ["develop"]
+    paths:
+      - "**"
+      - "!**/*.md"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: develop-source-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  fast-source:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/work-log/
+            !/reference/
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+      - run: npm ci
+      - name: TypeScript compile
+        run: npx --no-install tsc --noEmit
+      - name: Frontend and contract suite
+        if: success()
+        run: npm run preflight:frontend
+      - name: Rust formatting
+        if: always()
+        run: npm run check:rust:fmt
+      - name: Upload validated frontend
+        uses: actions/upload-artifact@v4
+        with:
+          name: develop-source-dist
+          path: dist/**
+          if-no-files-found: error
+          retention-days: 1
+
+  native-source:
+    needs: fast-source
+    runs-on: windows-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/work-log/
+            !/reference/
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+          components: clippy
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6
+        with:
+          workspaces: "./src-tauri -> target"
+          save-if: false
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          name: develop-source-dist
+          path: dist
+      - run: npm run prepare:icons
+      - run: npm run check:rust
+      - run: npm run check:rust:clippy
+      - run: npm run test:rust
+      - run: cargo test --manifest-path src-tauri/Cargo.toml --locked --features physical-observability physical_trace::tests
+      - run: npm run test:performance-harness
+      - run: npm run test:visual-regression:windows
+      - name: Retain automated visual fixture results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: develop-source-visuals
+          path: artifacts/visual-regression/**
+          if-no-files-found: warn
+          retention-days: 1
