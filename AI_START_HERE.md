@@ -16,6 +16,8 @@ When continuing the same chat, check for changes to `develop` and `main`, the cu
 
 ## Work with the capabilities available
 
+ChatGPT and Codex follow the same implementation workflow. Resume the next eligible operation based on actual capabilities, not the last agent's name. Coordinate real concurrent edits and preserve the exact-head and phase gates. Physical checks require access to the actual Windows host.
+
 | Access | Useful work | What to leave for another environment |
 |---|---|---|
 | GitHub read access | Check source, dependencies and tests. Prepare a precise patch and acceptance cases. | State which writes and runs remain outstanding. |
