@@ -326,6 +326,7 @@ fn focus_patterns(attribution: &ReportPeriodAttribution) -> Result<ReportFocusPa
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ReportOverview {
+    pub comparison: Option<ReportPeriodComparison>,
     pub planned_actual: Vec<ReportPlannedActualDay>,
     pub activity_calendar: Option<ReportActivityCalendar>,
     pub period_credit: ReportPeriodCredit,
@@ -1245,6 +1246,7 @@ pub fn overview_from_history(
         .ok_or(ReportingError::AggregationOverflow)?;
 
     Ok(ReportOverview {
+        comparison: None,
         planned_actual: Vec::new(),
         activity_calendar: None,
         period_credit,
@@ -1460,6 +1462,99 @@ fn planned_actual(
     Ok(output)
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReportComparisonMetrics {
+    pub corrected_work_seconds: String,
+    pub completed_tasks: String,
+    pub mean_observed_session_seconds: Option<f64>,
+    pub observed_session_count: String,
+    pub accuracy_percent: Option<f64>,
+    pub accuracy_eligible_count: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReportPeriodComparison {
+    pub previous_start_at: String,
+    pub previous_end_at: String,
+    pub current: ReportComparisonMetrics,
+    pub previous: ReportComparisonMetrics,
+    pub work_delta_seconds: String,
+    pub completed_delta: String,
+    pub mean_session_delta_seconds: Option<f64>,
+    pub accuracy_delta_pp: Option<f64>,
+}
+
+// Compare the same number of local calendar days when the selected range
+// is day-aligned (including 23/25-hour days); other callers get equal elapsed
+// time. Neither range includes its exclusive end.
+fn previous_report_range(range: &ReportRange, zone: &str) -> Result<ReportRange, ReportingError> {
+    let validated = validate_range(range)?;
+    let timezone = resolve_report_timezone(zone)?;
+    let date = |instant| -> Result<NaiveDate, ReportingError> {
+        let local = timezone.to_datetime(report_instant(instant)?).date().to_string();
+        local.parse().map_err(|_| ReportingError::TimezoneConversionFailed(local))
+    };
+    let first = date(validated.start)?;
+    let end = date(validated.end)?;
+    let midnight = |day| crate::scheduling::day_start(day, zone)
+        .map_err(|_| ReportingError::TimezoneConversionFailed(zone.into()));
+    let start_boundary = midnight(first)?;
+    let end_boundary = midnight(end)?;
+    let days = (end - first).num_days();
+    let previous_start = if days > 0 && start_boundary == report_instant(validated.start)?
+        && end_boundary == report_instant(validated.end)? {
+        let previous = first.checked_sub_signed(chrono::Duration::days(days))
+            .ok_or(ReportingError::DailySeriesRangeTooLong)?;
+        midnight(previous)?.to_string()
+    } else {
+        validated.start.checked_sub_signed(validated.end - validated.start)
+            .ok_or(ReportingError::DailySeriesRangeTooLong)?.to_rfc3339()
+    };
+    Ok(ReportRange { start_at: previous_start, end_at: range.start_at.clone(), list_ids: range.list_ids.clone() })
+}
+
+fn comparison_metrics(history: &ReportHistorySnapshot) -> Result<ReportComparisonMetrics, ReportingError> {
+    let credit = history.period_credit()?;
+    let mut count = 0u64;
+    let mut observed = 0u64;
+    for (session, row) in history.period_session_rows()? {
+        if session.kind == SessionKind::Work && row.observed_seconds > 0 {
+            checked_aggregate_add(&mut count, 1)?;
+            checked_aggregate_add(&mut observed, row.observed_seconds)?;
+        }
+    }
+    let accuracy = planning_accuracy(&history.completed_tasks)?;
+    Ok(ReportComparisonMetrics {
+        corrected_work_seconds: credit.corrected_work_seconds()?.to_string(),
+        completed_tasks: history.completed_tasks.len().to_string(),
+        mean_observed_session_seconds: ratio(observed, count),
+        observed_session_count: count.to_string(),
+        accuracy_percent: ratio(accuracy.within_count, accuracy.eligible_count).map(|p| p * 100.0),
+        accuracy_eligible_count: accuracy.eligible_count.to_string(),
+    })
+}
+
+fn compare_periods(current: &ReportHistorySnapshot, previous: &ReportHistorySnapshot) -> Result<ReportPeriodComparison, ReportingError> {
+    let now = comparison_metrics(current)?;
+    let before = comparison_metrics(previous)?;
+    let delta = |a: &str, b: &str| -> Result<String, ReportingError> {
+        let parse = |s: &str| s.parse::<i128>().map_err(|_| ReportingError::AggregationOverflow);
+        parse(a)?.checked_sub(parse(b)?).map(|n| n.to_string()).ok_or(ReportingError::AggregationOverflow)
+    };
+    Ok(ReportPeriodComparison {
+        previous_start_at: previous.range.start_at.clone(),
+        previous_end_at: previous.range.end_at.clone(),
+        work_delta_seconds: delta(&now.corrected_work_seconds, &before.corrected_work_seconds)?,
+        completed_delta: delta(&now.completed_tasks, &before.completed_tasks)?,
+        mean_session_delta_seconds: now.mean_observed_session_seconds.zip(before.mean_observed_session_seconds).map(|(a,b)| a-b),
+        accuracy_delta_pp: now.accuracy_percent.zip(before.accuracy_percent).map(|(a,b)| a-b),
+        current: now,
+        previous: before,
+    })
+}
+
 pub fn report_overview(
     conn: &Connection,
     range: ReportRange,
@@ -1471,6 +1566,8 @@ pub fn report_overview(
     let mut overview = overview_from_history(&history, display_timezone)?;
     overview.activity_calendar = Some(activity_calendar(&tx, &history.range, display_timezone)?);
     overview.planned_actual = planned_actual(&tx, &history.range, display_timezone, &overview.daily_series)?;
+    let previous = read_report_history(&tx, previous_report_range(&history.range, display_timezone)?)?;
+    overview.comparison = Some(compare_periods(&history, &previous)?);
     tx.commit()?;
     Ok(overview)
 }
@@ -2145,6 +2242,38 @@ mod tests {
         assert_eq!(sessions.rows[0].period_seconds, Some(10));
         assert_eq!(sessions.adjustments.len(), 1);
         assert!(!history.time_basis.sessions.iter().any(|row| row.session.id == zero.id));
+    }
+
+    #[test]
+    fn comparison_equal_local_days_and_undefined_samples() {
+        let range = ReportRange {
+            start_at: "2026-03-28T22:00:00Z".into(), end_at: "2026-03-29T21:00:00Z".into(),
+            list_ids: vec![ListId::generate()],
+        };
+        let previous = previous_report_range(&range, "Europe/Athens").unwrap();
+        assert_eq!(parse_stored_timestamp("start", &previous.start_at).unwrap(),
+            parse_stored_timestamp("start", "2026-03-27T22:00:00Z").unwrap());
+        assert_eq!(previous.end_at, range.start_at);
+        assert_eq!(previous.list_ids, range.list_ids);
+        let mut current = attribution_snapshot("2026-03-29T08:00:00Z", "2026-03-29T08:01:00Z", 60, 20);
+        current.range = range;
+        let empty = ReportHistorySnapshot { range: previous, sessions: vec![], completed_tasks: vec![], time_basis: ReportTimeBasis::default() };
+        let result = compare_periods(&current, &empty).unwrap();
+        assert_eq!(result.work_delta_seconds, "80");
+        assert_eq!(result.current.mean_observed_session_seconds, Some(60.0));
+        assert_eq!(result.previous.mean_observed_session_seconds, None);
+        assert_eq!(result.mean_session_delta_seconds, None);
+        assert_eq!(result.accuracy_delta_pp, None);
+        let list = ListId::generate();
+        current.completed_tasks = vec![completed_snapshot_task(TaskId::generate(), list, "Within", Some(100), 110, T1)];
+        let mut before = empty;
+        before.completed_tasks = vec![
+            completed_snapshot_task(TaskId::generate(), list, "Within", Some(100), 90, T1),
+            completed_snapshot_task(TaskId::generate(), list, "Late", Some(100), 111, T1),
+        ];
+        let result = compare_periods(&current, &before).unwrap();
+        assert_eq!(result.accuracy_delta_pp, Some(50.0));
+        assert_eq!(result.completed_delta, "-1");
     }
 
     #[test]

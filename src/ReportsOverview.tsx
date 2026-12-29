@@ -467,6 +467,8 @@ export function ReportsOverview({ filters, onBack, onOpenSessions, onOpenActivit
         focusPatterns={overviewForCurrentRequest.focusPatterns}
         activityCalendar={overviewForCurrentRequest.activityCalendar}
         plannedActual={overviewForCurrentRequest.plannedActual}
+        comparison={overviewForCurrentRequest.comparison}
+        comparisonTimeZone={timeZone}
         onOpenActivityDay={onOpenActivityDay}
         dailyCredits={overviewForCurrentRequest.dailySeries.map(day => ({ date: day.localDate, credit: day.periodCredit }))}
         chartDays={overviewForCurrentRequest.dailySeries.map((day) => ({

@@ -47,6 +47,12 @@ const pdfDayCount = Number(params.get("pdfDays"));
 const canonicalFixture = params.get("period") === "canonical";
 const fixtureCredit = { observedWorkSeconds: "110", unallocatedWorkSeconds: "20",
   adjustmentSeconds: "-15", correctedWorkSeconds: "115", observedBreakSeconds: "30", unallocatedBreakSeconds: "0" };
+const fixtureComparison = {
+  previousStartAt: "2026-09-28T00:00:00Z", previousEndAt: "2026-09-30T00:00:00Z",
+  current: { correctedWorkSeconds: "115", completedTasks: "2", meanObservedSessionSeconds: 55, observedSessionCount: "2", accuracyPercent: 75, accuracyEligibleCount: "4" },
+  previous: { correctedWorkSeconds: "200", completedTasks: "1", meanObservedSessionSeconds: 60, observedSessionCount: "1", accuracyPercent: 50, accuracyEligibleCount: "2" },
+  workDeltaSeconds: "-85", completedDelta: "1", meanSessionDeltaSeconds: -5, accuracyDeltaPp: 25,
+};
 const fixturePlannedActual = [
   { localDate: "2026-09-30", plannedMs: "7200000", coveredMs: "5400000", observedWorkSeconds: "110",
     unallocatedWorkSeconds: "20", adjustmentSeconds: "-15", differenceMs: "-7090000" },
@@ -506,6 +512,7 @@ flushSync(() => {
         focusPatterns={canonicalFixture || [8, 31, 61, 91].includes(pdfDayCount) ? fixturePatterns : undefined}
         activityCalendar={canonicalFixture || [8, 31, 61, 91].includes(pdfDayCount) ? fixtureActivity : undefined}
         plannedActual={canonicalFixture || [8, 31, 61, 91].includes(pdfDayCount) ? fixturePlannedActual : undefined}
+        comparison={canonicalFixture || [8, 31, 61, 91].includes(pdfDayCount) ? fixtureComparison : undefined}
         onOpenActivityDay={date => { document.documentElement.dataset.reportActivitySelectedDay = date; }}
         planningAccuracy={mode === "overview" && new URLSearchParams(location.search).get("accuracy") === "empty"
           ? { earlyCount: "0", withinCount: "0", lateCount: "0", eligibleCount: "0", excludedCount: "2" }
@@ -548,6 +555,11 @@ const markReady = () => {
     }
     const patterns = document.querySelector<HTMLElement>('[data-report-focus-patterns="true"]');
     if (!mode.startsWith("sessions-")) {
+      const compare = document.querySelector<HTMLInputElement>('[data-report-compare-toggle]');
+      requireFixture(compare, "Period comparison toggle missing.");
+      flushSync(() => compare!.click());
+      const comparison = document.querySelector('[data-report-comparison-table]');
+      requireFixture(comparison?.textContent?.includes("−85 s") && comparison.textContent.includes("+25.0 pp"), "Comparison signed delta or percentage points missing.");
       const planned = document.querySelector<HTMLElement>('[data-report-planned-actual="true"]');
       const plannedRow = planned?.querySelector('[data-report-planned-day="2026-09-30"]');
       requireFixture(plannedRow?.textContent?.includes("7200 s") && plannedRow.textContent.includes("5400 s")

@@ -626,6 +626,13 @@
   html[data-report-pdf-export="true"] .reports-planned-actual thead { display: table-header-group; }
 }
 
+.reports-overview__panel.reports-comparison { min-height: 0; margin-top: 12px; }
+.reports-comparison label { display: flex; align-items: center; gap: 8px; font-size: var(--font-size-fine-label); }
+.reports-comparison table { width: 100%; border-collapse: collapse; font-size: var(--font-size-fine-label); font-variant-numeric: tabular-nums; }
+.reports-comparison th, .reports-comparison td { padding: 6px; border-bottom: 1px solid var(--color-border-subtle); text-align: right; }
+.reports-comparison th:first-child { text-align: left; }
+.reports-comparison p { font-size: var(--font-size-fine-label); color: var(--color-text-secondary); }
+@media print { html[data-report-pdf-export="true"] .reports-comparison__control { display: none; } }
 .reports-overview__lower-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);

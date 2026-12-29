@@ -169,7 +169,26 @@ export type ReportPlannedActualDay = {
   differenceMs: string;
 };
 
+export type ReportComparisonMetrics = {
+  correctedWorkSeconds: string;
+  completedTasks: string;
+  meanObservedSessionSeconds: number | null;
+  observedSessionCount: string;
+  accuracyPercent: number | null;
+  accuracyEligibleCount: string;
+};
+export type ReportPeriodComparison = {
+  previousStartAt: string;
+  previousEndAt: string;
+  current: ReportComparisonMetrics;
+  previous: ReportComparisonMetrics;
+  workDeltaSeconds: string;
+  completedDelta: string;
+  meanSessionDeltaSeconds: number | null;
+  accuracyDeltaPp: number | null;
+};
 export type ReportOverview = {
+  comparison?: ReportPeriodComparison | null;
   plannedActual?: ReportPlannedActualDay[];
   activityCalendar?: ReportActivityCalendar | null;
   periodCredit?: ReportPeriodCredit;

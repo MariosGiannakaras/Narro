@@ -5,7 +5,8 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type 
 import { ReportListBadges } from "./ReportListBadges";
 import { Menu, MenuItem } from "./overlayPrimitives";
 import type { ReportChartPreset } from "./reportChartSeriesPreset";
-import type { ReportPlanningAccuracy, ReportPeriodCredit, ReportFocusPatterns, ReportActivityCalendar, ReportPlannedActualDay } from "./reportsApi";
+import type { ReportPlanningAccuracy, ReportPeriodCredit, ReportFocusPatterns, ReportActivityCalendar, ReportPlannedActualDay, ReportPeriodComparison } from "./reportsApi";
+import { PeriodComparisonPanel } from "./PeriodComparisonPanel";
 import { PlannedActualPanel } from "./PlannedActualPanel";
 import { ActivityCalendarPanel } from "./ActivityCalendarPanel";
 import { FocusPatternsPanel } from "./FocusPatternsPanel";
@@ -84,6 +85,8 @@ export type ReportsOverviewViewProps = {
   focusPatterns?: ReportFocusPatterns;
   activityCalendar?: ReportActivityCalendar | null;
   plannedActual?: ReportPlannedActualDay[];
+  comparison?: ReportPeriodComparison | null;
+  comparisonTimeZone?: string;
   onOpenActivityDay?: (date: string) => void;
   dailyCredits?: { date: string; credit?: ReportPeriodCredit }[];
   chartDays: ReportsChartDay[];
@@ -469,6 +472,8 @@ export function ReportsOverviewView({
   focusPatterns,
   activityCalendar,
   plannedActual,
+  comparison,
+  comparisonTimeZone,
   onOpenActivityDay,
   dailyCredits,
   chartDays,
@@ -674,6 +679,7 @@ export function ReportsOverviewView({
         ))}
       </div>
 
+      {comparison ? <PeriodComparisonPanel comparison={comparison} timeZone={comparisonTimeZone ?? "UTC"} /> : null}
       {periodCredit ? <ReportPeriodBreakdown credit={periodCredit} dailyCredits={dailyCredits} /> : null}
 
       <ReportChart
