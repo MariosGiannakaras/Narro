@@ -809,7 +809,7 @@ Do **not** analyze/fix findings opportunistically while the capture campaign is 
   - [x] D19.4–5 · absolute and relative reminders, occurrence-scoped Snooze, recalculation, completion and deduplication per C15. 6b6cae2e · NOT RUN.
 - [x] P2a · Tags, quick entry and selection. P5a can proceed independently. Source [c024660b](https://github.com/MariosGiannakaras/Narro/commit/c024660bedbaca060e53520a908bae0b7a1df169) · regression definitions NOT RUN.
 - [x] P5a · List and folder form, hierarchy and Home. Source [a398a54b](https://github.com/MariosGiannakaras/Narro/commit/a398a54b05a79978a320b6aaa13e25a68426bd97) · regression definitions NOT RUN.
-- [ ] P2b · Shared filters, progress, visible positions and full-order drag.
+- [x] P2b · Shared filters, progress, visible positions and full-order drag. Source [a081b5ce](https://github.com/MariosGiannakaras/Narro/commit/a081b5ce4e67d52ec3cc590458556018b6ed099e) · regression definitions NOT RUN.
 - [ ] P3 · Recurrence, Routines and Habits. Reuse the V10 scenario.
 - [x] P5b · List actions, selective duplication and archive recovery. Source [aa86a99a](https://github.com/MariosGiannakaras/Narro/commit/aa86a99a2a3d8b6d48cf3a02be1d755ea60efcf3) · regression definitions NOT RUN.
 - [ ] P4 · Calendar, time blocks and workload on shared selections, occurrences and history.
