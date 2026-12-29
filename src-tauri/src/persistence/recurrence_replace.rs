@@ -220,6 +220,8 @@ fn has_owned_history(conn: &Connection, child_id: TaskId) -> Result<bool, Replac
             UNION ALL SELECT 1 FROM task_alert_rules WHERE task_id = ?1
             UNION ALL SELECT 1 FROM task_alert_events WHERE task_id = ?1
             UNION ALL SELECT 1 FROM task_tags WHERE task_id = ?1
+            UNION ALL SELECT 1 FROM calendar_blocks WHERE task_id = ?1
+            UNION ALL SELECT 1 FROM calendar_undo WHERE task_id = ?1
             UNION ALL SELECT 1 FROM task_time_adjustments WHERE task_id = ?1
             UNION ALL SELECT 1 FROM sessions WHERE task_id = ?1
             UNION ALL SELECT 1 FROM task_timer_preferences WHERE task_id = ?1

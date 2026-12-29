@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { calendarClock, initialDuration, layoutDay, minuteHeight, minuteMs, snapInstant, viewDays } from "../src/calendarLayout.ts";
 import { calendarMonthDays, calendarMonthLabel, shiftCalendarMonth, validCalendarDate } from "../src/scheduleCalendar.ts";
 
 const june = calendarMonthDays("2025-06");
@@ -19,3 +20,25 @@ assert.equal(validCalendarDate("2025-06-14"), true);
 assert.equal(validCalendarDate("2025-6-14"), false);
 assert.deepEqual(calendarMonthDays("invalid"), []);
 console.log("Source Monday-first calendar geometry and real-date validation: PASS");
+
+assert.deepEqual(viewDays("2026-01-01", "Week", 0, true), ["2025-12-29", "2025-12-30", "2025-12-31", "2026-01-01", "2026-01-02"]);
+assert.equal(viewDays("2026-01-01", "Month", 1, false).length, 42);
+assert.equal(viewDays("2026-01-01", "Month", 1, true).length, 30);
+assert.deepEqual(viewDays("2026-01-04", "Day", 1, true), ["2026-01-04"]);
+assert.equal(initialDuration(0), 30);
+assert.equal(initialDuration(20 * 60), 20);
+const clock = calendarClock("Europe/Athens");
+const spring = clock.range("2026-03-29");
+const fall = clock.range("2026-10-25");
+assert.equal(spring.endMs - spring.startMs, 1380 * minuteMs);
+assert.equal(fall.endMs - fall.startMs, 1500 * minuteMs);
+assert.deepEqual(clock.local(snapInstant(fall, 194 * minuteHeight)), { day: fall.day, time: "03:15", offset: "+03:00" });
+assert.deepEqual(clock.local(snapInstant(fall, 255 * minuteHeight)), { day: fall.day, time: "03:15", offset: "+02:00" });
+assert.equal(clock.local(snapInstant(spring, 180 * minuteHeight)).time, "04:00");
+const span = (start, end) => ({ startMs: spring.startMs + start * minuteMs, endMs: spring.startMs + end * minuteMs });
+const overlaps = layoutDay(spring, [span(60, 120), span(90, 150), span(150, 180)]);
+assert.equal(overlaps.demand, 150);
+assert.equal(overlaps.covered, 120);
+assert.deepEqual(overlaps.rows.map(row => [row.column, row.columns]), [[0, 2], [1, 2], [0, 1]]);
+assert.equal(layoutDay(spring, [span(-10, 10), span(1370, 1390)]).demand, 20);
+assert.equal(layoutDay(clock.range("2026-03-30"), [span(1370, 1390)]).demand, 10);

@@ -374,13 +374,24 @@ pub(crate) fn create_task_with_tags(
     now: &str,
     tags: &[crate::tags::Tag],
 ) -> Result<TaskRecord, TaskStoreError> {
+    let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+    let created = create_task_in_transaction(&tx, input, now, tags)?;
+    tx.commit()?;
+    Ok(created)
+}
+
+pub(crate) fn create_task_in_transaction(
+    tx: &Transaction<'_>,
+    input: NewTaskInput,
+    now: &str,
+    tags: &[crate::tags::Tag],
+) -> Result<TaskRecord, TaskStoreError> {
     validate_timestamp(now)?;
     let title = normalize_title(&input.title)?;
     let est_seconds = validate_estimate(input.est_seconds)?;
     let id = TaskId::generate();
-    let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
-    validate_active_list(&tx, input.list_id)?;
-    let rank = next_bucket_rank(&tx, input.list_id, input.manual_lane)?;
+    validate_active_list(tx, input.list_id)?;
+    let rank = next_bucket_rank(tx, input.list_id, input.manual_lane)?;
     tx.execute(
         "INSERT INTO tasks (
             id, list_id, title, manual_lane, sort_rank, est_seconds,
@@ -397,10 +408,9 @@ pub(crate) fn create_task_with_tags(
         ],
     )?;
     for tag in tags {
-        crate::tags::attach(&tx, &id.to_string(), tag)?;
+        crate::tags::attach(tx, &id.to_string(), tag)?;
     }
-    let created = get_raw_task(&tx, id)?.ok_or(TaskStoreError::NotFound(id))?;
-    tx.commit()?;
+    let created = get_raw_task(tx, id)?.ok_or(TaskStoreError::NotFound(id))?;
     decode_task(created)
 }
 

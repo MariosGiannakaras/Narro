@@ -248,6 +248,7 @@ export type FocusQueueAdmission = {
   expectedListId: string;
   expectedUpdatedAt: string;
   firstInQueue: boolean;
+  calendarStart?: boolean;
 };
 
 export function focusQueueAdmission(board: ListBoardSnapshot, task: ListBoardTask, firstInQueue: boolean): FocusQueueAdmission {

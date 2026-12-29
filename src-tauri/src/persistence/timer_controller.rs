@@ -1054,7 +1054,7 @@ mod tests {
         let admission_for = |controller: &TimerController, task_id: TaskId, first_in_queue: bool| FocusQueueAdmission {
             scope_list_id: Some(list), display_timezone: "UTC".into(), expected_list_id: list,
             expected_updated_at: get_task(&controller.connection,task_id).unwrap().updated_at,
-            first_in_queue,
+            first_in_queue, calendar_start: false,
         };
         let stale = admission_for(&controller,first,false);
         controller.connection.execute("UPDATE tasks SET schedule_kind='date_only',scheduled_local_date='2099-12-31'

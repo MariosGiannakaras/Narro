@@ -12,6 +12,7 @@ import { FocusPanel } from "./FocusPanel";
 import { FocusLiveSubtasks } from "./FocusLiveSubtasks";
 import { FocusLiveMetrics } from "./FocusLiveMetrics";
 import { TaskScheduleDialog } from "./TaskScheduleDialog";
+import { CalendarView } from "./CalendarView";
 import { RoutinesPanel } from "./RoutinesPanel";
 import type { TaskRoutine } from "./taskScheduleApi";
 import { ListBoard } from "./ListBoard";
@@ -319,6 +320,8 @@ export async function runM7IntegrationRegression(container: HTMLElement) {
         return;
       }
       if (command === "resolve_list_board_schedule_shortcut") return { kind: "date_only", local_date: "2026-10-06" };
+      if (command === "get_calendar") return { blocks: [], lists, version: "v1" };
+      if (command === "list_calendar_overlays") return [];
       if (command === "get_habits") return { today: "2026-10-06", lists, habits: [], periods: [] };
       if (command === "list_task_routines") {
         if (routineReadFailure) throw new Error("routine refresh unavailable");
@@ -1336,6 +1339,34 @@ export async function runM7IntegrationRegression(container: HTMLElement) {
     "D09.4 schedule commit erased independent repeat draft");
   titleDraftSlots.delete(dateKey); titleDraftSlots.delete(repeatKey);
   flushSync(() => root.render(<div data-inline-schedule-done="true" />)); await wait();
+  {
+    const originalMode = localStorage.getItem("narro.calendar.view");
+    localStorage.setItem("narro.calendar.view","Week");
+    const planned = { ...scheduledTask, updatedAt:"v1", estSeconds:1200, recurrenceRuleId:null };
+    boardTasks = [planned];
+    const plan = board({kind:"all"});
+    flushSync(() => root.render(<CalendarView board={plan} tasks={[planned]} filtersActive={false}
+      onEdit={() => {}} onStart={async () => {}} onWeekStartChange={async () => {}} />));
+    await wait(); await wait(); await wait();
+    const click = async (label: string) => {
+      Array.from(container.querySelectorAll("button")).find(b => b.textContent === label)!.click();
+      await wait(); await wait();
+    };
+    assert(container.querySelectorAll("[data-calendar-day]").length === 7,"D21 Week missing");
+    if (!container.querySelector("[data-calendar-unplace]")) await click("Unscheduled");
+    container.querySelector<HTMLButtonElement>("[data-calendar-unplace] section button")!.click();
+    await wait();
+    assert(container.querySelector<HTMLInputElement>('[aria-label="Duration in minutes"]')?.value === "20",
+      "D21 first placement did not inherit EST");
+    await click("Cancel");
+    await click("Month");
+    assert(container.querySelectorAll(".calendar-month-cell").length === 42,"D21 Month missing");
+    await click("Day");
+    assert(container.querySelectorAll("[data-calendar-day]").length === 1,"D21 Day missing");
+    flushSync(() => root.render(<div />));
+    if (originalMode === null) localStorage.removeItem("narro.calendar.view");
+    else localStorage.setItem("narro.calendar.view",originalMode);
+  }
   {
     boardTasks = [scheduledTask];
     routines = [{ taskId: scheduledTask.id, title: scheduledTask.title, listId: id, listTitle: "Original", nextLocalDate: "2026-10-06",

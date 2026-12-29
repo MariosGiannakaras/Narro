@@ -33,6 +33,8 @@ pub mod persistence;
 #[cfg(feature = "physical-observability")]
 mod physical_trace;
 pub mod preference_settings;
+mod calendar;
+mod calendar_overlays;
 mod habit_focus;
 mod habits;
 pub mod recurrence;
@@ -3416,6 +3418,10 @@ pub fn run() {
                 folders::mutate_home_folder,
                 focus_entry::start_blitz,
                 focus_preferences::get_focus_scrolling_title_preference,
+                calendar::get_calendar,
+                calendar::change_calendar,
+                calendar_overlays::list_calendar_overlays,
+                list_board::set_calendar_week,
                 list_board::get_list_board_snapshot,
                 tags::get_tag_catalog,
                 tags::edit_tag_catalog,

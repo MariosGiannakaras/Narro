@@ -43,6 +43,8 @@ pub struct FocusQueueAdmission {
     pub expected_list_id: ListId,
     pub expected_updated_at: String,
     pub first_in_queue: bool,
+    #[serde(default)]
+    pub calendar_start: bool,
 }
 
 impl FocusQueueAdmission {
@@ -50,12 +52,19 @@ impl FocusQueueAdmission {
         &self, conn: &Connection, task_id: TaskId, excluded: Option<TaskId>,
         now: Timestamp, started_at: Timestamp,
     ) -> Result<(), FocusEntryError> {
-        let task = match get_task(conn, task_id) {
+        let mut task = match get_task(conn, task_id) {
             Ok(task) => task,
             Err(TaskStoreError::NotFound(_)) => return Err(FocusEntryError::QueueChanged),
             Err(error) => return Err(error.into()),
         };
         let timezone = selected_timezone(conn, &self.display_timezone)?;
+        // A direct Calendar click may pick a Backlog task. Only the admission
+        // copy changes lane. Future Do Dates and all other guards still apply.
+        if self.calendar_start {
+            if self.first_in_queue { return Err(FocusEntryError::QueueChanged); }
+            task.auto_move_do_date = false;
+            task.manual_lane = PlanningLane::Today;
+        }
         if Some(task_id) == excluded
             || task.list_id != self.expected_list_id
             || task.updated_at != self.expected_updated_at
@@ -333,7 +342,7 @@ pub fn start_blitz(
     let admission = FocusQueueAdmission {
         scope_list_id: None, display_timezone: display_timezone.clone(),
         expected_list_id: plan.list_id, expected_updated_at: plan.updated_at,
-        first_in_queue: true,
+        first_in_queue: true, calendar_start: false,
     };
     match timer_service.start_task_with_admission(&app_handle, plan.task_id, plan.mode, Some(&admission)) {
         Ok(timer) => Ok(StartBlitzOutcome::Started {
@@ -421,6 +430,25 @@ mod tests {
     }
 
     #[test]
+    fn direct_calendar_start_preserves_manual_lane_and_rejects_future_dates() {
+        let mut conn = setup();
+        let list = add_list(&mut conn, "Day plan");
+        let id = add_task(&mut conn, list, "Read", PlanningLane::Backlog, None);
+        let mut admission = FocusQueueAdmission {
+            scope_list_id: Some(list), display_timezone: "UTC".into(), expected_list_id: list,
+            expected_updated_at: get_task(&conn,id).unwrap().updated_at,
+            first_in_queue: false, calendar_start: false,
+        };
+        assert!(admission.validate_at(&conn,id,None,now(),now()).is_err());
+        admission.calendar_start = true;
+        admission.validate_at(&conn,id,None,now(),now()).unwrap();
+        assert_eq!(get_task(&conn,id).unwrap().manual_lane, PlanningLane::Backlog);
+        conn.execute("UPDATE tasks SET schedule_kind='date_only',scheduled_local_date='2099-12-31'
+            WHERE id=?1", [id.to_string()]).unwrap();
+        assert!(admission.validate_at(&conn,id,None,now(),now()).is_err());
+    }
+
+    #[test]
     fn queue_admission_rechecks_exact_rank_scope_and_due_time() {
         let mut conn = setup();
         let other_list = add_list(&mut conn, "Other");
@@ -435,7 +463,7 @@ mod tests {
         let row = get_task(&conn, next).unwrap();
         let admission = FocusQueueAdmission {
             scope_list_id: Some(list), display_timezone: "Europe/Athens".into(),
-            expected_list_id: list, expected_updated_at: row.updated_at.clone(), first_in_queue: true,
+            expected_list_id: list, expected_updated_at: row.updated_at.clone(), first_in_queue: true, calendar_start: false,
         };
         admission.validate_at(&conn,next,None,now(),now()).unwrap();
         assert!(matches!(admission.validate_at(&conn,elsewhere,None,now(),now()),Err(FocusEntryError::QueueChanged)));

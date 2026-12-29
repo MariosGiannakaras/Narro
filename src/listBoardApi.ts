@@ -52,6 +52,7 @@ export type ListBoardLane = {
 
 export type BoardOrder = [string, PlanningLaneToken, number, string][];
 export type ListBoardSnapshot = {
+  weekStartsOn?: number;
   displayToday?: string;
   orderVersion?: BoardOrder;
   target: ListBoardTarget;

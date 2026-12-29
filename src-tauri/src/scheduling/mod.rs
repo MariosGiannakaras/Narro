@@ -273,11 +273,22 @@ pub fn classify_scheduled_date(
     scheduled_local_date: NaiveDate,
     today_local: NaiveDate,
 ) -> Result<PlanningLane, SchedulingError> {
+    classify_in_week(scheduled_local_date, today_local, 1)
+}
+
+pub(crate) fn week_start(date: NaiveDate, starts_on: u8) -> Result<NaiveDate, SchedulingError> {
+    let offset = (i64::from(date.weekday().num_days_from_sunday()) - i64::from(starts_on)).rem_euclid(7);
+    checked_add_days(date, -offset)
+}
+
+fn classify_in_week(scheduled_local_date: NaiveDate, today_local: NaiveDate, starts_on: u8)
+    -> Result<PlanningLane, SchedulingError>
+{
     if scheduled_local_date <= today_local {
         return Ok(PlanningLane::Today);
     }
 
-    let week_start = monday_of_week(today_local)?;
+    let week_start = week_start(today_local, starts_on)?;
     let week_end = checked_add_days(week_start, 6)?;
     if scheduled_local_date <= week_end {
         Ok(PlanningLane::ThisWeek)
@@ -320,12 +331,18 @@ pub fn task_planning_at(
     now: Timestamp,
     display_timezone: &str,
 ) -> Result<TaskPlanningProjection, SchedulingError> {
+    task_planning_in_week(task, now, display_timezone, 1)
+}
+
+pub(crate) fn task_planning_in_week(
+    task: &TaskRecord, now: Timestamp, display_timezone: &str, starts_on: u8,
+) -> Result<TaskPlanningProjection, SchedulingError> {
     let today = local_date_at(now, display_timezone)?;
     let mut next_do_transition_ms = None;
     let (lane, future, late, do_display_date) = match parsed_task_schedule(task)? {
         ParsedTaskSchedule::None => (task.manual_lane, false, false, None),
         ParsedTaskSchedule::DateOnly { local_date } => (
-            classify_scheduled_date(local_date, today)?,
+            classify_in_week(local_date, today, starts_on)?,
             local_date > today,
             local_date < today,
             Some(local_date),
@@ -339,7 +356,7 @@ pub fn task_planning_at(
                 // Equality admits Focus. Strict lateness starts just after the due instant.
                 next_do_transition_ms = Some(scheduled.as_millisecond() + i64::from(scheduled == now));
             }
-            (classify_scheduled_date(scheduled_day, today)?, scheduled > now, scheduled < now, Some(scheduled_day))
+            (classify_in_week(scheduled_day, today, starts_on)?, scheduled > now, scheduled < now, Some(scheduled_day))
         }
     };
     // Disabling automatic placement never releases a future Do Date early.

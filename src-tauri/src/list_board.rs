@@ -117,6 +117,7 @@ pub struct ListBoardLane {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ListBoardSnapshot {
+    pub week_starts_on: u8,
     pub display_today: String,
     pub order_version: crate::persistence::task_identity::OrderVersion,
     pub target: ListBoardTarget,
@@ -433,6 +434,7 @@ fn task_completed_in_display_today(
 // week whose effective lane *at completion* was This Week. The underlying
 // task identity, completion timestamp, and manual lane are never changed.
 fn task_completed_in_display_week(
+    starts_on: u8,
     task: &TaskRecord,
     current_date: &str,
     display_timezone: &str,
@@ -448,11 +450,11 @@ fn task_completed_in_display_week(
         .map_err(|_| ListBoardError::InvalidDisplayLocalDate(completed_local_date))?;
     let today = NaiveDate::parse_from_str(current_date, "%Y-%m-%d")
         .map_err(|_| ListBoardError::InvalidDisplayLocalDate(current_date.to_owned()))?;
-    if scheduling::monday_of_week(completed_date)? != scheduling::monday_of_week(today)? {
+    if scheduling::week_start(completed_date, starts_on)? != scheduling::week_start(today, starts_on)? {
         return Ok(false);
     }
     Ok(
-        scheduling::effective_planning_lane_at(task, completed_timestamp, display_timezone)?
+        scheduling::task_planning_in_week(task, completed_timestamp, display_timezone, starts_on)?.lane
             == PlanningLane::ThisWeek,
     )
 }
@@ -475,6 +477,7 @@ fn subtask_counts(conn: &Connection, task_id: TaskId) -> Result<(u64, u64), List
 }
 
 fn project_task(
+    starts_on: u8,
     conn: &Connection,
     list_rank: u32,
     task: TaskRecord,
@@ -485,7 +488,7 @@ fn project_task(
 ) -> Result<ProjectedTask, ListBoardError> {
     let time_taken_seconds = task_time_taken_seconds(conn, task.id)?;
     let (subtask_total_count, subtask_completed_count) = subtask_counts(conn, task.id)?;
-    let planning = scheduling::task_planning_at(&task, now, display_timezone)?;
+    let planning = scheduling::task_planning_in_week(&task, now, display_timezone, starts_on)?;
     let recurrence_cadence = if let Some(rule_id) = task.recurrence_rule_id {
         let rule = read_recurrence_rule(conn, rule_id)?;
         if rule.parent_task_id != task.id {
@@ -569,6 +572,7 @@ fn load_projection(
         },
     };
 
+    let week_starts_on: u8 = conn.query_row("SELECT starts_on FROM calendar_week WHERE id=1", [], |r| r.get(0))?;
     let display_timezone = selected_timezone(conn, fallback_display_timezone)?;
     let current_display_date = display_local_date(now, &display_timezone)?;
     let current_display_month = display_local_month_key(now, &display_timezone)?;
@@ -584,10 +588,16 @@ fn load_projection(
     let mut next_planning_transition_ms =
         scheduling::next_day_boundary(now, &display_timezone)?.as_millisecond();
 
+    // Keep an explicitly started task addressable by both Focus surfaces,
+    // without reclassifying the task on the planning Board.
+    let live: Option<String> = if focus {
+        conn.query_row("SELECT (SELECT task_id FROM sessions WHERE ended_at IS NULL LIMIT 1)",
+            [], |r| r.get(0))?
+    } else { None };
     for list in selected_lists {
         if focus {
             for id in crate::habit_focus::queue(conn, list.id, &current_display_date, true)? {
-                let mut projected = project_task(conn, list.sort_rank, get_task(conn,id)?,
+                let mut projected = project_task(week_starts_on, conn, list.sort_rank, get_task(conn,id)?,
                     list.title.clone(), list.color.clone(), now, &display_timezone)?;
                 projected.habit_period = true;
                 if let Some(at) = projected.planning.next_do_transition_ms {
@@ -605,7 +615,7 @@ fn load_projection(
                     return Err(ListBoardError::DuplicateTaskProjection(task.id));
                 }
                 let projected = project_task(
-                    conn,
+                    week_starts_on, conn,
                     list.sort_rank,
                     task,
                     list.title.clone(),
@@ -618,6 +628,10 @@ fn load_projection(
                 }
                 if let Some(at) = projected.planning.next_do_transition_ms {
                     next_planning_transition_ms = next_planning_transition_ms.min(at);
+                }
+                if live.as_ref().is_some_and(|id| *id == projected.task.id.to_string()) {
+                    today.push(projected);
+                    continue;
                 }
                 match projected.planning.lane {
                     PlanningLane::Backlog => backlog.push(projected),
@@ -633,7 +647,7 @@ fn load_projection(
                     .checked_add(1)
                     .ok_or(ListBoardError::CountOverflow)?;
             }
-            if task_completed_in_display_week(&task, &current_display_date, &display_timezone)? {
+            if task_completed_in_display_week(week_starts_on, &task, &current_display_date, &display_timezone)? {
                 this_week_completion_count = this_week_completion_count
                     .checked_add(1)
                     .ok_or(ListBoardError::CountOverflow)?;
@@ -647,7 +661,7 @@ fn load_projection(
                 return Err(ListBoardError::DuplicateTaskProjection(task.id));
             }
             done.push(project_task(
-                conn,
+                week_starts_on, conn,
                 list.sort_rank,
                 task,
                 list.title.clone(),
@@ -659,6 +673,7 @@ fn load_projection(
     }
 
     Ok(ListBoardSnapshot {
+        week_starts_on,
         display_today: current_display_date,
         order_version,
         target,
@@ -672,6 +687,23 @@ fn load_projection(
         this_week_completion_count,
         done_month_completion_count,
     })
+}
+
+fn change_week(conn: &Connection, expected: u8, starts_on: u8) -> CommandResult<()> {
+    if starts_on > 6 {
+        return Err(CommandError::invalid_argument("startsOn", "choose a weekday"));
+    }
+    let changed = conn.execute("UPDATE calendar_week SET starts_on=?1 WHERE id=1 AND starts_on=?2",
+        params![starts_on,expected]).map_err(|e| CommandError::new("CALENDAR_WEEK", e.to_string()))?;
+    if changed != 1 {
+        return Err(CommandError::new("CALENDAR_WEEK", "Week start changed. Refresh Calendar."));
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn set_calendar_week(app_handle: tauri::AppHandle, expected: u8, starts_on: u8) -> CommandResult<()> {
+    change_week(&app_database(&app_handle)?, expected, starts_on)
 }
 
 fn app_database(app_handle: &tauri::AppHandle) -> CommandResult<Connection> {
@@ -939,6 +971,25 @@ mod tests {
                 "detached child identity must survive"
             );
         }
+    }
+
+    #[test]
+    fn sunday_start_changes_this_week_without_changing_the_task() {
+        let mut conn = setup();
+        let list = create_named_list(&mut conn,"Calendar",None);
+        let id = add_task(&mut conn,list,"Sunday",PlanningLane::Today,None);
+        conn.execute("UPDATE tasks SET schedule_kind='date_only',scheduled_local_date='2026-09-13'
+            WHERE id=?1",[id.to_string()]).unwrap();
+        let day = "2026-09-12T12:00:00Z".parse::<Timestamp>().unwrap();
+        let before = load_at(&conn,Some(list),day,"UTC").unwrap();
+        assert_eq!(before.this_week.tasks[0].id,id);
+        change_week(&conn,1,0).unwrap();
+        assert!(change_week(&conn,1,2).is_err());
+        assert!(change_week(&conn,0,7).is_err());
+        let after = load_at(&conn,Some(list),day,"UTC").unwrap();
+        assert_eq!(after.week_starts_on,0);
+        assert_eq!(after.backlog.tasks[0].id,id);
+        assert_eq!(after.order_version,before.order_version);
     }
 
     #[test]

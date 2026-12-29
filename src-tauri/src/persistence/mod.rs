@@ -79,7 +79,7 @@ impl From<rusqlite_migration::Error> for PersistenceError {
 }
 
 // Update alongside the migration registry. The fresh-schema test checks it.
-const LATEST_SCHEMA_VERSION: i64 = 22;
+const LATEST_SCHEMA_VERSION: i64 = 23;
 
 fn migrations() -> Migrations<'static> {
     Migrations::new(vec![
@@ -121,6 +121,7 @@ fn migrations() -> Migrations<'static> {
         M::up(include_str!("../../migrations/0020_home_folders.sql")),
         M::up(include_str!("../../migrations/0021_recurrence_limits.sql")),
         M::up(include_str!("../../migrations/0022_habits.sql")),
+        M::up(include_str!("../../migrations/0023_calendar.sql")),
     ])
 }
 
@@ -236,6 +237,10 @@ mod tests {
             "recurrence_skips",
             "habits",
             "habit_periods",
+            "calendar_week",
+            "calendar_blocks",
+            "calendar_revision",
+            "calendar_undo",
             "reminders",
             "sessions",
             "preferences",

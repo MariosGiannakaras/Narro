@@ -1,7 +1,8 @@
 import { TodayHabits, HabitRoutines } from "./Habits";
 import { RoutinesPanel } from "./RoutinesPanel";
 import { presentFocusForBlitz } from "./focusEntryApi";
-import { startTimerTask } from "./timerSessionApi";
+import { CalendarView } from "./CalendarView";
+import { focusModeForTask } from "./FocusLiveActions";
 import { BoardFilterPicker } from "./BoardFilterPicker";
 import { boardInventory, filterCount, selectBoardTasks, visibleLane, type BoardFilters } from "./boardFilters";
 import type { Tag } from "./tagDraft";
@@ -24,7 +25,7 @@ import {
 } from "react";
 import { formatInvokeError } from "./diagnosticApi";
 import { usePlanningClock } from "./usePlanningClock";
-import { listenForBoardInvalidation } from "./boardInvalidation";
+import { emitBoardInvalidated, listenForBoardInvalidation } from "./boardInvalidation";
 import { useSubtaskProjection } from "./useSubtaskProjection";
 import { useSharedTitleDraft } from "./useSharedTitleDraft";
 import type { HomeSnapshot } from "./HomeDashboard";
@@ -67,6 +68,8 @@ import { TaskScheduleDialog } from "./TaskScheduleDialog";
 import { getTaskScheduleEditor, quickClearTaskSchedule, removeTaskRecurrence } from "./taskScheduleApi";
 import { canQuickRemoveSchedule, expectedQuickRemoveSchedule } from "./taskScheduleQuickRemove";
 import {
+  focusQueueAdmission,
+  startTimerTask,
   applyTimerSessionProjection,
   completeTimerTask,
   connectTimerSessionProjection,
@@ -389,6 +392,10 @@ function InlineCreateEditor({
 
 async function startHabitTimer(taskId: string) {
   await startTimerTask(taskId, { kind: "count_up" });
+  await presentStartedTask();
+}
+
+async function presentStartedTask() {
   try {
     await presentFocusForBlitz(window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   } catch (error) {
@@ -978,6 +985,13 @@ export function ListBoard({
     });
   }, []);
   const [searchReveal, setSearchReveal] = useState<string | null>(null);
+  const [calendar, setCalendar] = useState(false);
+  const [calendarTask, setCalendarTask] = useState<string | null>(null);
+  const calendarTrigger = useRef<HTMLElement | null>(null);
+  const closeCalendarTask = () => {
+    setCalendarTask(null);
+    calendarTrigger.current?.focus({ preventScroll: true });
+  };
   const [routinesOpen, setRoutinesOpen] = useState(false);
   const routinesTrigger = useRef<HTMLButtonElement>(null);
   const [snapshot, setSnapshot] = useState<ListBoardSnapshot | null>(fixtureSnapshot ?? null);
@@ -1303,6 +1317,11 @@ export function ListBoard({
     : undefined;
   useEffect(() => {
     if (!searchRequest || projectionTargetKeyRef.current !== searchTargetKey) return;
+    if (calendar) {
+      setCalendar(false);
+      setCalendarTask(null);
+      return;
+    }
     if (error) {
       boardErrorRef.current?.focus();
       setSearchFocusOutcome({ request: searchRequest, message: null });
@@ -1328,7 +1347,7 @@ export function ListBoard({
     setSearchReveal(searchRequest.taskId);
     setSearchFocusOutcome({ request: searchRequest, message: null });
   }, [searchRequest, searchTargetKey, searchProjectionReady, searchTask, error,
-    fixtureSnapshot, timerPayload, timerProjectionError, compact]);
+    fixtureSnapshot, timerPayload, timerProjectionError, compact, calendar]);
 
   useEffect(() => {
     if (!scheduleEditorTaskId || !snapshot || projectionTargetKeyRef.current !== committedTargetKeyRef.current) return;
@@ -1343,7 +1362,7 @@ export function ListBoard({
     const tasks = boardInventory(snapshot);
     const tags = new Map<string, Tag>();
     for (const task of tasks) for (const tag of task.tags ?? []) tags.set(tag.id, tag);
-    return { tags, ...selectBoardTasks(tasks, filters, snapshot.displayToday ?? "", activeTaskId) };
+    return { tags, ...selectBoardTasks(tasks, filters, snapshot.displayToday ?? "", activeTaskId, snapshot.weekStartsOn ?? 1) };
   }, [snapshot, filters, activeTaskId]);
 
   if (error) {
@@ -1392,7 +1411,7 @@ export function ListBoard({
     && subtaskPanel === null
     && changeListState === null
     && deleteTarget === null;
-  const interactionReorderEnabled = interactionIdle
+  const interactionReorderEnabled = !calendar && interactionIdle
     && tagEditors.size === 0
     && target.kind === "list"
     && snapshot.target.kind === "list";
@@ -2537,6 +2556,14 @@ export function ListBoard({
               {snapshot.target.title}
             </h1>
           </div>
+          {!fixtureSnapshot && <div role="group" aria-label="Planning view" className="planning-switch">
+            <button type="button" aria-pressed={!calendar} onClick={() => {
+              setCalendar(false);
+              setCalendarTask(null);
+            }}>Board</button>
+            <button type="button" aria-pressed={calendar} disabled={!calendar && (!interactionIdle || tagEditors.size > 0)}
+              onClick={() => setCalendar(true)}>Calendar</button>
+          </div>}
           {!fixtureSnapshot && projection && <BoardFilterPicker
             filters={filters} tags={projection.tags} counts={projection.counts}
             total={projection.total} matches={projection.matches.size}
@@ -2580,19 +2607,48 @@ export function ListBoard({
         </div>
       </header>
 
-      <div ref={lanesRef} className="list-board__lanes" data-board-lane-count={LANES.length}>
-        {LANES.map(({ key, title }) => (
+      {calendar && <CalendarView key={snapshot.target.id ?? "all"} board={snapshot}
+        tasks={boardInventory(snapshot).filter(t => projection?.matches.has(t.id))}
+        filtersActive={filterCount(filters) > 0}
+        onWeekStartChange={async startsOn => {
+          await invoke("set_calendar_week", { expected: snapshot.weekStartsOn ?? 1, startsOn });
+          await emitBoardInvalidated();
+        }}
+        onStart={async task => {
+          await startTimerTask(task.id, focusModeForTask(timerPayload?.runtime.timer.mode ?? null, task),
+            { ...focusQueueAdmission(snapshot, task, false), calendarStart: true });
+          await presentStartedTask();
+        }}
+        onEdit={task => {
+          if (!interactionIdle || tagEditors.size > 0) return;
+          calendarTrigger.current = document.activeElement as HTMLElement | null;
+          setCalendarTask(task.id);
+        }} />}
+      <div ref={lanesRef} className="list-board__lanes" data-board-lane-count={LANES.length}
+        hidden={calendar && !calendarTask} data-calendar-card={calendar || undefined}
+        onKeyDown={e => {
+          if (calendar && interactionIdle && !tagEditors.size && e.key === "Escape" && !e.defaultPrevented) {
+            e.stopPropagation();
+            closeCalendarTask();
+          }
+        }}>
+        {calendar && calendarTask && <>
+          <button type="button" autoFocus disabled={!interactionIdle || tagEditors.size > 0}
+            onClick={closeCalendarTask}>Close task</button>
+          {!findTask(calendarTask) && <span role="status">Task no longer in this view.</span>}
+        </>}
+        {LANES.filter(({ key }) => !calendar || snapshot[key].tasks.some(t => t.id === calendarTask)).map(({ key, title }) => (
           <BoardLane
             key={key}
-            compactSide={compact && (key === "backlog" || key === "done")}
+            compactSide={!calendar && compact && (key === "backlog" || key === "done")}
             protectedTaskId={scheduleEditorTaskId}
             scheduleEditorHost={scheduleEditorHost}
             searchFocusTaskId={searchTask?.id}
-            habits={key === "today" && !fixtureSnapshot
+            habits={!calendar && key === "today" && !fixtureSnapshot
               ? <TodayHabits listId={snapshot.target.id} displayTimezone={snapshot.displayTimezone} onStart={startHabitTimer} />
               : undefined}
             laneKey={key}
-            lane={filteredLane(key)}
+            lane={calendar ? visibleLane(snapshot[key], new Set([calendarTask ?? ""]), new Set()) : filteredLane(key)}
             unfilteredLane={snapshot[key]}
             onTagEditor={onTagEditor}
             title={title}
@@ -2601,7 +2657,7 @@ export function ListBoard({
             todayProgress={key === "today" ? todayProgress : undefined}
             thisWeekProgress={key === "thisWeek" ? thisWeekProgress : undefined}
             aggregateView={aggregateView}
-            presentationReorderEnabled={presentationReorderEnabled}
+            presentationReorderEnabled={!calendar && presentationReorderEnabled}
             interactionReorderEnabled={interactionReorderEnabled}
             canStartCreate={canStartCreate}
             canStartTaskEditor={canStartTaskEditor}

@@ -3,6 +3,7 @@
 //! All creation paths share the same transaction and nominal identities.
 mod routine;
 pub use routine::{control_routine, next_local_date, RoutineAction};
+pub(crate) use routine::projected_dates;
 
 use crate::domain::ids::{RecurrenceRuleId, TaskId};
 use crate::domain::model::{PlanningLane, RecurrenceUnit, ScheduleKind};
