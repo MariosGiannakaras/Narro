@@ -96,12 +96,12 @@ function buildMetrics(overview: ReportOverview): ReportsMetric[] {
       value: overview.periodCredit ? formatSignedReportDuration(overview.periodCredit.correctedWorkSeconds) : formatReportDuration(overview.summary.totalTimeSeconds),
       detail: overview.summary.averageTimePerWorkDaySeconds === null
         ? null
-        : `${formatReportDuration(overview.summary.averageTimePerWorkDaySeconds)} avg / active day`,
+        : `${formatReportDuration(overview.summary.averageTimePerWorkDaySeconds)} recorded avg / active day`,
     },
     {
       label: "Avg. Time per task",
       value: formatReportDuration(overview.summary.averageTimePerTaskSeconds),
-      detail: "includes partial tasks",
+      detail: "recorded time; includes partial tasks",
     },
   ];
 }
@@ -463,6 +463,7 @@ export function ReportsOverview({ filters, onBack, onOpenSessions }: ReportsOver
         metrics={buildMetrics(overviewForCurrentRequest)}
         planningAccuracy={overviewForCurrentRequest.planningAccuracy}
         periodCredit={overviewForCurrentRequest.periodCredit}
+        focusPatterns={overviewForCurrentRequest.focusPatterns}
         dailyCredits={overviewForCurrentRequest.dailySeries.map(day => ({ date: day.localDate, credit: day.periodCredit }))}
         chartDays={overviewForCurrentRequest.dailySeries.map((day) => ({
           id: day.localDate,

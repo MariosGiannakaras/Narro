@@ -191,6 +191,7 @@ impl ReportHistorySnapshot {
                 result.add_adjustment(adjustment_delta(adjustment)?)?;
             }
         }
+        result.corrected_work_seconds()?;
         Ok(result)
     }
 }
@@ -294,9 +295,39 @@ pub fn planning_accuracy(tasks: &[ReportCompletedTaskRow]) -> Result<ReportPlann
     Ok(result)
 }
 
+/// Daily weekday averages include every represented day of that weekday
+/// in the period, including days with no recorded work. Hour durations
+/// exclude unallocated credit and signed corrections.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ReportFocusPatterns {
+    pub weekday_average_seconds: [Option<f64>; 7],
+    pub weekday_day_counts: [u64; 7],
+    pub observed_work_by_hour: [u64; 24],
+    pub work_starts_by_hour: [u64; 24],
+}
+
+fn focus_patterns(attribution: &ReportPeriodAttribution) -> Result<ReportFocusPatterns, ReportingError> {
+    let mut weekday_day_counts = [0u64; 7];
+    let mut weekday_work_seconds = [0u64; 7];
+    for (date, day) in &attribution.days {
+        let local = NaiveDate::parse_from_str(date, "%Y-%m-%d")
+            .map_err(|_| ReportingError::TimezoneConversionFailed(date.clone()))?;
+        let weekday = local.weekday().num_days_from_monday() as usize;
+        checked_aggregate_add(&mut weekday_day_counts[weekday], 1)?;
+        checked_aggregate_add(&mut weekday_work_seconds[weekday], day.credit.recorded_work_seconds()?)?;
+    }
+    Ok(ReportFocusPatterns {
+        weekday_average_seconds: std::array::from_fn(|index| ratio(weekday_work_seconds[index], weekday_day_counts[index])),
+        weekday_day_counts,
+        observed_work_by_hour: attribution.work_by_hour,
+        work_starts_by_hour: attribution.work_starts_by_hour,
+    })
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ReportOverview {
     pub period_credit: ReportPeriodCredit,
+    pub focus_patterns: ReportFocusPatterns,
     pub planning_accuracy: ReportPlanningAccuracy,
     pub summary: ReportOverviewSummary,
     pub daily_series: Vec<ReportDailySeriesPoint>,
@@ -999,6 +1030,10 @@ impl ReportHistorySnapshot {
             result.days.entry(bucket.date).or_default().credit.add_adjustment(delta)?;
             result.totals.add_adjustment(delta)?;
         }
+        result.totals.corrected_work_seconds()?;
+        for day in result.days.values() {
+            day.credit.corrected_work_seconds()?;
+        }
         Ok(result)
     }
 }
@@ -1089,6 +1124,7 @@ pub fn overview_from_history(
 ) -> Result<ReportOverview, ReportingError> {
     let attribution = history.period_attribution(display_timezone)?;
     let period_credit = attribution.totals;
+    let focus_patterns = focus_patterns(&attribution)?;
     let mut work_by_task = HashMap::<TaskId, u64>::new();
     let mut work_by_list = HashMap::<ListId, (ListId, String, u64)>::new();
     let sessions: HashMap<_, _> = history.time_basis.sessions.iter()
@@ -1200,6 +1236,7 @@ pub fn overview_from_history(
 
     Ok(ReportOverview {
         period_credit,
+        focus_patterns,
         planning_accuracy: planning_accuracy(&history.completed_tasks)?,
         summary: ReportOverviewSummary {
             total_work_days,
@@ -1399,6 +1436,10 @@ mod tests {
         assert_eq!(overview.daily_series[0].total_seconds, 0);
         assert_eq!(overview.daily_series[6].local_date, "2026-09-07");
         assert_eq!(overview.daily_series[6].task_seconds, 3_600);
+        assert_eq!(overview.focus_patterns.weekday_day_counts[0], 4);
+        assert_eq!(overview.focus_patterns.weekday_average_seconds[0], Some(900.0));
+        assert_eq!(overview.focus_patterns.observed_work_by_hour[9], 5400);
+        assert_eq!(overview.focus_patterns.work_starts_by_hour[9], 2);
         assert_eq!(overview.daily_series[6].break_seconds, 900);
         assert_eq!(overview.daily_series[6].total_seconds, 4_500);
         assert_eq!(overview.daily_series[29].local_date, "2026-09-30");
@@ -1975,6 +2016,12 @@ mod tests {
         assert_eq!(value.work_by_hour.iter().sum::<u64>(), 3);
         assert_eq!(value.work_starts_by_hour[23], 1);
         assert_eq!(value.sessions.len(), 1);
+        let patterns = focus_patterns(&value).unwrap();
+        assert_eq!(patterns.weekday_average_seconds[1], Some(8.0));
+        assert_eq!(patterns.weekday_average_seconds[2], Some(2.0));
+        assert_eq!(patterns.weekday_average_seconds[0], None);
+        assert_eq!(patterns.observed_work_by_hour.iter().sum::<u64>(), 3);
+        assert_eq!(patterns.work_starts_by_hour.iter().sum::<u64>(), 1);
     }
 
     #[test]

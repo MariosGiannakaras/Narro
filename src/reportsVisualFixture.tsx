@@ -44,6 +44,15 @@ const mode = [
 document.documentElement.dataset.theme = theme;
 document.documentElement.dataset.reportsFixtureMode = mode;
 const pdfDayCount = Number(params.get("pdfDays"));
+const canonicalFixture = params.get("period") === "canonical";
+const fixtureCredit = { observedWorkSeconds: "110", unallocatedWorkSeconds: "20",
+  adjustmentSeconds: "-15", correctedWorkSeconds: "115", observedBreakSeconds: "30", unallocatedBreakSeconds: "0" };
+const fixturePatterns = {
+  weekdayAverageSeconds: [0, 40, 90, null, null, null, null],
+  weekdayDayCounts: ["1", "1", "1", "0", "0", "0", "0"],
+  observedWorkByHour: Array.from({ length: 24 }, (_, hour) => hour === 9 ? "35" : hour === 10 ? "75" : "0"),
+  workStartsByHour: Array.from({ length: 24 }, (_, hour) => hour === 9 ? "1" : "0"),
+};
 if ([8, 31, 61, 91].includes(pdfDayCount)) document.documentElement.dataset.reportPdfExport = "true";
 document.body.classList.add("visual-fixture-body");
 
@@ -417,6 +426,8 @@ flushSync(() => {
     ) : sessionMode ? (
       <>
         <ReportsSessionsView
+          periodCredit={canonicalFixture ? fixtureCredit : undefined}
+          adjustments={canonicalFixture ? [{ id: "correction-1", date: "Dec 04, 2025", delta: "−15 s" }] : undefined}
           summary={mode === "sessions-empty"
             ? { totalTime: "0min", totalTasks: "2", totalSessions: "0" }
             : { totalTime: "17hr 22min", totalTasks: "39", totalSessions: "23" }}
@@ -429,7 +440,7 @@ flushSync(() => {
           listOptions={listOptions}
           rangeLabel="Nov 27, 2025 – Dec 04, 2025"
           calendarMonths={[august, september]}
-          showBreakSessions
+          showBreakSessions={!canonicalFixture || params.get("breaks") !== "hidden"}
           listFilterOpen={false}
           datePickerOpen={false}
           pendingSessionId={null}
@@ -476,6 +487,9 @@ flushSync(() => {
     ) : (
       <ReportsOverviewView
         metrics={metrics}
+        periodCredit={canonicalFixture || [8, 31, 61, 91].includes(pdfDayCount) ? fixtureCredit : undefined}
+        dailyCredits={canonicalFixture || [8, 31, 61, 91].includes(pdfDayCount) ? [{ date: "2026-09-30", credit: fixtureCredit }] : undefined}
+        focusPatterns={canonicalFixture || [8, 31, 61, 91].includes(pdfDayCount) ? fixturePatterns : undefined}
         planningAccuracy={mode === "overview" && new URLSearchParams(location.search).get("accuracy") === "empty"
           ? { earlyCount: "0", withinCount: "0", lateCount: "0", eligibleCount: "0", excludedCount: "2" }
           : { earlyCount: "1", withinCount: "3", lateCount: "1", eligibleCount: "5", excludedCount: "2" }}
@@ -508,6 +522,24 @@ flushSync(() => {
 });
 
 const markReady = () => {
+  if (canonicalFixture) {
+    const accounting = document.querySelector<HTMLElement>('[data-report-period-credit="true"]');
+    requireFixture(accounting?.textContent?.includes("115 s") && accounting.textContent.includes("−15 s")
+      && accounting.textContent.includes("20 s"), "Canonical period credit is missing from report.");
+    if (mode.startsWith("sessions-") && params.get("breaks") === "hidden") {
+      requireFixture(!accounting?.textContent?.includes("Observed breaks"), "Hidden Break accounting is visible.");
+    }
+    const patterns = document.querySelector<HTMLElement>('[data-report-focus-patterns="true"]');
+    if (!mode.startsWith("sessions-")) {
+      requireFixture(patterns?.querySelectorAll('[data-report-focus-hour]').length === 24, "Focus Patterns hourly buckets are missing.");
+      requireFixture(patterns?.querySelector('[data-report-focus-hour="9"]')?.textContent?.includes("35 s"), "Observed-hour duration is missing.");
+      const starts = patterns?.querySelector<HTMLButtonElement>('[data-report-focus-mode="starts"]');
+      requireFixture(starts, "Focus Patterns starts control is missing.");
+      flushSync(() => starts!.click());
+      requireFixture(patterns?.querySelector('[data-report-focus-hour="9"]')?.textContent?.includes("1 start"), "Start-count mode is missing.");
+    }
+    document.documentElement.dataset.reportCanonicalPeriodPass = "true";
+  }
   const accuracy = document.querySelector<HTMLElement>('[data-report-planning-accuracy="true"]');
   if (accuracy) {
     const empty = mode === "overview" && new URLSearchParams(location.search).get("accuracy") === "empty";

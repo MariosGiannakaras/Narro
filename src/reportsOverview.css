@@ -547,6 +547,43 @@
 .reports-period__breakdown dl { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; margin: 8px 0; }
 .reports-period__breakdown dd { margin: 0; font-variant-numeric: tabular-nums; color: var(--color-text-primary); }
 .reports-period__row-note { color: var(--color-text-secondary); font-size: var(--font-size-fine-label); }
+.reports-sessions__duration:has(.reports-period__row-detail) { position: relative; }
+.reports-period__row-detail { display: none; }
+.reports-sessions__duration:hover .reports-period__row-detail,
+.reports-sessions__duration:focus-visible .reports-period__row-detail {
+  display: block;
+  position: absolute;
+  z-index: 4;
+  right: 0;
+  top: 100%;
+  width: 190px;
+  max-width: 45vw;
+  padding: 8px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 6px;
+  background: var(--color-surface-deep);
+  color: var(--color-text-primary);
+  font-size: var(--font-size-fine-label);
+  font-weight: normal;
+  white-space: normal;
+}
+
+.reports-overview__panel.reports-focus-patterns { min-height: 0; margin-top: 14px; }
+.reports-focus-patterns p { color: var(--color-text-secondary); font-size: var(--font-size-fine-label); margin: 8px 0; }
+.reports-focus-patterns h3 { margin: 12px 0 6px; font-size: var(--font-size-task-title); }
+.reports-focus-patterns__weekdays, .reports-focus-patterns__hours {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 6px 12px;
+}
+.reports-focus-patterns__cell { display: grid; grid-template-columns: minmax(42px, auto) minmax(0, 1fr) auto; align-items: center; gap: 8px; min-width: 0; font-size: var(--font-size-fine-label); }
+.reports-focus-patterns__cell strong { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.reports-focus-patterns__bar { height: 6px; border-radius: 3px; background: var(--color-surface-interactive); overflow: hidden; }
+.reports-focus-patterns__bar i { display: block; height: 100%; background: var(--report-tasks); border-radius: 3px; }
+.reports-focus-patterns__controls { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
+.reports-focus-patterns__controls button { border: 1px solid var(--color-border-subtle); border-radius: 6px; padding: 5px 9px; background: var(--color-surface-interactive); color: var(--color-text-primary); font-size: var(--font-size-fine-label); }
+.reports-focus-patterns__controls button[aria-pressed="true"] { border-color: var(--color-accent-solid); }
+.reports-focus-patterns__controls button:focus-visible { outline: 2px solid var(--color-accent-solid); outline-offset: 2px; }
 
 .reports-overview__lower-grid {
   display: grid;
@@ -1042,6 +1079,7 @@ html[data-report-pdf-export="true"] .reports-overview__chart {
   html[data-report-pdf-export="true"] .reports-overview__back,
   html[data-report-pdf-export="true"] .reports-overview__export,
   html[data-report-pdf-export="true"] .reports-overview__tabs,
+  html[data-report-pdf-export="true"] .reports-focus-patterns__controls,
   html[data-report-pdf-export="true"] .reports-overview__chart-menu,
   html[data-report-pdf-export="true"] .reports-overview__chart-options,
   html[data-report-pdf-export="true"] .reports-overview__list-menu,

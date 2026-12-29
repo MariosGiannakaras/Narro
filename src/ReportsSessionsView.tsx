@@ -288,8 +288,11 @@ function SessionRow({
           </button>
         )}
       </span>
-      <strong className="reports-sessions__duration" title={[row.durationDetail, row.unallocatedDetail].filter(Boolean).join("; ") || undefined}>
-        {row.durationLabel}{row.durationDetail || row.unallocatedDetail ? <span className="reports-period__row-note" aria-label={[row.durationDetail, row.unallocatedDetail].filter(Boolean).join("; ")}> *</span> : null}
+      <strong className="reports-sessions__duration" title={[row.durationDetail, row.unallocatedDetail].filter(Boolean).join("; ") || undefined}
+        tabIndex={row.durationDetail || row.unallocatedDetail ? 0 : undefined}
+        aria-label={[row.durationLabel, row.durationDetail, row.unallocatedDetail].filter(Boolean).join("; ")}>
+        {row.durationLabel}{row.durationDetail || row.unallocatedDetail ? <span className="reports-period__row-note" aria-hidden="true"> *</span> : null}
+        {row.durationDetail || row.unallocatedDetail ? <span className="reports-period__row-detail" aria-hidden="true">{[row.durationDetail, row.unallocatedDetail].filter(Boolean).join("; ")}</span> : null}
       </strong>
       <Menu
         triggerButtonRef={actionTriggerRef}
@@ -1025,7 +1028,7 @@ export function ReportsSessionsView({
         ))}
       </div>
 
-      {periodCredit ? <ReportPeriodBreakdown credit={periodCredit} adjustments={adjustments} /> : null}
+      {periodCredit ? <ReportPeriodBreakdown credit={periodCredit} adjustments={adjustments} showBreaks={showBreakSessions} /> : null}
 
       <div className="reports-sessions__groups" data-report-session-groups="true">
         {groups.map((group) => (

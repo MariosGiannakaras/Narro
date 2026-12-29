@@ -3,8 +3,9 @@ import { formatSignedReportSeconds } from "./reportOverviewPresentation";
 
 /** Shared period accounting in both live views; the Overview PDF prints it too.
  * Charts/list shares represent recorded session seconds, not signed corrections. */
-export function ReportPeriodBreakdown({ credit, dailyCredits, adjustments }: {
+export function ReportPeriodBreakdown({ credit, dailyCredits, adjustments, showBreaks = true }: {
   credit: ReportPeriodCredit;
+  showBreaks?: boolean;
   dailyCredits?: { date: string; credit?: ReportPeriodCredit }[];
   adjustments?: { id: string; date: string; delta: string }[];
 }) {
@@ -18,11 +19,13 @@ export function ReportPeriodBreakdown({ credit, dailyCredits, adjustments }: {
         <dt>Work with unknown time placement</dt><dd>{seconds(credit.unallocatedWorkSeconds)}</dd>
         <dt>Dated corrections</dt><dd>{formatSignedReportSeconds(credit.adjustmentSeconds)}</dd>
         <dt>Corrected work total</dt><dd>{seconds(credit.correctedWorkSeconds)}</dd>
-        <dt>Observed breaks</dt><dd>{seconds(credit.observedBreakSeconds)}</dd>
-        <dt>Breaks with unknown time placement</dt><dd>{seconds(credit.unallocatedBreakSeconds)}</dd>
+        {showBreaks ? <>
+          <dt>Observed breaks</dt><dd>{seconds(credit.observedBreakSeconds)}</dd>
+          <dt>Breaks with unknown time placement</dt><dd>{seconds(credit.unallocatedBreakSeconds)}</dd>
+        </> : null}
       </dl>
       <p>Recorded session time is shown separately from corrections. Unknown placement is assigned to the start day, not an hour.</p>
-      {adjustments ? <p>Session rows marked * have partial period credit or unknown placement; hover for the original duration.</p> : null}
+      {adjustments ? <p>Session rows marked * have partial period credit or unknown placement; focus or hover for details.</p> : null}
       {dated.length ? <dl aria-label="Dated corrections by day">
         {dated.map(day => <div key={day.date} style={{ display: "contents" }}>
           <dt>{day.date}</dt><dd>{formatSignedReportSeconds(day.credit!.adjustmentSeconds)}</dd>

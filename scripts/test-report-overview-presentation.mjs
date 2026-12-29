@@ -11,6 +11,8 @@ import {
   historyDateTimeCandidates,
   historyTimestampInput,
   reportSessionDurationSeconds,
+  formatSignedReportDuration,
+  formatSignedReportSeconds,
 } from "../src/reportOverviewPresentation.ts";
 import { reportListAccent } from "../src/reportListAccent.ts";
 import { reportChartSeriesPreset } from "../src/reportChartSeriesPreset.ts";
@@ -18,6 +20,11 @@ import { reportChartSeriesPreset } from "../src/reportChartSeriesPreset.ts";
 function invariant(condition, message) {
   if (!condition) throw new Error("Report Overview presentation contract failed: " + message);
 }
+
+invariant(formatSignedReportDuration("-30") === "−<1min", "negative period credit retains its sign");
+invariant(formatSignedReportSeconds("-30") === "−30 s", "negative correction retains exact seconds");
+invariant(formatSignedReportSeconds("9007199254740993") === "+9007199254740993 s", "correction labels retain integer precision");
+invariant(formatSignedReportSeconds("invalid") === "—", "malformed credit does not invent a number");
 
 invariant(addReportDays("2026-03-01", -1) === "2026-02-28", "date arithmetic must cross month boundaries");
 invariant(addReportMonths("2024-02-01", 12) === "2025-02-01", "calendar next-year navigation preserves the month across a leap year");

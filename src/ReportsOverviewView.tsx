@@ -5,7 +5,8 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type 
 import { ReportListBadges } from "./ReportListBadges";
 import { Menu, MenuItem } from "./overlayPrimitives";
 import type { ReportChartPreset } from "./reportChartSeriesPreset";
-import type { ReportPlanningAccuracy, ReportPeriodCredit } from "./reportsApi";
+import type { ReportPlanningAccuracy, ReportPeriodCredit, ReportFocusPatterns } from "./reportsApi";
+import { FocusPatternsPanel } from "./FocusPatternsPanel";
 import { ReportPeriodBreakdown } from "./ReportPeriodBreakdown";
 import type { ReportDatePreset } from "./reportOverviewPresentation";
 import { placeReportChartTooltip } from "./reportChartTooltipPlacement";
@@ -78,6 +79,7 @@ export type ReportsOverviewViewProps = {
   metrics: ReportsMetric[];
   planningAccuracy?: ReportPlanningAccuracy;
   periodCredit?: ReportPeriodCredit;
+  focusPatterns?: ReportFocusPatterns;
   dailyCredits?: { date: string; credit?: ReportPeriodCredit }[];
   chartDays: ReportsChartDay[];
   productive: ReportsProductiveSummary;
@@ -459,6 +461,7 @@ export function ReportsOverviewView({
   metrics,
   planningAccuracy,
   periodCredit,
+  focusPatterns,
   dailyCredits,
   chartDays,
   productive,
@@ -686,6 +689,7 @@ export function ReportsOverviewView({
         ))}
       </div>
 
+      {focusPatterns ? <FocusPatternsPanel patterns={focusPatterns} /> : null}
       {planningAccuracy ? <PlanningAccuracyPanel accuracy={planningAccuracy} /> : null}
 
       <div className="reports-overview__lower-grid" data-report-lower-panels="true">

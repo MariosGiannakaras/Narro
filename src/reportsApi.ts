@@ -141,8 +141,16 @@ export type ReportPlanningAccuracy = {
   excludedCount: string;
 };
 
+export type ReportFocusPatterns = {
+  weekdayAverageSeconds: (number | null)[];
+  weekdayDayCounts: string[];
+  observedWorkByHour: string[];
+  workStartsByHour: string[];
+};
+
 export type ReportOverview = {
   periodCredit?: ReportPeriodCredit;
+  focusPatterns?: ReportFocusPatterns;
   planningAccuracy?: ReportPlanningAccuracy;
   summary: ReportOverviewSummary;
   dailySeries: ReportDailySeriesPoint[];

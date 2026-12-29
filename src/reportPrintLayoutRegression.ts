@@ -48,6 +48,12 @@ export async function validateReportPrintLayout() {
       || !accuracy.textContent?.includes('5 eligible')) {
       throw new Error('Print layout dropped Planning Accuracy or its sample.');
     }
+    const accounting = document.querySelector<HTMLElement>('[data-report-period-credit="true"]');
+    const patterns = document.querySelector<HTMLElement>('[data-report-focus-patterns="true"]');
+    if (!accounting || accounting.getBoundingClientRect().height <= 0 || !accounting.textContent?.includes("115 s")
+      || !patterns || patterns.getBoundingClientRect().height <= 0 || patterns.querySelectorAll('[data-report-focus-hour]').length !== 24) {
+      throw new Error("Print layout dropped canonical period credit or Focus Patterns.");
+    }
     document.documentElement.dataset.reportsPrintLabelBounds = JSON.stringify(measured);
     document.documentElement.dataset.reportsPrintLayoutPass = 'true';
   } finally {

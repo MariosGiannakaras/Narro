@@ -278,8 +278,29 @@ impl From<crate::reporting::ReportPlanningAccuracy> for ReportPlanningAccuracyPa
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct ReportFocusPatternsPayload {
+    pub weekday_average_seconds: [Option<f64>; 7],
+    pub weekday_day_counts: [String; 7],
+    pub observed_work_by_hour: [String; 24],
+    pub work_starts_by_hour: [String; 24],
+}
+
+impl From<crate::reporting::ReportFocusPatterns> for ReportFocusPatternsPayload {
+    fn from(value: crate::reporting::ReportFocusPatterns) -> Self {
+        Self {
+            weekday_average_seconds: value.weekday_average_seconds,
+            weekday_day_counts: value.weekday_day_counts.map(|count| count.to_string()),
+            observed_work_by_hour: value.observed_work_by_hour.map(|seconds| seconds.to_string()),
+            work_starts_by_hour: value.work_starts_by_hour.map(|count| count.to_string()),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ReportOverviewPayload {
     pub period_credit: ReportPeriodCreditPayload,
+    pub focus_patterns: ReportFocusPatternsPayload,
     pub planning_accuracy: ReportPlanningAccuracyPayload,
     pub summary: ReportOverviewSummaryPayload,
     pub daily_series: Vec<ReportDailySeriesPointPayload>,
@@ -544,6 +565,7 @@ impl From<ReportOverview> for ReportOverviewPayload {
     fn from(value: ReportOverview) -> Self {
         Self {
             period_credit: value.period_credit.into(),
+            focus_patterns: value.focus_patterns.into(),
             planning_accuracy: value.planning_accuracy.into(),
             summary: value.summary.into(),
             daily_series: value.daily_series.into_iter().map(Into::into).collect(),
