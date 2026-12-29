@@ -801,12 +801,12 @@ Do **not** analyze/fix findings opportunistically while the capture campaign is 
 - [x] P0b · Shared history editor, transaction checks and Undo on W3b and P0a. SOURCE ONLY / NOT RUN.
   - [x] D24.2–3 source: [common history and interval editor](work-log/2026-12-28-m11-p0b-history-admission-editor.md) · 0c5f8753; Board, Focus, Reports; exact second inputs, offset selection, positive duration and global work/break overlap guard under write transaction. Regression definitions NOT RUN.
   - [x] D24.6 source: [D24.6 source and regression definitions](https://github.com/MariosGiannakaras/Narro/commit/947833e4db7b6540e8502e9c069aa9e4e51a8ba2) · one native latest token for Add/Edit/Delete and manual Time Taken, exact closed session/provenance/interval and adjustment-chain restore, writer/CAS/checkpoint guards, no obsolete Break notification replay, Board/Focus/Reports refresh. Native and mounted regression definitions NOT RUN; D24.4 short-session receipt remains separate, D24.7 belongs to P8.
-- [ ] P1 · Board and Focus scheduling, manual lane recovery, Do Date, Deadline, reminders and Snooze.
+- [x] P1 · Board and Focus scheduling, manual lane recovery, Do Date, Deadline, reminders and Snooze. Source [6b6cae2e](https://github.com/MariosGiannakaras/Narro/commit/6b6cae2e76f13ebe8ba77c0dc2a6eeaf08252f4b) · regression definitions NOT RUN.
   - [x] D09.5 source: [P1 checkpoint](work-log/2026-12-28-m11-p1-scheduling-admission.md) · 2b0091aa preserves saved manual lane/rank on removing Do Date, including quick clear. Native regression definitions NOT RUN.
   - [x] D08.5 source: 2b0091aa, aee5ed2e, 1eb75e91 · shared native eligibility and exact atomic scoped Blitz/Next/Skip/Make Live admission; [open-view clock refresh](work-log/2026-12-29-m11-p1-planning.md) · 8dd3e13b. Native and renderer regression definitions NOT RUN.
   - [x] D19.2 source · a35fb92b shared local day/week, readiness and persisted per-task movement. NOT RUN.
   - [x] D19.1 and D19.3 source · 24f7374f progressive scheduling in Board and Focus, Deadline storage, warning, clock and separation from lane and admission. NOT RUN.
-  - [ ] D19.4–5 · absolute and relative reminders, occurrence-scoped Snooze, recalculation, completion and deduplication per C15.
+  - [x] D19.4–5 · absolute and relative reminders, occurrence-scoped Snooze, recalculation, completion and deduplication per C15. 6b6cae2e · NOT RUN.
 - [ ] P2a · Tags, quick entry and selection. P5a can proceed independently.
 - [ ] P5a · List and folder form, hierarchy and Home.
 - [ ] P2b · Shared filters, progress, visible positions and full-order drag.
