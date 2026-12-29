@@ -133,6 +133,8 @@ export async function runM7IntegrationRegression(container: HTMLElement) {
     target: target.kind === "list" ? { kind: "list", id: target.id!, title: "Original", color: null }
       : { kind: "all_lists", id: null, title: "All Lists", color: null },
     displayTimezone: "Europe/Athens",
+    displayToday: "2026-10-06",
+    orderVersion: boardTasks.map((task, index) => [task.id, "today", index, task.updatedAt ?? ""]),
     backlog: laneSnapshot("backlog"), thisWeek: laneSnapshot("thisWeek"), today: laneSnapshot("today"),
     done: { tasks: boardDoneTasks, count: boardDoneTasks.length, aggregateEstSeconds: 0 }, todayCompletionCount: 0, thisWeekCompletionCount: 0, doneMonthCompletionCount: boardDoneTasks.length,
   });
@@ -1308,6 +1310,47 @@ export async function runM7IntegrationRegression(container: HTMLElement) {
   flushSync(() => root.render(<div data-inline-schedule-done="true" />)); await wait();
   taskLanes.delete(scheduledTask.id);
   boardTasks = [...tasks];
+  {
+    const shared = { id: "shared", name: "Δρόμος", color: "#627bd6", emoji: "" };
+    boardTasks = [{ ...tasks[0], tags: [shared] }, tasks[1], { ...tasks[2], tags: [shared] }];
+    taskLanes.clear();
+    const before = dragCalls.length;
+    let savedFilters: import("./boardFilters").BoardFilters = {};
+    const showFilteredBoard = () => root.render(<ListBoard key="filtered-order" target={{ kind: "list", id }}
+      filters={savedFilters} onFiltersChange={next => { savedFilters = next; showFilteredBoard(); }} />);
+    flushSync(showFilteredBoard); await wait(); await wait();
+    const filterButton = () => container.querySelector<HTMLButtonElement>(".board-filters .overlay-trigger")!;
+    filterButton().click(); await wait();
+    const label = Array.from(container.querySelectorAll<HTMLLabelElement>(".board-filters label"))
+      .find(node => node.textContent?.includes(shared.name));
+    label!.querySelector("input")!.click(); await wait();
+    assert(!container.querySelector(`[data-board-drag-task="${tasks[1].id}"]`) &&
+      filterButton().getAttribute("aria-label") === "Filters, 1 active", "D17 tag selection did not restrict the view");
+    keyOn(label!.querySelector("input")!, "Escape"); await wait();
+    assert(document.activeElement === filterButton(), "D17 Escape lost filter trigger focus");
+    shell(tasks[2].id).dispatchEvent(new KeyboardEvent("keydown", {
+      key: "ArrowUp", altKey: true, bubbles: true, cancelable: true,
+    }));
+    await wait(); await wait(); await wait();
+    assert(dragCalls.length === before + 1 && dragCalls[before].beforeTaskId === tasks[0].id &&
+      (dragCalls[before].expectedOrder as unknown[]).length === 3, "D17 hidden order missing from commit");
+    boardTasks = boardTasks.map(task => task.tags?.length
+      ? { ...task, tags: [{ ...shared, name: "Renamed" }] } : task);
+    await emitBoardInvalidated(); await wait(); await wait();
+    assert(!container.querySelector(`[data-board-drag-task="${tasks[1].id}"]`)
+      && container.querySelector(".board-filters")?.textContent?.includes("Renamed"),
+      "D17 changed tag name lost the selected identity");
+    renderFocus(30); await wait(); await wait();
+    assert(container.querySelector(".focus-panel") && !container.querySelector(".board-filters"),
+      "D17 board filters leaked into Focus");
+    flushSync(showFilteredBoard); await wait(); await wait();
+    assert(filterButton().getAttribute("aria-label") === "Filters, 1 active" &&
+      !container.querySelector(`[data-board-drag-task="${tasks[1].id}"]`), "D17 Focus return lost filters");
+    filterButton().click(); await wait();
+    container.querySelector<HTMLButtonElement>(".board-filters__heading button")!.click(); await wait();
+    assert(boardTasks.map(task => task.id).join() === [tasks[2].id, tasks[0].id, tasks[1].id].join()
+      && shell(tasks[1].id).isConnected, "D17 Clear lost full ordering");
+  }
   const sendPointer = (element: EventTarget, type: string, x: number, y: number, pointerId = 7) =>
     element.dispatchEvent(new PointerEvent(type, {bubbles:true, cancelable:true, isPrimary:true, pointerId,
       pointerType:"mouse", button:0, buttons:type === "pointerup" ? 0 : 1, clientX:x, clientY:y}));

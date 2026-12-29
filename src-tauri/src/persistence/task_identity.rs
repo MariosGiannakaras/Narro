@@ -133,8 +133,49 @@ fn next_bucket_rank(
     }
 }
 
+// Board reorders compare every persisted row, including filtered and automatically
+// placed tasks. The order here matches ACTIVE_MANUAL_LANES and active_tasks_in_bucket.
+pub type OrderVersion = Vec<(TaskId, String, u32, String)>;
+
+pub(crate) fn verify_board_order(
+    conn: &Connection, list_id: ListId, expected: &OrderVersion,
+) -> Result<(), TaskIdentityError> {
+    let mut statement = conn.prepare(
+        "SELECT id, manual_lane, sort_rank, updated_at FROM tasks WHERE list_id = ?1
+         AND completed_at IS NULL AND archived_at IS NULL ORDER BY manual_lane, sort_rank, id",
+    )?;
+    let mut rows = statement.query([list_id.to_string()])?;
+    for (id, lane, rank, updated) in expected {
+        let row = rows.next()?.ok_or(TaskIdentityError::ReorderSetMismatch)?;
+        if row.get::<_, String>(0)? != id.to_string()
+            || row.get::<_, String>(1)? != *lane
+            || row.get::<_, u32>(2)? != *rank
+            || row.get::<_, String>(3)? != *updated
+        {
+            return Err(TaskIdentityError::ReorderSetMismatch);
+        }
+    }
+    if rows.next()?.is_some() {
+        return Err(TaskIdentityError::ReorderSetMismatch);
+    }
+    Ok(())
+}
+
 pub fn reorder_active_bucket(
     conn: &mut Connection,
+    list_id: ListId,
+    lane: PlanningLane,
+    ordered_ids: &[TaskId],
+    now: &str,
+) -> Result<Vec<TaskRecord>, TaskIdentityError> {
+    let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+    let result = reorder_active_bucket_in_transaction(&tx, list_id, lane, ordered_ids, now)?;
+    tx.commit()?;
+    Ok(result)
+}
+
+pub(crate) fn reorder_active_bucket_in_transaction(
+    tx: &rusqlite::Transaction<'_>,
     list_id: ListId,
     lane: PlanningLane,
     ordered_ids: &[TaskId],
@@ -146,9 +187,8 @@ pub fn reorder_active_bucket(
         return Err(TaskIdentityError::DuplicateReorderId);
     }
 
-    let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
-    validate_active_list(&tx, list_id)?;
-    let current = bucket_ids(&tx, list_id, lane)?;
+    validate_active_list(tx, list_id)?;
+    let current = bucket_ids(tx, list_id, lane)?;
     let current_set: HashSet<TaskId> = current.iter().copied().collect();
     if current.len() != ordered_ids.len() || current_set != requested {
         return Err(TaskIdentityError::ReorderSetMismatch);
@@ -177,8 +217,7 @@ pub fn reorder_active_bucket(
         }
     }
 
-    tx.commit()?;
-    active_tasks_in_bucket(conn, list_id, lane).map_err(TaskIdentityError::from)
+    active_tasks_in_bucket(tx, list_id, lane).map_err(TaskIdentityError::from)
 }
 
 pub fn duplicate_task(

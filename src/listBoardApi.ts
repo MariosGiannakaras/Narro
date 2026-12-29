@@ -23,6 +23,7 @@ export type ListBoardTask = {
   subtaskTotalCount?: number;
   subtaskCompletedCount?: number;
   autoMoveDoDate?: boolean;
+  doDisplayDate?: string | null;
   scheduledLocalDate: string | null;
   scheduledLocalTime: string | null;
   recurrenceRuleId?: string | null;
@@ -48,7 +49,10 @@ export type ListBoardLane = {
   aggregateRemainingEstSeconds?: number;
 };
 
+export type BoardOrder = [string, PlanningLaneToken, number, string][];
 export type ListBoardSnapshot = {
+  displayToday?: string;
+  orderVersion?: BoardOrder;
   target: ListBoardTarget;
   displayTimezone: string;
   /** Absolute native instant, omitted by historical fixtures. */
@@ -165,6 +169,7 @@ export type ReorderListBoardTaskRequest = {
   taskId: string;
   listId: string;
   sourceLane: PlanningLaneToken;
+  expectedOrder: BoardOrder;
   beforeTaskId: string | null;
 };
 
@@ -173,6 +178,7 @@ export type MoveListBoardTaskRequest = {
   listId: string;
   sourceLane: PlanningLaneToken;
   targetLane: PlanningLaneToken;
+  expectedOrder: BoardOrder;
   beforeTaskId: string | null;
 };
 

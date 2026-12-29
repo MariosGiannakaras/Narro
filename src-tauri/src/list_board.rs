@@ -88,6 +88,7 @@ pub struct ListBoardTask {
     pub subtask_total_count: u64,
     pub subtask_completed_count: u64,
     pub auto_move_do_date: bool,
+    pub do_display_date: Option<String>,
     pub scheduled_local_date: Option<String>,
     pub scheduled_local_time: Option<String>,
     pub recurrence_rule_id: Option<RecurrenceRuleId>,
@@ -115,6 +116,8 @@ pub struct ListBoardLane {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ListBoardSnapshot {
+    pub display_today: String,
+    pub order_version: crate::persistence::task_identity::OrderVersion,
     pub target: ListBoardTarget,
     pub display_timezone: String,
     pub next_planning_transition_ms: i64,
@@ -316,6 +319,7 @@ impl LaneAccumulator {
                 subtask_total_count: projected.subtask_total_count,
                 subtask_completed_count: projected.subtask_completed_count,
                 auto_move_do_date: projected.task.auto_move_do_date,
+                do_display_date: projected.planning.do_display_date.map(|date| date.to_string()),
                 scheduled_local_date: projected.task.scheduled_local_date,
                 scheduled_local_time: projected.task.scheduled_local_time,
                 recurrence_rule_id: projected.task.recurrence_rule_id,
@@ -554,6 +558,7 @@ pub fn load_at(
     let display_timezone = selected_timezone(conn, fallback_display_timezone)?;
     let current_display_date = display_local_date(now, &display_timezone)?;
     let current_display_month = display_local_month_key(now, &display_timezone)?;
+    let mut order_version = Vec::new();
     let mut seen = HashSet::new();
     let mut backlog = LaneAccumulator::default();
     let mut this_week = LaneAccumulator::default();
@@ -568,6 +573,9 @@ pub fn load_at(
     for list in selected_lists {
         for manual_lane in ACTIVE_MANUAL_LANES {
             for task in active_tasks_in_bucket(conn, list.id, manual_lane)? {
+                if list_id.is_some() {
+                    order_version.push((task.id, manual_lane.as_str().to_string(), task.sort_rank, task.updated_at.clone()));
+                }
                 if !seen.insert(task.id) {
                     return Err(ListBoardError::DuplicateTaskProjection(task.id));
                 }
@@ -626,6 +634,8 @@ pub fn load_at(
     }
 
     Ok(ListBoardSnapshot {
+        display_today: current_display_date,
+        order_version,
         target,
         display_timezone,
         next_planning_transition_ms,
@@ -1341,8 +1351,27 @@ mod tests {
         assert_eq!(task.id, task_id);
         assert_eq!(task.focus_eligibility, FocusEligibility::Eligible);
         assert_eq!(board.next_planning_transition_ms, at.as_millisecond() + 1);
+        assert_eq!(board.display_today, "2026-09-08");
+        assert_eq!(task.do_display_date.as_deref(), Some("2026-09-08"));
+        assert_eq!(board.order_version[0].1, "backlog");
         assert!(!task.do_date_late);
         assert!(!task.is_overdue);
+    }
+
+    #[test]
+    fn filters_follow_display_day_across_year_change_with_manual_placement() {
+        let mut conn = setup();
+        let list = create_named_list(&mut conn, "Work", None);
+        let id = add_task(&mut conn, list, "Late UTC", PlanningLane::Backlog, None);
+        conn.execute("UPDATE tasks SET schedule_kind='local_datetime', scheduled_local_date='2026-12-31',
+            scheduled_local_time='23:30', schedule_timezone='UTC', auto_move_do_date=0 WHERE id=?1",
+            [id.to_string()]).unwrap();
+        let now = "2026-12-31T12:00:00Z".parse().unwrap();
+        let board = load_at(&conn, Some(list), now, "Europe/Athens").unwrap();
+        assert_eq!(board.display_today, "2026-12-31");
+        let row = &board.backlog.tasks[0];
+        assert_eq!(row.scheduled_local_date.as_deref(), Some("2026-12-31"));
+        assert_eq!(row.do_display_date.as_deref(), Some("2027-01-01"));
     }
 
     #[test]

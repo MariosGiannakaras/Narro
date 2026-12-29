@@ -1,3 +1,5 @@
+import { BoardFilterPicker } from "./BoardFilterPicker";
+import { boardInventory, filterCount, selectBoardTasks, visibleLane, type BoardFilters } from "./boardFilters";
 import type { Tag } from "./tagDraft";
 import { useQuickTags } from "./TaskTags";
 import { createPortal, flushSync } from "react-dom";
@@ -12,6 +14,7 @@ import {
   useEffect,
   useLayoutEffect,
   useMemo,
+  useCallback,
   useRef,
   useState,
 } from "react";
@@ -79,6 +82,8 @@ type SubtaskDirection = "up" | "down";
 export type BoardTaskFocusRequest = { listId: string; taskId: string };
 
 type ListBoardProps = {
+  filters?: BoardFilters;
+  onFiltersChange?: (filters: BoardFilters) => void;
   searchFocusRequest?: BoardTaskFocusRequest | null;
   target: ListBoardRequestTarget;
   fixtureSnapshot?: ListBoardSnapshot;
@@ -385,6 +390,8 @@ function BoardLane({
   searchFocusTaskId,
   laneKey,
   lane,
+  unfilteredLane,
+  onTagEditor,
   title,
   displayTimezone,
   doneMonthCompletionCount,
@@ -445,6 +452,8 @@ function BoardLane({
   searchFocusTaskId?: string;
   laneKey: LaneKey;
   lane: ListBoardLane;
+  unfilteredLane: ListBoardLane;
+  onTagEditor: (id: string, open: boolean) => void;
   title: string;
   displayTimezone: string;
   doneMonthCompletionCount?: number;
@@ -532,6 +541,8 @@ function BoardLane({
   const folded = compactSide && !expanded && !editing && !revealSearchTask;
   // A Done section is a date-local presentation of immutable completion instants;
   // do not rewrite task ownership, archive history or the authoritative count.
+  const limited = lane.tasks.length !== unfilteredLane.tasks.length;
+  const countText = limited ? `${lane.tasks.length} / ${unfilteredLane.tasks.length}` : String(lane.count);
   const doneGroups = pendingLane === null ? groupCompletedBoardTasks(lane.tasks, displayTimezone) : [];
   const doneFirstRow = new Map(doneGroups.map((group) => [group.tasks[0].id, group]));
   const visibleTasks = pendingLane === null
@@ -559,7 +570,7 @@ function BoardLane({
           disabled={editing || !!dragState}
           data-board-drop-lane={folded && interactionReorderEnabled ? pendingLane ?? undefined : undefined}
           onClick={() => setExpanded(folded)}>
-          {folded ? `${title} · ${lane.count}` : `Collapse ${title}`}
+          {folded ? `${title} · ${countText}` : `Collapse ${title}`}
         </button>
       )}
       <header className="list-board-lane__header">
@@ -571,7 +582,7 @@ function BoardLane({
             className="list-board-lane__count type-metadata"
             data-done-month-count={laneKey === "done" ? doneMonthCompletionCount : undefined}
           >
-            {laneKey === "done" && doneMonthCompletionCount !== undefined
+            {limited ? `${countText} visible` : laneKey === "done" && doneMonthCompletionCount !== undefined
               ? `${doneMonthCompletionCount} completed this month`
               : `${lane.count} ${lane.count === 1 ? "task" : "tasks"}`}
           </span>
@@ -813,6 +824,7 @@ function BoardLane({
                     : undefined}
                 >
                   <TaskCard
+                    onTagEditor={onTagEditor}
                     task={task}
                     historyEnabled={historyEnabled}
                     historyTimezone={displayTimezone}
@@ -873,7 +885,7 @@ function BoardLane({
             );
           })
         ) : laneDropTarget ? null : (
-          <div className="list-board-lane__empty type-metadata">All Clear</div>
+          <div className="list-board-lane__empty type-metadata">{limited ? "No matching tasks" : "All Clear"}</div>
         )}
         {showLaneEndPlaceholder ? <DropPlaceholder height={dragState?.sourceHeight} /> : null}
         {createEditor && !createEditor.insertAtTop ? (
@@ -920,7 +932,7 @@ function BoardLane({
         />
       )}
 
-      {laneKey === "today" ? <BlitzEntryButton visuallyMuted={!hasActionableTodayPreview(lane.tasks)} /> : null}
+      {laneKey === "today" ? <BlitzEntryButton visuallyMuted={!hasActionableTodayPreview(unfilteredLane.tasks)} /> : null}
     </section>
   );
 }
@@ -932,16 +944,30 @@ function fixtureOptions(snapshot: ListBoardSnapshot | undefined): ListBoardOptio
 
 export function ListBoard({
   target,
+  filters: savedFilters,
+  onFiltersChange,
   searchFocusRequest = null,
   fixtureSnapshot,
   fixtureReorderState,
   onTargetChange,
 }: ListBoardProps) {
+  const [localFilters, setLocalFilters] = useState<BoardFilters>({});
+  const filters = savedFilters ?? localFilters;
+  const [tagEditors, setTagEditors] = useState(() => new Set<string>());
+  const onTagEditor = useCallback((id: string, open: boolean) => {
+    setTagEditors(current => {
+      const next = new Set(current);
+      if (open) next.add(id); else next.delete(id);
+      return next;
+    });
+  }, []);
+  const [searchReveal, setSearchReveal] = useState<string | null>(null);
   const [snapshot, setSnapshot] = useState<ListBoardSnapshot | null>(fixtureSnapshot ?? null);
   const [searchFocusOutcome, setSearchFocusOutcome] = useState<{ request: BoardTaskFocusRequest; message: string | null } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [mutationError, setMutationError] = useState<string | null>(null);
   const [mutationStatus, setMutationStatus] = useState<string>("");
+  const [savedDrop, setSavedDrop] = useState<string | null>(null);
   const [mutationRefreshBlocked, setMutationRefreshBlocked] = useState(false);
   const [listOptions, setListOptions] = useState<ListBoardOption[]>(() => fixtureOptions(fixtureSnapshot));
   const [dragState, setDragState] = useState<DragState | null>(null);
@@ -1078,6 +1104,8 @@ export function ListBoard({
     }
 
     let disposed = false;
+    setSearchReveal(null);
+    setSavedDrop(null);
     setSnapshot(null);
     setError(null);
     setMutationError(null);
@@ -1279,6 +1307,7 @@ export function ListBoard({
     row.scrollIntoView({ block: "nearest", inline: "nearest" });
     const title = row.querySelector<HTMLButtonElement>('[data-task-title-control="open"]:not(:disabled)');
     (title ?? row).focus({ preventScroll: true });
+    setSearchReveal(searchRequest.taskId);
     setSearchFocusOutcome({ request: searchRequest, message: null });
   }, [searchRequest, searchTargetKey, searchProjectionReady, searchTask, error,
     fixtureSnapshot, timerPayload, timerProjectionError, compact]);
@@ -1289,6 +1318,15 @@ export function ListBoard({
     setScheduleEditorTaskId(null);
     setMutationError("The scheduled task is no longer visible in this board. Reopen its current list before editing.");
   }, [scheduleEditorTaskId, snapshot]);
+
+  const activeTaskId = timerPayload?.runtime.timer.task_id;
+  const projection = useMemo(() => {
+    if (!snapshot) return null;
+    const tasks = boardInventory(snapshot);
+    const tags = new Map<string, Tag>();
+    for (const task of tasks) for (const tag of task.tags ?? []) tags.set(tag.id, tag);
+    return { tags, ...selectBoardTasks(tasks, filters, snapshot.displayToday ?? "", activeTaskId) };
+  }, [snapshot, filters, activeTaskId]);
 
   if (error) {
     return (
@@ -1307,6 +1345,16 @@ export function ListBoard({
     );
   }
 
+  // Keep the authoritative snapshot for mutations and Focus. Draft owners stay
+  // mounted until they release the row, even when a saved edit removes a match.
+  const protectedIds = new Set(tagEditors);
+  for (const id of [editorState && editorState.kind !== "create" ? editorState.taskId : null,
+    notePanelTaskId, subtaskPanel?.taskId, scheduleEditorTaskId, searchTask?.id, searchReveal,
+    dragState?.taskId, mutationPendingTaskId, deleteTarget?.id]) {
+    if (id) protectedIds.add(id);
+  }
+  const filteredLane = (key: LaneKey) => projection && filterCount(filters)
+    ? visibleLane(snapshot[key], projection.matches, protectedIds) : snapshot[key];
   const aggregateView = snapshot.target.kind === "all_lists";
   const selectedTarget = aggregateView ? ALL_LISTS_VALUE : snapshot.target.id ?? ALL_LISTS_VALUE;
   const interactionBoardEnabled = !fixtureSnapshot
@@ -1327,6 +1375,7 @@ export function ListBoard({
     && changeListState === null
     && deleteTarget === null;
   const interactionReorderEnabled = interactionIdle
+    && tagEditors.size === 0
     && target.kind === "list"
     && snapshot.target.kind === "list";
   const canStartCreate = interactionIdle
@@ -1417,6 +1466,7 @@ export function ListBoard({
     }
     setSnapshot(payload);
     markSettling(taskId);
+    return payload;
   };
 
   const handleCommittedRefreshFailure = (failure: unknown) => {
@@ -1705,6 +1755,12 @@ export function ListBoard({
     const task = findTask(taskId);
     if (!task || !isManualReorderTask(task)) return "restored";
 
+    if (sourceLane === targetLane && filterCount(filters)) {
+      const shown = manualTasks(filteredLane(sourceLane));
+      const index = taskIndex(shown, taskId);
+      if (index < 0 || (shown[index + 1]?.id ?? null) === beforeTaskId) return "restored";
+    }
+
     // Keep the lifted source collapsed and its target gap visible until
     // the authoritative refreshed snapshot is ready for a single handoff.
     boardReorderInFlightRef.current = true;
@@ -1723,6 +1779,7 @@ export function ListBoard({
           listId: target.id,
           sourceLane: LANE_TOKEN[sourceLane],
           beforeTaskId,
+          expectedOrder: snapshot.orderVersion ?? [],
         });
       } else {
         await moveListBoardTask({
@@ -1731,6 +1788,7 @@ export function ListBoard({
           sourceLane: LANE_TOKEN[sourceLane],
           targetLane: LANE_TOKEN[targetLane],
           beforeTaskId,
+          expectedOrder: snapshot.orderVersion ?? [],
         });
       }
     } catch (failure: unknown) {
@@ -1743,20 +1801,44 @@ export function ListBoard({
 
     let refreshBlocked = false;
     try {
-      await refreshAfterMutation(taskId);
-      setMutationStatus(successMessage);
+      const fresh = await refreshAfterMutation(taskId);
+      const full = groupedBoardTasks(fresh[targetLane].tasks);
+      const position = full.findIndex(item => item.id === taskId);
+      setMutationStatus(position < 0 ? successMessage :
+        `${successMessage} Position ${position + 1} of ${full.length} in the full lane.`);
       setMutationRefreshBlocked(false);
     } catch (failure: unknown) {
       // The write succeeded but placement is now uncertain. Keep the old
       // source card hidden and the target placeholder inert until reopening
       // the board; exposing the old lane would falsely invite a second move.
       refreshBlocked = true;
+      setSavedDrop(taskId);
       handleCommittedRefreshFailure(failure);
     } finally {
       boardReorderInFlightRef.current = false;
       setMutationPendingTaskId(null);
     }
     return refreshBlocked ? "needs_refresh" : "settled";
+  };
+
+  const retrySavedDrop = async () => {
+    if (!savedDrop || boardReorderInFlightRef.current) return;
+    boardReorderInFlightRef.current = true;
+    const epoch = targetEpochRef.current;
+    try {
+      await refreshAfterMutation(savedDrop);
+      if (targetEpochRef.current !== epoch) return;
+      setDragState(null);
+      setDropTarget(null);
+      setMutationError(null);
+      setMutationStatus("Board refreshed.");
+      setMutationRefreshBlocked(false);
+      setSavedDrop(null);
+    } catch (failure) {
+      if (targetEpochRef.current === epoch) handleCommittedRefreshFailure(failure);
+    } finally {
+      boardReorderInFlightRef.current = false;
+    }
   };
 
   const submitCreate = async () => {
@@ -2267,6 +2349,7 @@ export function ListBoard({
           });
           pointerDropInFlightRef.current = false;
           pointerDragCleanup.current = null;
+          return result === "restored" ? "restored" as const : undefined;
         });
       },
     });
@@ -2279,7 +2362,7 @@ export function ListBoard({
     direction: WithinLaneDirection,
   ) => {
     if (mutationPendingTaskId) return;
-    const eligible = manualTasks(snapshot[lane]);
+    const eligible = manualTasks(filteredLane(lane));
     const index = taskIndex(eligible, task.id);
     if (index < 0) return;
 
@@ -2307,7 +2390,7 @@ export function ListBoard({
     event: ReactKeyboardEvent<HTMLDivElement>,
   ) => {
     if (!event.altKey || mutationPendingTaskId) return;
-    const eligible = manualTasks(snapshot[lane]);
+    const eligible = manualTasks(filteredLane(lane));
     const index = taskIndex(eligible, task.id);
     if (index < 0) return;
 
@@ -2413,6 +2496,7 @@ export function ListBoard({
       {mutationError ? (
         <div className="list-board__mutation-error type-metadata" role="alert">
           {mutationError}
+          {savedDrop && <button type="button" onClick={() => void retrySavedDrop()}>Refresh board</button>}
         </div>
       ) : null}
       {planningError && <div className="list-board__mutation-error type-metadata" role="alert">{planningError}</div>}
@@ -2435,6 +2519,13 @@ export function ListBoard({
               {snapshot.target.title}
             </h1>
           </div>
+          {!fixtureSnapshot && projection && <BoardFilterPicker
+            filters={filters} tags={projection.tags} counts={projection.counts}
+            total={projection.total} matches={projection.matches.size}
+            change={next => {
+              setSearchReveal(null);
+              (onFiltersChange ?? setLocalFilters)(next);
+            }} />}
         </div>
 
         <div className="list-board__controls">
@@ -2467,7 +2558,9 @@ export function ListBoard({
             scheduleEditorHost={scheduleEditorHost}
             searchFocusTaskId={searchTask?.id}
             laneKey={key}
-            lane={snapshot[key]}
+            lane={filteredLane(key)}
+            unfilteredLane={snapshot[key]}
+            onTagEditor={onTagEditor}
             title={title}
             displayTimezone={snapshot.displayTimezone}
             doneMonthCompletionCount={key === "done" ? snapshot.doneMonthCompletionCount : undefined}

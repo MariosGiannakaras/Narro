@@ -1233,6 +1233,7 @@ export function FocusPanel({
     void commitRowMutation(
       task,
       () => reorderListBoardTask({
+        expectedOrder: board.orderVersion ?? [],
         taskId: task.id,
         listId: task.listId,
         sourceLane: "today",

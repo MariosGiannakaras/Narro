@@ -10,7 +10,7 @@ export function beginBoardTaskPointerDrag(options: {
   x: number; y: number; taskId: string; sourceLane: Lane;
   onLift: (height: number) => void;
   onTarget: (target: Drop | null) => void;
-  onFinish: (target: Drop | null) => void | Promise<void>;
+  onFinish: (target: Drop | null) => void | Promise<void | "restored">;
 }): (() => void) | null {
   if (!(options.target instanceof Element) || options.target.closest(interactive)) return null;
   const { source, pointerId, taskId } = options;
@@ -99,22 +99,27 @@ export function beginBoardTaskPointerDrag(options: {
     if (!retainPreview) preview?.remove();
     if (source.hasPointerCapture(pointerId)) source.releasePointerCapture(pointerId);
   };
+  const restoreOrigin = () => {
+    if (lanes) lanes.scrollLeft = initialLeft;
+    for (const [node, top] of scrollOrigins) node.scrollTop = top;
+    if (source.isConnected && document.hasFocus()) source.focus({ preventScroll: true });
+  };
   const finish = (drop: Drop | null) => {
     if (closed) return;
     // Preserve the inert lifted card until the board's authoritative refresh
     // has settled. Releasing its pixels before IPC returns briefly repaints
     // the stale source lane, even though the move ultimately persists.
     cleanup(Boolean(drop));
-    if (!drop && lifted) {
-      if (lanes) lanes.scrollLeft = initialLeft;
-      for (const [node, top] of scrollOrigins) node.scrollTop = top;
-    }
+    if (!drop && lifted) restoreOrigin();
     if (drop && preview) preview.dataset.boardDropPending = "true";
     try {
       const settled = options.onFinish(drop);
       if (drop && preview) {
         void Promise.resolve(settled).then(
-          () => preview?.remove(),
+          outcome => {
+            if (outcome === "restored" && source.isConnected) restoreOrigin();
+            preview?.remove();
+          },
           () => preview?.remove(),
         );
       }

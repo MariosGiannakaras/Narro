@@ -100,6 +100,7 @@ export type TaskCardSubtasks = {
 };
 
 type TaskCardProps = {
+  onTagEditor?: (id: string, open: boolean) => void;
   task: ListBoardTask;
   aggregateView: boolean;
   fixtureState?: FixturePresentationState;
@@ -695,6 +696,7 @@ function DestructiveConfirmState() {
 }
 
 export function TaskCard({
+  onTagEditor,
   task,
   aggregateView,
   fixtureState,
@@ -727,6 +729,11 @@ export function TaskCard({
   const isFixtureOnly = fixtureState !== undefined;
   const showBaseContent = state !== "inline_create";
   const [tagsOpen, setTagsOpen] = useState(false);
+  useLayoutEffect(() => {
+    if (!tagsOpen || !onTagEditor) return;
+    onTagEditor(task.id, true);
+    return () => onTagEditor(task.id, false);
+  }, [tagsOpen, task.id, onTagEditor]);
   const noteExpanded = Boolean(notes?.expanded);
   const subtaskExpanded = Boolean(subtasks?.model?.expanded);
   // Keep the pre-confirmation controls in place, but disable them while the

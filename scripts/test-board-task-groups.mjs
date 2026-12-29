@@ -41,3 +41,38 @@ const manual = { ...task("manual", null, "2026-09-10"), autoMoveDoDate: false };
 assert.equal(boardTaskSubgroup(manual), "ordinary");
 assert.deepEqual(groupedBoardTasks([manual, task("other")]).map(row => row.id), ["manual", "other"]);
 assert.equal(boardTaskSubgroup({ ...manual, autoMoveDoDate: true }), "scheduled");
+
+import { selectBoardTasks, visibleLane, toggleFilter, filterCount } from "../src/boardFilters.ts";
+
+{
+  const open = { completedAt: null, estSeconds: 1800, timeTakenSeconds: "0", scheduledLocalDate: null };
+  const a = { ...open, id: "A", isOverdue: true, tags: [greek], subtaskTotalCount: 2, subtaskCompletedCount: 1 };
+  const b = { ...open, id: "B", scheduledLocalDate: "2027-01-03", estSeconds: 7200, timeTakenSeconds: "7200" };
+  const c = { ...open, id: "C", scheduledLocalDate: "2027-01-03", doDisplayDate: "2027-01-04",
+    timeTakenSeconds: "1801", recurrenceParentTaskId: "parent", tags: [{ ...greek, name: "Renamed" }] };
+  const tasks = [a, b, c];
+  const choose = (filters, active = null) => selectBoardTasks([...tasks, c], filters, "2027-01-03", active);
+  const filters = { Dates: ["No date", "Tomorrow"], "Estimated time": ["≤30m", "≤1h"], Tags: [greek.id] };
+  const result = choose(filters);
+  assert.deepEqual([...result.matches], ["A", "C"]);
+  assert.equal(result.total, 3);
+  assert.equal(result.counts.get("Dates:Overdue"), 1);
+  assert.equal(result.counts.get("Estimated time:≤30m"), 2);
+  assert.equal(result.counts.get("Estimated time:≤1h"), 2);
+  assert.equal(choose({ "Estimated time": ["≤15m"] }).counts.get("Estimated time:≤2h"), 3);
+  assert.deepEqual([...choose({ Dates: ["This Week"] }).matches], ["B"]);
+  assert.deepEqual([...choose({ Dates: ["Today"] }).matches], ["B"]);
+  assert.deepEqual([...choose({ Progress: ["Over estimate"], Recurring: ["Recurring tasks"] }).matches], ["C"]);
+  assert.deepEqual([...choose({ Progress: ["Not started"], Subtasks: ["Has incomplete subtasks"] }).matches], ["A"]);
+  assert.equal(choose({ Progress: ["In progress"] }, "A").matches.size, 3);
+  const full = { tasks, count: 3, aggregateEstSeconds: 10800 };
+  const visible = visibleLane(full, result.matches, new Set());
+  assert.deepEqual(visible.tasks.map(row => row.id), ["A", "C"]);
+  assert.equal(visible.aggregateRemainingEstSeconds, 1800);
+  assert.equal(visible.aggregateEstSeconds, 3600);
+  assert.equal(visibleLane(full, result.matches, new Set(["B"])), full, "retain a hidden draft until it closes");
+  assert.equal(visibleLane(full, choose({}).matches, new Set()), full, "clear preserves the full snapshot");
+  assert.equal(filterCount(toggleFilter(filters, "Dates", "Tomorrow")), 4);
+  assert.equal(filterCount(filters), 5);
+  assert.deepEqual(tasks.map(row => row.id), ["A", "B", "C"]);
+}

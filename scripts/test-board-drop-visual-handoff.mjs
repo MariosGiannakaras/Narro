@@ -12,7 +12,7 @@ const start = board.indexOf("  const commitDrop = async (");
 const end = board.indexOf("\n  const submitCreate = async", start);
 assert(start >= 0 && end > start, "actual Board drop mutation handler missing");
 const productionCommit = ts.transpileModule(
-  board.slice(start, end) + "\ncommitDrop;",
+  board.slice(start, end) + "\n({ commitDrop, retrySavedDrop });",
   { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None } },
 ).outputText;
 
@@ -27,7 +27,12 @@ function harness({ enabled = true } = {}) {
   const task = { id: "task-1", title: "Prioritize", listId: "list-1" };
   const boardReorderInFlightRef = { current: false };
   let blocked = false;
-  const callback = vm.runInNewContext(productionCommit, {
+  const ctx = {
+    filters: {}, filterCount: () => 0,
+    snapshot: { orderVersion: [["task-1", "backlog", 0, "version"]] },
+    groupedBoardTasks: tasks => tasks,
+    targetEpochRef: { current: 1 },
+    savedDrop: null, setSavedDrop: id => { ctx.savedDrop = id; },
     interactionReorderEnabled: enabled,
     boardReorderInFlightRef,
     target: { kind: "list", id: "list-1" },
@@ -50,15 +55,19 @@ function harness({ enabled = true } = {}) {
     },
     refreshAfterMutation: taskId => {
       const read = deferred(); reads.push({ taskId, ...read });
-      return read.promise;
+      return read.promise.then(() => {
+        const lane = { tasks: [task] };
+        return { backlog: lane, thisWeek: lane };
+      });
     },
     setMutationRefreshBlocked: value => { blocked = value; },
     handleCommittedRefreshFailure: error => { blocked = true; errors.push("committed: " + error.message); },
     formatInvokeError: error => error.message,
     LANES: [{ key: "backlog", title: "Backlog" }, { key: "thisWeek", title: "This Week" }],
     LANE_TOKEN: { backlog: "backlog", thisWeek: "this_week", today: "today" },
-  });
-  return { callback, boardReorderInFlightRef, writes, reads, statuses, errors, pending, clears, get blocked() { return blocked; } };
+  };
+  const { commitDrop: callback, retrySavedDrop } = vm.runInNewContext(productionCommit, ctx);
+  return { callback, retrySavedDrop, boardReorderInFlightRef, writes, reads, statuses, errors, pending, clears, get blocked() { return blocked; } };
 }
 
 // Cross-lane: the actual callback must not expose the stale source lane
@@ -83,7 +92,7 @@ function harness({ enabled = true } = {}) {
   assert.equal(h.boardReorderInFlightRef.current, false, "settled readback releases synchronous owner");
   assert.deepEqual(h.pending, ["task-1", null]);
   assert.deepEqual(h.clears, [], "only pointer owner releases held visuals after settlement");
-  assert.deepEqual(h.statuses, ["Moved Prioritize to This Week."]);
+  assert.deepEqual(h.statuses, ["Moved Prioritize to This Week. Position 1 of 1 in the full lane."]);
 }
 
 // Same-lane preserves exact insertion anchor and identical visual ownership.
@@ -95,7 +104,7 @@ function harness({ enabled = true } = {}) {
   h.writes[0].resolve(); await flush();
   h.reads[0].resolve();
   assert.equal(await completed, "settled");
-  assert.deepEqual(h.statuses, ["Reordered Prioritize."]);
+  assert.deepEqual(h.statuses, ["Reordered Prioritize. Position 1 of 1 in the full lane."]);
 }
 
 // A rejected write is not a committed move. Restore the original board,
@@ -125,6 +134,14 @@ function harness({ enabled = true } = {}) {
   assert(h.errors.some(error => String(error).includes("committed:")));
   assert.deepEqual(h.statuses, [], "refresh failure is not a completed screen state");
   assert.deepEqual(h.clears, []);
+  const retry = h.retrySavedDrop();
+  await h.retrySavedDrop();
+  assert.equal(h.reads.length, 2);
+  assert.equal(h.writes.length, 1, "readback retry must never replay the write");
+  h.reads[1].resolve();
+  await retry;
+  assert.equal(h.blocked, false);
+  assert.deepEqual(h.clears, ["source", "target"]);
 }
 
 // Stale task, aggregate board, scheduled/invalid task must never write.

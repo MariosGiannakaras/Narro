@@ -5,7 +5,7 @@ use crate::domain::model::ScheduleKind;
 use crate::domain::tasks::{TaskDestination, TaskRecord};
 use crate::error::{CommandError, CommandResult};
 use crate::persistence;
-use crate::persistence::task_identity::{duplicate_task, reorder_active_bucket, TaskIdentityError};
+use crate::persistence::task_identity::{duplicate_task, reorder_active_bucket_in_transaction, verify_board_order, OrderVersion, TaskIdentityError};
 use crate::persistence::tasks::{
     active_tasks_in_bucket, complete_task, get_task, move_task, permanently_delete_task_confirmed,
     TaskStoreError,
@@ -108,7 +108,7 @@ fn validate_expected_source(
     if task.archived_at.is_some() {
         return Err(TaskStoreError::ArchivedTask(task.id).into());
     }
-    if task.schedule_controls_lane() {
+    if task.schedule_controls_lane() || task.recurrence_rule_id.is_some() {
         return Err(BoardTaskMutationError::ScheduledTask(task.id));
     }
     Ok(())
@@ -117,7 +117,7 @@ fn validate_expected_source(
 fn insertion_index_after_last_unscheduled(tasks: &[TaskRecord]) -> usize {
     tasks
         .iter()
-        .rposition(|task| !task.schedule_controls_lane())
+        .rposition(|task| !task.schedule_controls_lane() && task.recurrence_rule_id.is_none())
         .map_or(0, |index| index + 1)
 }
 
@@ -127,12 +127,16 @@ fn reorder_unscheduled_task_before(
     expected_list_id: ListId,
     expected_lane: PlanningLane,
     before_id: Option<TaskId>,
+    expected_order: &OrderVersion,
     now: &str,
 ) -> Result<Vec<TaskRecord>, BoardTaskMutationError> {
-    let current = get_task(conn, id)?;
+    let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+        .map_err(TaskStoreError::from)?;
+    verify_board_order(&tx, expected_list_id, expected_order)?;
+    let current = get_task(&tx, id)?;
     validate_expected_source(&current, expected_list_id, expected_lane)?;
 
-    let bucket = active_tasks_in_bucket(conn, expected_list_id, expected_lane)?;
+    let bucket = active_tasks_in_bucket(&tx, expected_list_id, expected_lane)?;
     let original_ids: Vec<TaskId> = bucket.iter().map(|task| task.id).collect();
     let Some(current_index) = original_ids.iter().position(|candidate| *candidate == id) else {
         return Err(BoardTaskMutationError::InvalidAnchor(id));
@@ -150,7 +154,7 @@ fn reorder_unscheduled_task_before(
             let Some(index) = remaining.iter().position(|task| task.id == anchor_id) else {
                 return Err(BoardTaskMutationError::InvalidAnchor(anchor_id));
             };
-            if remaining[index].schedule_controls_lane() {
+            if remaining[index].schedule_controls_lane() || remaining[index].recurrence_rule_id.is_some() {
                 return Err(BoardTaskMutationError::ScheduledAnchor(anchor_id));
             }
             index
@@ -161,12 +165,13 @@ fn reorder_unscheduled_task_before(
     let mut ordered_ids: Vec<TaskId> = remaining.iter().map(|task| task.id).collect();
     ordered_ids.insert(insertion_index, id);
     if ordered_ids == original_ids {
-        return active_tasks_in_bucket(conn, expected_list_id, expected_lane)
+        return active_tasks_in_bucket(&tx, expected_list_id, expected_lane)
             .map_err(BoardTaskMutationError::from);
     }
 
-    reorder_active_bucket(conn, expected_list_id, expected_lane, &ordered_ids, now)
-        .map_err(BoardTaskMutationError::from)
+    let rows = reorder_active_bucket_in_transaction(&tx, expected_list_id, expected_lane, &ordered_ids, now)?;
+    tx.commit().map_err(TaskStoreError::from)?;
+    Ok(rows)
 }
 
 fn move_unscheduled_task_to_lane(
@@ -176,6 +181,7 @@ fn move_unscheduled_task_to_lane(
     expected_source_lane: PlanningLane,
     target_lane: PlanningLane,
     before_id: Option<TaskId>,
+    expected_order: &OrderVersion,
     now: &str,
 ) -> Result<TaskRecord, BoardTaskMutationError> {
     if expected_source_lane == target_lane {
@@ -185,6 +191,7 @@ fn move_unscheduled_task_to_lane(
             expected_list_id,
             expected_source_lane,
             before_id,
+            expected_order,
             now,
         )?;
         return reordered
@@ -193,7 +200,9 @@ fn move_unscheduled_task_to_lane(
             .ok_or(BoardTaskMutationError::InvalidAnchor(id));
     }
 
-    let tx = conn.transaction().map_err(TaskStoreError::from)?;
+    let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+        .map_err(TaskStoreError::from)?;
+    verify_board_order(&tx, expected_list_id, expected_order)?;
     let current = get_task(&tx, id)?;
     validate_expected_source(&current, expected_list_id, expected_source_lane)?;
 
@@ -240,7 +249,7 @@ fn move_unscheduled_task_to_lane(
             let Some(index) = target_bucket.iter().position(|task| task.id == anchor_id) else {
                 return Err(BoardTaskMutationError::InvalidAnchor(anchor_id));
             };
-            if target_bucket[index].schedule_controls_lane() {
+            if target_bucket[index].schedule_controls_lane() || target_bucket[index].recurrence_rule_id.is_some() {
                 return Err(BoardTaskMutationError::ScheduledAnchor(anchor_id));
             }
             index
@@ -494,6 +503,8 @@ fn map_move_error(error: BoardTaskMutationError) -> CommandError {
             CommandError::new("TASK_MOVE_NOT_ALLOWED", error.to_string())
         }
         BoardTaskMutationError::ExpectedListMismatch { .. }
+        | BoardTaskMutationError::InvalidAnchor(_)
+        | BoardTaskMutationError::Identity(TaskIdentityError::ReorderSetMismatch)
         | BoardTaskMutationError::ExpectedLaneMismatch { .. } => {
             CommandError::new("TASK_MOVE_STALE", error.to_string())
         }
@@ -508,6 +519,7 @@ pub fn reorder_list_board_task(
     list_id: String,
     source_lane: String,
     before_task_id: Option<String>,
+    expected_order: OrderVersion,
 ) -> CommandResult<()> {
     let task_id = parse_id("taskId", &task_id)?;
     let list_id = parse_list_id("listId", &list_id)?;
@@ -523,6 +535,7 @@ pub fn reorder_list_board_task(
         list_id,
         source_lane,
         before_task_id,
+        &expected_order,
         &chrono::Utc::now().to_rfc3339(),
     )
     .map(|_| ())
@@ -537,6 +550,7 @@ pub fn move_list_board_task(
     source_lane: String,
     target_lane: String,
     before_task_id: Option<String>,
+    expected_order: OrderVersion,
 ) -> CommandResult<()> {
     let task_id = parse_id("taskId", &task_id)?;
     let list_id = parse_list_id("listId", &list_id)?;
@@ -554,6 +568,7 @@ pub fn move_list_board_task(
         source_lane,
         target_lane,
         before_task_id,
+        &expected_order,
         &chrono::Utc::now().to_rfc3339(),
     )
     .map(|_| ())
@@ -910,6 +925,34 @@ mod tests {
     }
 
     #[test]
+    fn filtered_reorder_validates_hidden_rows_and_keeps_unmoved_order() {
+        let mut conn = setup();
+        let list_id = list(&mut conn);
+        let lane = PlanningLane::Today;
+        let a = task(&mut conn, list_id, "A", lane);
+        let b = task(&mut conn, list_id, "Hidden", lane);
+        let c = task(&mut conn, list_id, "C", lane);
+        let version = snapshot_order(&conn, list_id);
+        let rows = reorder_unscheduled_task_before(
+            &mut conn, c.id, list_id, lane, Some(a.id), &version, T1,
+        ).unwrap();
+        assert_eq!(ids(&rows), vec![c.id, a.id, b.id]);
+        assert!(move_unscheduled_task_to_lane(
+            &mut conn, a.id, list_id, lane, PlanningLane::Backlog, None, &version, T1,
+        ).is_err());
+        let next = snapshot_order(&conn, list_id);
+        conn.execute("UPDATE tasks SET updated_at='2026-10-19T13:02:01Z' WHERE id=?1", [b.id.to_string()]).unwrap();
+        assert!(reorder_unscheduled_task_before(
+            &mut conn, a.id, list_id, lane, Some(c.id), &next, T1,
+        ).is_err());
+        assert_eq!(ids(&active_tasks_in_bucket(&conn, list_id, lane).unwrap()), vec![c.id, a.id, b.id]);
+    }
+
+    fn snapshot_order(conn: &Connection, list_id: ListId) -> OrderVersion {
+        crate::list_board::load_at(conn, Some(list_id), T1.parse().unwrap(), "UTC").unwrap().order_version
+    }
+
+    #[test]
     fn same_lane_reorder_uses_exact_set_and_keeps_scheduled_rows_singular() {
         let mut conn = setup();
         let list_id = list(&mut conn);
@@ -923,13 +966,14 @@ mod tests {
         .expect("schedule fixture task");
         let expected: HashSet<TaskId> = [first.id, scheduled.id, last.id].into_iter().collect();
 
+        let version = snapshot_order(&conn, list_id);
         let reordered = reorder_unscheduled_task_before(
             &mut conn,
             last.id,
             list_id,
             PlanningLane::Backlog,
             Some(first.id),
-            T1,
+            &version, T1,
         )
         .expect("reorder unscheduled task");
         assert_eq!(ids(&reordered), vec![last.id, first.id, scheduled.id]);
@@ -953,8 +997,11 @@ mod tests {
         let last = task(&mut conn, list_id, "Last", PlanningLane::Today);
         conn.execute("UPDATE tasks SET schedule_kind='date_only', scheduled_local_date='2026-09-12',
             auto_move_do_date=0", []).unwrap();
+        let version = snapshot_order(&conn, list_id);
         let rows = reorder_unscheduled_task_before(&mut conn, last.id, list_id, PlanningLane::Today,
-            Some(first.id), T1).unwrap();
+            Some(first.id),
+            &version, T1,
+        ).unwrap();
         assert_eq!(ids(&rows), vec![last.id, first.id]);
         assert_eq!(rows[0].scheduled_local_date.as_deref(), Some("2026-09-12"));
     }
@@ -973,13 +1020,14 @@ mod tests {
         let before = ids(&active_tasks_in_bucket(&conn, list_id, PlanningLane::Today)
             .expect("load bucket before rejected reorder"));
 
+        let version = snapshot_order(&conn, list_id);
         let result = reorder_unscheduled_task_before(
             &mut conn,
             scheduled.id,
             list_id,
             PlanningLane::Today,
             Some(first.id),
-            T1,
+            &version, T1,
         );
         assert!(
             matches!(result, Err(BoardTaskMutationError::ScheduledTask(id)) if id == scheduled.id)
@@ -1003,6 +1051,7 @@ mod tests {
             .into_iter()
             .collect();
 
+        let version = snapshot_order(&conn, list_id);
         let moved = move_unscheduled_task_to_lane(
             &mut conn,
             moving.id,
@@ -1010,7 +1059,7 @@ mod tests {
             PlanningLane::Backlog,
             PlanningLane::Today,
             Some(last.id),
-            T1,
+            &version, T1,
         )
         .expect("move task to selected Today position");
         assert_eq!(moved.id, moving.id);
@@ -1046,6 +1095,7 @@ mod tests {
                 .expect("load original backlog"),
         );
 
+        let version = snapshot_order(&conn, list_id);
         let stale = move_unscheduled_task_to_lane(
             &mut conn,
             first.id,
@@ -1053,20 +1103,21 @@ mod tests {
             PlanningLane::Today,
             PlanningLane::ThisWeek,
             None,
-            T1,
+            &version, T1,
         );
         assert!(matches!(
             stale,
             Err(BoardTaskMutationError::ExpectedLaneMismatch { .. })
         ));
 
+        let version = snapshot_order(&conn, list_id);
         let wrong_anchor = reorder_unscheduled_task_before(
             &mut conn,
             second.id,
             list_id,
             PlanningLane::Backlog,
             Some(other_lane.id),
-            T1,
+            &version, T1,
         );
         assert!(matches!(
             wrong_anchor,

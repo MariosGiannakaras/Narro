@@ -308,6 +308,7 @@ pub fn effective_planning_lane(
 /// Deadline must not be used by either the lane or readiness calculation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TaskPlanningProjection {
+    pub do_display_date: Option<NaiveDate>,
     pub lane: PlanningLane,
     pub focus_eligibility: FocusEligibility,
     pub do_date_late: bool,
@@ -321,12 +322,13 @@ pub fn task_planning_at(
 ) -> Result<TaskPlanningProjection, SchedulingError> {
     let today = local_date_at(now, display_timezone)?;
     let mut next_do_transition_ms = None;
-    let (lane, future, late) = match parsed_task_schedule(task)? {
-        ParsedTaskSchedule::None => (task.manual_lane, false, false),
+    let (lane, future, late, do_display_date) = match parsed_task_schedule(task)? {
+        ParsedTaskSchedule::None => (task.manual_lane, false, false, None),
         ParsedTaskSchedule::DateOnly { local_date } => (
             classify_scheduled_date(local_date, today)?,
             local_date > today,
             local_date < today,
+            Some(local_date),
         ),
         ParsedTaskSchedule::LocalDateTime { local_date, local_time, timezone } => {
             let scheduled = resolve_local_datetime_strict(local_date, local_time, &timezone)?;
@@ -337,7 +339,7 @@ pub fn task_planning_at(
                 // Equality admits Focus. Strict lateness starts just after the due instant.
                 next_do_transition_ms = Some(scheduled.as_millisecond() + i64::from(scheduled == now));
             }
-            (classify_scheduled_date(scheduled_day, today)?, scheduled > now, scheduled < now)
+            (classify_scheduled_date(scheduled_day, today)?, scheduled > now, scheduled < now, Some(scheduled_day))
         }
     };
     // Disabling automatic placement never releases a future Do Date early.
@@ -356,7 +358,7 @@ pub fn task_planning_at(
         FocusEligibility::Eligible
     };
     Ok(TaskPlanningProjection {
-        lane, focus_eligibility, next_do_transition_ms,
+        lane, focus_eligibility, next_do_transition_ms, do_display_date,
         do_date_late: late && task.completed_at.is_none() && task.archived_at.is_none()
             && task.recurrence_rule_id.is_none(),
     })

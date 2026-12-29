@@ -37,7 +37,7 @@ assert(backend.includes("ScheduleKind::LocalDateTime => Ok(matches!(")
   "timed eligibility advisory comes from authoritative Rust board projection");
 // Empty copy now has production DOM coverage for all four lanes in
 // m7IntegrationRegression (sourceEmptyAllFourLanes), required by the capture validator.
-assert(board.includes("!hasActionableTodayPreview(lane.tasks)"), "Today display cue is scoped to visible board");
+assert(board.includes("!hasActionableTodayPreview(unfilteredLane.tasks)"), "Today display cue stays scoped to the unfiltered board");
 assert(button.includes("data-blitz-entry-muted={visuallyMuted"), "display-only DOM marker");
 assert(button.includes("disabled={pending}"), "do not disable based on unverified source click");
 assert(button.includes("await startBlitz()"), "Rust start command remains authoritative");

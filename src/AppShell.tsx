@@ -130,6 +130,7 @@ type ArchiveReceipt = { id: string; title: string; archivedAt: string };
 export function AppShell({ children, fixtureMode = false, homeContent }: AppShellProps) {
   const [activeDestination, setActiveDestination] = useState<AppDestination>("home");
   const [historyReportRequest, setHistoryReportRequest] = useState<{ taskId: string; sequence: number } | null>(null);
+  const [boardFilters, setBoardFilters] = useState<import("./boardFilters").BoardFilters>({});
   const [boardTarget, setBoardTarget] = useState<ListBoardRequestTarget | null>(null);
   const [boardTaskFocus, setBoardTaskFocus] = useState<BoardTaskFocusRequest | null>(null);
   const [editorState, setEditorState] = useState<ListEditorState | null>(null);
@@ -505,7 +506,8 @@ export function AppShell({ children, fixtureMode = false, homeContent }: AppShel
 
           <main className="app-shell__content" id={preferencesOpen ? undefined : "main-content"} tabIndex={-1} hidden={preferencesOpen} inert={preferencesOpen}>
             {boardTarget ? (
-              <ListBoard target={boardTarget} onTargetChange={openBoardTarget} searchFocusRequest={boardTaskFocus} />
+              <ListBoard target={boardTarget} onTargetChange={openBoardTarget} searchFocusRequest={boardTaskFocus}
+                filters={boardFilters} onFiltersChange={setBoardFilters} />
             ) : activeDestination === "home" ? (
               runtimeHome
             ) : activeDestination === "reports" ? (

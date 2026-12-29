@@ -35,6 +35,8 @@ const harness = () => {
   const ctx = {
     boardReorderInFlightRef: owner,
     interactionReorderEnabled: true,
+    filters: {}, filterCount: () => 0, snapshot: { orderVersion: [] },
+    groupedBoardTasks: tasks => tasks, setSavedDrop() {},
     target: { kind: "list", id: "list-A" },
     mutationPendingTaskId: null,
     mutationRefreshBlocked: false,
@@ -48,7 +50,10 @@ const harness = () => {
     setMutationRefreshBlocked: () => {},
     reorderListBoardTask: () => { const d = deferred(); writes.push({ kind: "reorder", ...d }); return d.promise; },
     moveListBoardTask: () => { const d = deferred(); writes.push({ kind: "move", ...d }); return d.promise; },
-    refreshAfterMutation: () => { const d = deferred(); refreshes.push(d); return d.promise; },
+    refreshAfterMutation: () => { const d = deferred(); refreshes.push(d); return d.promise.then(() => {
+      const lane = { tasks: [{ id: "task-A" }] };
+      return { backlog: lane, thisWeek: lane, today: lane };
+    }); },
     handleCommittedRefreshFailure: (e) => errors.push(String(e)),
     formatInvokeError: (e) => String(e),
   };
