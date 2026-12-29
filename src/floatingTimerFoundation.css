@@ -6,7 +6,8 @@
   box-sizing: border-box;
   overflow: hidden;
   clip-path: inset(0 0 0 0 round 16px);
-  padding: var(--space-2-5) var(--compact-card-inset);
+  /* Native 110px summary / 56px resting geometry: 5px vertical inset. */
+  padding: 5px var(--compact-card-inset);
   border: 1px solid var(--color-border-subtle);
   border-radius: 16px;
   box-shadow: var(--elevation-overlay);

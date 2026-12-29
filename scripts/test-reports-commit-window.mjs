@@ -39,6 +39,7 @@ function mountedOwnerSequence() {
       detailTaskId: taskId,
       preferences: { settled: true, error: null },
       sessionsReadAttempt: 0,
+      detailReadAttempt: 0,
       useCallback: callback => callback,
       useLayoutEffect: callback => layouts.push(callback),
       useEffect: callback => effects.push(callback),

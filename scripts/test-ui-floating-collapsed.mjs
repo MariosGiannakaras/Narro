@@ -193,9 +193,14 @@ for (const count of [0, 1, 0]) {
   await queue.current;
 }
 invariant(results.join() === "false,true,false,true", "0 to 1 to 0 must restore the short Timer");
-const compactRows = css.match(/grid-template-rows: (26)px (32)px (32)px;\s*row-gap: (4)px;/);
+const compactRows = css.match(/grid-template-rows: (26)px (32)px (32)px;\s*row-gap: var\(--space-1\);/);
+const geometry = read("src/geometry.css");
+const space1 = Number(geometry.match(/--space-1:\s*([\d.]+)rem;/)?.[1]) * 16;
+const shell = css.match(/\.floating-timer-foundation\s*\{([^}]+)\}/)?.[1] ?? "";
+const blockPadding = Number(shell.match(/padding:\s*(\d+)px var\(--compact-card-inset\);/)?.[1]);
+const border = Number(shell.match(/border:\s*(\d+)px solid /)?.[1]);
 invariant(compactRows && compactRows.slice(1, 4).reduce((sum, n) => sum + Number(n), 0)
-  + 2 * Number(compactRows[4]) + 2 * (5 + 1) === 110,
+  + 2 * space1 + 2 * (blockPadding + border) === 110,
   "heading, six actions and subtask controls must fit the native summary height");
 invariant(!css.includes('[data-floating-compact-actions="true"] .floating-timer-foundation__heading')
   && !foundation.includes("__drag-handle") && foundation.includes('event.key === "Escape"')
@@ -209,7 +214,7 @@ invariant(css.includes("height: 110px"), "collapsed surface must retain 110px pr
 invariant(css.includes("border-radius: 16px"), "collapsed shell must use the calibrated 15-17px source family");
 invariant(css.includes("grid-template-columns: minmax(0, 1fr) 10ch"), "fixed compact timer accommodates signed HH:MM:SS");
 invariant(css.includes('data-floating-timer-overtime="true"'), "B67 Floating warning-state CSS");
-invariant(css.includes('.floating-timer-foundation__timer[data-floating-timer-overtime="true"] {\n  color: var(--color-warning);\n}'),
+invariant(css.includes('.floating-timer-foundation__timer[data-floating-timer-overtime="true"] {\n  color: var(--color-overtime);\n}'),
   "B67 overtime warning color must apply in ordinary Floating state, not just clipping");
 invariant(css.includes('.floating-timer-foundation[data-floating-resize-phase="clipping"] .floating-timer-foundation__actions-wrap {\n  transition: none;\n}'),
   "M7 native clipping must suppress transient action crossfade without changing ordinary hover");
