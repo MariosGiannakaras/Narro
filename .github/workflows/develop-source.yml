@@ -113,7 +113,7 @@ jobs:
         run: npm run test:performance-harness
       - name: Automated visual fixtures
         if: ${{ !cancelled() && steps.prepared.outcome == 'success' }}
-        run: npm run test:visual-regression:windows
+        run: node scripts/run-develop-visual-verification.mjs
       - name: Retain automated visual fixture results
         if: always()
         uses: actions/upload-artifact@v4

@@ -256,6 +256,13 @@ if (params.get("state") === "compact-focus" && renderedTimer) {
       if (!condition()) throw new Error(message);
     };
     const beforeInert = host.inert;
+    const disabledActions = buttons.filter(button => button.disabled).map(button => button.dataset.floatingAction);
+    flushSync(() => heading.focus());
+    await frames();
+    for (const button of buttons.filter(button => button.disabled)) {
+      button.focus();
+      if (document.activeElement !== heading) throw new Error("Disabled action took keyboard focus");
+    }
     const observations = [];
     for (const button of buttons.filter(button => !button.disabled)) {
       flushSync(() => heading.focus());
@@ -286,7 +293,8 @@ if (params.get("state") === "compact-focus" && renderedTimer) {
     const node = document.createElement('script');
     node.id = 'floating-timer-compact-focus-contract';
     node.type = 'application/json';
-    node.textContent = JSON.stringify({ beforeInert, afterInert: host.inert, radius: getComputedStyle(surface).borderRadius, observations });
+    node.textContent = JSON.stringify({ beforeInert, afterInert: host.inert, radius: getComputedStyle(surface).borderRadius,
+      actions: buttons.map(button => button.dataset.floatingAction), disabledActions, observations });
     document.body.append(node);
     document.documentElement.dataset.floatingTimerCompactFocusReady = 'true';
   };

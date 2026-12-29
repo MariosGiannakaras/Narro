@@ -231,8 +231,12 @@ const compact = JSON.parse(compactMatch[1]);
 invariant(compact.beforeInert && compact.afterInert, 'resting actions must leave keyboard/accessibility navigation');
 invariant(compact.radius === '16px', 'calibrated compact shell radius differs');
 invariant(compactDom.includes('data-floating-timer-compact-focus-ready="true"'), 'compact focus interaction did not finish');
-invariant(compact.observations.map(item => item.action).join(",") === "break,notes,pause-resume,skip,done,return-to-panel",
-  'all six compact keyboard actions must be exercised in order');
+invariant(compact.actions.join(",") === "break,notes,pause-resume,skip,done,return-to-panel",
+  'all six compact action slots must be present in order');
+invariant(compact.disabledActions.join(",") === "break",
+  'fixture has no loaded break preference; only Break must remain disabled and unfocusable');
+invariant(compact.observations.map(item => item.action).join(",") === "notes,pause-resume,skip,done,return-to-panel",
+  'all five enabled compact keyboard actions must be exercised in order');
 for (const observed of compact.observations) {
   invariant(observed.labelVisible && observed.focusIsSelected, `${observed.action} must reveal only its selected label`);
   invariant(observed.taskId === '21111111-1111-4111-8111-111111111111', 'focus reveal changed authoritative task identity');
