@@ -138,7 +138,9 @@ fn next_bucket_rank(
 pub type OrderVersion = Vec<(TaskId, String, u32, String)>;
 
 pub(crate) fn verify_board_order(
-    conn: &Connection, list_id: ListId, expected: &OrderVersion,
+    conn: &Connection,
+    list_id: ListId,
+    expected: &OrderVersion,
 ) -> Result<(), TaskIdentityError> {
     let mut statement = conn.prepare(
         "SELECT id, manual_lane, sort_rank, updated_at FROM tasks WHERE list_id = ?1 AND NOT EXISTS (SELECT 1 FROM habit_periods hp WHERE hp.task_id = tasks.id)

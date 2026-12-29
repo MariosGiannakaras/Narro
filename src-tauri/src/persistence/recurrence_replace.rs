@@ -318,11 +318,16 @@ pub(crate) fn remove_pristine_child(
 ) -> Result<bool, ReplaceExistingError> {
     let child = get_task(conn, child_id)?;
     if child.recurrence_parent_task_id != Some(parent_id)
-        || child.completed_at.is_some() || child.archived_at.is_some()
+        || child.completed_at.is_some()
+        || child.archived_at.is_some()
         || child.manual_time_adjustment_seconds != 0
-        || conn.query_row("SELECT edited FROM recurrence_occurrences WHERE child_task_id=?1",
-            [child.id.to_string()], |row| row.get::<_, bool>(0))?
-        || has_owned_history(conn, child.id)? {
+        || conn.query_row(
+            "SELECT edited FROM recurrence_occurrences WHERE child_task_id=?1",
+            [child.id.to_string()],
+            |row| row.get::<_, bool>(0),
+        )?
+        || has_owned_history(conn, child.id)?
+    {
         return Ok(false);
     }
     Ok(conn.execute("DELETE FROM tasks WHERE id=?1", [child.id.to_string()])? == 1)

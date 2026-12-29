@@ -1,7 +1,7 @@
 use crate::domain::ids::{ListId, RecurrenceRuleId, TaskId};
 use crate::domain::model::{DomainValueError, RecurrenceUnit};
 use crate::domain::recurrence::{
-    NewRecurrenceRuleInput, RecurrenceRuleRecord, UpdateRecurrenceRuleInput, RecurrenceLimits,
+    NewRecurrenceRuleInput, RecurrenceLimits, RecurrenceRuleRecord, UpdateRecurrenceRuleInput,
 };
 use crate::domain::tasks::TaskRecord;
 use crate::persistence::lists::{get_list, ListStoreError};
@@ -493,8 +493,9 @@ pub(super) fn write_limits(
     start: &str,
     limits: &RecurrenceLimits,
 ) -> Result<(), RecurrenceStoreError> {
-    if limits.max_occurrences == Some(0) ||
-        (limits.max_occurrences.is_some() && limits.end_local_date.is_some()) {
+    if limits.max_occurrences == Some(0)
+        || (limits.max_occurrences.is_some() && limits.end_local_date.is_some())
+    {
         return Err(RecurrenceStoreError::InvalidPattern);
     }
     if let Some(end) = &limits.end_local_date {

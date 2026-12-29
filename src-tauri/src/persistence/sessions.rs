@@ -566,7 +566,14 @@ pub fn create_manual_work_session(
     now: &str,
 ) -> Result<SessionRecord, SessionStoreError> {
     let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    let created = create_manual_work_session_in_transaction(&tx, task_id, started_at, ended_at, duration_seconds, now)?;
+    let created = create_manual_work_session_in_transaction(
+        &tx,
+        task_id,
+        started_at,
+        ended_at,
+        duration_seconds,
+        now,
+    )?;
     tx.commit()?;
     Ok(created)
 }
@@ -647,7 +654,12 @@ pub(super) fn preserve_nonnegative_time_taken_after_history_mutation(
             params![-persisted, task_id.to_string()],
         )?;
         crate::persistence::time_adjustments::annotate_adjustment(
-            conn, task_id, adjustment, -persisted, now, "history_floor",
+            conn,
+            task_id,
+            adjustment,
+            -persisted,
+            now,
+            "history_floor",
         )?;
     }
     Ok(())
@@ -663,7 +675,15 @@ pub fn edit_closed_session_if_expected(
     now: &str,
 ) -> Result<SessionRecord, SessionStoreError> {
     let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    let updated = edit_closed_session_in_transaction(&tx, id, expected_updated_at, started_at, ended_at, duration_seconds, now)?;
+    let updated = edit_closed_session_in_transaction(
+        &tx,
+        id,
+        expected_updated_at,
+        started_at,
+        ended_at,
+        duration_seconds,
+        now,
+    )?;
     tx.commit()?;
     Ok(updated)
 }
@@ -724,7 +744,12 @@ pub fn delete_closed_session_if_expected(
     expected_updated_at: &str,
 ) -> Result<SessionRecord, SessionStoreError> {
     let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    let current = delete_closed_session_in_transaction(&tx, id, expected_updated_at, &chrono::Utc::now().to_rfc3339())?;
+    let current = delete_closed_session_in_transaction(
+        &tx,
+        id,
+        expected_updated_at,
+        &chrono::Utc::now().to_rfc3339(),
+    )?;
     tx.commit()?;
     Ok(current)
 }

@@ -1,4 +1,6 @@
 pub mod floating_placement;
+pub mod history_mutations;
+pub mod history_undo;
 pub mod lists;
 pub mod live_completion;
 pub mod live_estimate_error_conversions;
@@ -12,25 +14,23 @@ pub mod recurrence;
 pub mod recurrence_replace;
 pub mod reminders;
 pub mod schedule_reminder_effects;
-pub mod sessions;
 pub mod session_intervals;
-pub mod history_mutations;
-pub mod history_undo;
+pub mod sessions;
 pub mod short_session_undo;
 pub mod sleep_accounting;
 pub mod subtask_board;
 pub mod subtasks;
 pub mod task_estimate_edit;
-pub mod time_adjustments;
-pub mod task_time_history;
 pub mod task_identity;
 pub mod task_metadata;
 pub mod task_schedule_edit;
+pub mod task_time_history;
 pub mod task_time_taken_edit;
 pub mod task_title_edit;
 #[cfg(test)]
 mod task_writer_contention;
 pub mod tasks;
+pub mod time_adjustments;
 pub mod timed_alert_effects;
 pub mod timer_controller;
 pub mod timer_runtime;
@@ -152,29 +152,46 @@ pub fn run_migrations_with_backup(
     let version: i64 = conn.query_row("PRAGMA user_version", [], |row| row.get(0))?;
     let has_schema: bool = conn.query_row(
         "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE name NOT LIKE 'sqlite_%')",
-        [], |row| row.get(0),
+        [],
+        |row| row.get(0),
     )?;
     let backup = if version < LATEST_SCHEMA_VERSION && (version > 0 || has_schema) {
         let path = db_path.with_extension(format!(
-            "pre-v{version}-to-v{LATEST_SCHEMA_VERSION}-{}.sqlite", uuid::Uuid::new_v4()
+            "pre-v{version}-to-v{LATEST_SCHEMA_VERSION}-{}.sqlite",
+            uuid::Uuid::new_v4()
         ));
         let temporary = path.with_extension("partial");
-        let target = temporary.to_str().ok_or_else(|| PersistenceError::Backup("backup path is not representable as UTF-8".into()))?;
+        let target = temporary.to_str().ok_or_else(|| {
+            PersistenceError::Backup("backup path is not representable as UTF-8".into())
+        })?;
         let verify = || -> Result<(), PersistenceError> {
-            conn.execute("VACUUM INTO ?1", [target]).map_err(|error| PersistenceError::Backup(error.to_string()))?;
-            let copy = Connection::open_with_flags(&temporary, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
+            conn.execute("VACUUM INTO ?1", [target])
                 .map_err(|error| PersistenceError::Backup(error.to_string()))?;
+            let copy =
+                Connection::open_with_flags(&temporary, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
+                    .map_err(|error| PersistenceError::Backup(error.to_string()))?;
             let integrity: String = copy.query_row("PRAGMA quick_check", [], |row| row.get(0))?;
-            let copied_version: i64 = copy.query_row("PRAGMA user_version", [], |row| row.get(0))?;
-            let has_invalid_fk: bool = copy.query_row("SELECT EXISTS(SELECT 1 FROM pragma_foreign_key_check)", [], |row| row.get(0))?;
+            let copied_version: i64 =
+                copy.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+            let has_invalid_fk: bool = copy.query_row(
+                "SELECT EXISTS(SELECT 1 FROM pragma_foreign_key_check)",
+                [],
+                |row| row.get(0),
+            )?;
             if integrity != "ok" || copied_version != version || has_invalid_fk {
-                return Err(PersistenceError::Backup("backup integrity, schema version or foreign keys failed verification".into()));
+                return Err(PersistenceError::Backup(
+                    "backup integrity, schema version or foreign keys failed verification".into(),
+                ));
             }
             drop(copy);
-            std::fs::OpenOptions::new().read(true).write(true).open(&temporary)
+            std::fs::OpenOptions::new()
+                .read(true)
+                .write(true)
+                .open(&temporary)
                 .and_then(|file| file.sync_all())
                 .map_err(|error| PersistenceError::Backup(error.to_string()))?;
-            std::fs::rename(&temporary, &path).map_err(|error| PersistenceError::Backup(error.to_string()))?;
+            std::fs::rename(&temporary, &path)
+                .map_err(|error| PersistenceError::Backup(error.to_string()))?;
             Ok(())
         };
         // A partial copy is never advertised as a verified recovery image.
@@ -225,7 +242,11 @@ mod tests {
         let mut conn = Connection::open_in_memory().expect("open in-memory database");
 
         run_migrations(&mut conn).expect("fresh migration should succeed");
-        assert_eq!(conn.query_row("PRAGMA user_version", [], |row| row.get::<_, i64>(0)).unwrap(), LATEST_SCHEMA_VERSION);
+        assert_eq!(
+            conn.query_row("PRAGMA user_version", [], |row| row.get::<_, i64>(0))
+                .unwrap(),
+            LATEST_SCHEMA_VERSION
+        );
 
         for table in [
             "_diagnostic_startup",
@@ -300,12 +321,24 @@ mod tests {
         migrations().to_version(&mut conn, 16).unwrap();
         insert_list(&conn, "inbox");
         insert_task(&conn, "legacy", "inbox");
-        conn.execute("UPDATE tasks SET schedule_kind='date_only', scheduled_local_date='2026-09-10',
-            auto_move_do_date=0", []).unwrap();
+        conn.execute(
+            "UPDATE tasks SET schedule_kind='date_only', scheduled_local_date='2026-09-10',
+            auto_move_do_date=0",
+            [],
+        )
+        .unwrap();
         run_migrations(&mut conn).unwrap();
-        assert!(conn.query_row("SELECT deadline_local_date IS NULL AND auto_move_do_date=0
-            AND scheduled_local_date='2026-09-10' FROM tasks", [], |row| row.get::<_, bool>(0)).unwrap());
-        assert!(conn.execute("UPDATE tasks SET deadline_local_time='09:00'", []).is_err());
+        assert!(conn
+            .query_row(
+                "SELECT deadline_local_date IS NULL AND auto_move_do_date=0
+            AND scheduled_local_date='2026-09-10' FROM tasks",
+                [],
+                |row| row.get::<_, bool>(0)
+            )
+            .unwrap());
+        assert!(conn
+            .execute("UPDATE tasks SET deadline_local_time='09:00'", [])
+            .is_err());
     }
 
     #[test]
@@ -315,14 +348,20 @@ mod tests {
         migrations().to_version(&mut conn, 15).unwrap();
         insert_list(&conn, "inbox");
         insert_task(&conn, "legacy", "inbox");
-        conn.execute("UPDATE tasks SET schedule_kind='date_only', scheduled_local_date='2026-09-10',
-            sort_rank=12 WHERE id='legacy'", []).unwrap();
+        conn.execute(
+            "UPDATE tasks SET schedule_kind='date_only', scheduled_local_date='2026-09-10',
+            sort_rank=12 WHERE id='legacy'",
+            [],
+        )
+        .unwrap();
         run_migrations(&mut conn).unwrap();
         let state: (bool, i64, String) = conn.query_row(
             "SELECT auto_move_do_date, sort_rank, scheduled_local_date FROM tasks WHERE id='legacy'",
             [], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).unwrap();
         assert_eq!(state, (true, 12, "2026-09-10".into()));
-        assert!(conn.execute("UPDATE tasks SET auto_move_do_date=2", []).is_err());
+        assert!(conn
+            .execute("UPDATE tasks SET auto_move_do_date=2", [])
+            .is_err());
     }
 
     #[test]
@@ -345,8 +384,12 @@ mod tests {
             "state": { "kind": "work", "task_id": task.to_string(), "mode": {"kind":"count_up"},
                 "phase": "running", "total_work_ms": 25000, "interval_work_ms": 25000 }
         }).to_string();
-        conn.execute("INSERT INTO timer_runtime_checkpoint (singleton, session_id, payload_json, updated_at)
-            VALUES (1, ?1, ?2, ?3)", params![session.to_string(), payload, NOW]).unwrap();
+        conn.execute(
+            "INSERT INTO timer_runtime_checkpoint (singleton, session_id, payload_json, updated_at)
+            VALUES (1, ?1, ?2, ?3)",
+            params![session.to_string(), payload, NOW],
+        )
+        .unwrap();
         run_migrations(&mut conn).unwrap();
         let original = get_session(&conn, session).unwrap();
         assert!(original.is_open());
@@ -354,14 +397,29 @@ mod tests {
         assert!(history.legacy);
         assert_eq!(history.unallocated_seconds, 25);
         assert!(history.intervals.is_empty());
-        assert_eq!(conn.query_row("SELECT payload_json FROM timer_runtime_checkpoint WHERE singleton = 1", [],
-            |row| row.get::<_, String>(0)).unwrap(), payload);
+        assert_eq!(
+            conn.query_row(
+                "SELECT payload_json FROM timer_runtime_checkpoint WHERE singleton = 1",
+                [],
+                |row| row.get::<_, String>(0)
+            )
+            .unwrap(),
+            payload
+        );
         run_migrations(&mut conn).unwrap();
-        assert_eq!(interval_history(&conn, &get_session(&conn, session).unwrap()).unwrap(), history);
-        let recovered = crate::timer::runtime::TimerRuntime::recover(&mut conn, 0, "2026-09-03T11:00:00Z").unwrap();
+        assert_eq!(
+            interval_history(&conn, &get_session(&conn, session).unwrap()).unwrap(),
+            history
+        );
+        let recovered =
+            crate::timer::runtime::TimerRuntime::recover(&mut conn, 0, "2026-09-03T11:00:00Z")
+                .unwrap();
         assert_eq!(recovered.open_session_id(), Some(session));
         assert_eq!(recovered.snapshot(0).unwrap().timer.work_elapsed_ms, 25000);
-        assert_eq!(interval_history(&conn, &get_session(&conn, session).unwrap()).unwrap(), history);
+        assert_eq!(
+            interval_history(&conn, &get_session(&conn, session).unwrap()).unwrap(),
+            history
+        );
     }
 
     #[test]
@@ -374,7 +432,11 @@ mod tests {
         insert_list(&conn, "inbox");
         let task = TaskId::generate();
         insert_task(&conn, &task.to_string(), "inbox");
-        conn.execute("UPDATE tasks SET manual_time_adjustment_seconds = -60 WHERE id = ?1", [task.to_string()]).unwrap();
+        conn.execute(
+            "UPDATE tasks SET manual_time_adjustment_seconds = -60 WHERE id = ?1",
+            [task.to_string()],
+        )
+        .unwrap();
         run_migrations(&mut conn).unwrap();
         let initial = adjustments_for_task(&conn, task).unwrap();
         assert_eq!(initial.len(), 1);
@@ -383,13 +445,21 @@ mod tests {
         assert_eq!(initial[0].provenance, "legacy_balance");
         {
             let tx = conn.transaction().unwrap();
-            tx.execute("UPDATE tasks SET manual_time_adjustment_seconds = 30 WHERE id = ?1", [task.to_string()]).unwrap();
+            tx.execute(
+                "UPDATE tasks SET manual_time_adjustment_seconds = 30 WHERE id = ?1",
+                [task.to_string()],
+            )
+            .unwrap();
             annotate_adjustment(&tx, task, -60, 30, NOW, "manual").unwrap();
             tx.commit().unwrap();
         }
         {
             let tx = conn.transaction().unwrap();
-            tx.execute("UPDATE tasks SET manual_time_adjustment_seconds = -5 WHERE id = ?1", [task.to_string()]).unwrap();
+            tx.execute(
+                "UPDATE tasks SET manual_time_adjustment_seconds = -5 WHERE id = ?1",
+                [task.to_string()],
+            )
+            .unwrap();
             assert!(annotate_adjustment(&tx, task, 30, -5, "invalid", "manual").is_err());
             // Drop rolls back the task balance and event together.
         }
@@ -398,7 +468,13 @@ mod tests {
         assert_eq!(history.len(), 2);
         assert_eq!(history[1].delta_seconds(), 90);
         assert_eq!(history[1].occurred_at.as_deref(), Some(NOW));
-        assert_eq!(history.iter().map(|event| event.delta_seconds()).sum::<i128>(), 30);
+        assert_eq!(
+            history
+                .iter()
+                .map(|event| event.delta_seconds())
+                .sum::<i128>(),
+            30
+        );
     }
 
     #[test]
@@ -408,34 +484,65 @@ mod tests {
         migrations().to_version(&mut conn, 12).unwrap();
         insert_list(&conn, "inbox");
         insert_task(&conn, "legacy", "inbox");
-        conn.execute("UPDATE tasks SET est_seconds = 900 WHERE id = 'legacy'", []).unwrap();
+        conn.execute("UPDATE tasks SET est_seconds = 900 WHERE id = 'legacy'", [])
+            .unwrap();
         run_migrations(&mut conn).unwrap();
         let origin = |conn: &Connection, id: &str| -> (Option<i64>, String) {
-            conn.query_row("SELECT original_est_seconds, state FROM task_estimate_origin WHERE task_id = ?1",
-                [id], |row| Ok((row.get(0)?, row.get(1)?))).unwrap()
+            conn.query_row(
+                "SELECT original_est_seconds, state FROM task_estimate_origin WHERE task_id = ?1",
+                [id],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .unwrap()
         };
         assert_eq!(origin(&conn, "legacy"), (None, "legacy_unknown".into()));
-        conn.execute("UPDATE tasks SET est_seconds = 1200 WHERE id = 'legacy'", []).unwrap();
+        conn.execute(
+            "UPDATE tasks SET est_seconds = 1200 WHERE id = 'legacy'",
+            [],
+        )
+        .unwrap();
         assert_eq!(origin(&conn, "legacy"), (None, "legacy_unknown".into()));
         insert_task(&conn, "new", "inbox");
-        conn.execute("UPDATE tasks SET est_seconds = 600 WHERE id = 'new'", []).unwrap();
-        conn.execute("UPDATE tasks SET est_seconds = NULL WHERE id = 'new'", []).unwrap();
-        conn.execute("UPDATE tasks SET est_seconds = 1800 WHERE id = 'new'", []).unwrap();
+        conn.execute("UPDATE tasks SET est_seconds = 600 WHERE id = 'new'", [])
+            .unwrap();
+        conn.execute("UPDATE tasks SET est_seconds = NULL WHERE id = 'new'", [])
+            .unwrap();
+        conn.execute("UPDATE tasks SET est_seconds = 1800 WHERE id = 'new'", [])
+            .unwrap();
         assert_eq!(origin(&conn, "new"), (Some(600), "known".into()));
         insert_task(&conn, "started", "inbox");
         conn.execute("INSERT INTO sessions (id, task_id, kind, started_at, ended_at, duration_seconds, source, created_at, updated_at)
             VALUES ('zero', 'started', 'work', ?1, ?1, 0, 'focus', ?1, ?1)", [NOW]).unwrap();
-        conn.execute("DELETE FROM sessions WHERE id = 'zero'", []).unwrap();
-        conn.execute("UPDATE tasks SET est_seconds = 300 WHERE id = 'started'", []).unwrap();
+        conn.execute("DELETE FROM sessions WHERE id = 'zero'", [])
+            .unwrap();
+        conn.execute(
+            "UPDATE tasks SET est_seconds = 300 WHERE id = 'started'",
+            [],
+        )
+        .unwrap();
         assert_eq!(origin(&conn, "started"), (None, "unestimated".into()));
         insert_task(&conn, "done", "inbox");
-        conn.execute("UPDATE tasks SET completed_at = ?1 WHERE id = 'done'", [NOW]).unwrap();
-        conn.execute("UPDATE tasks SET est_seconds = 300 WHERE id = 'done'", []).unwrap();
+        conn.execute(
+            "UPDATE tasks SET completed_at = ?1 WHERE id = 'done'",
+            [NOW],
+        )
+        .unwrap();
+        conn.execute("UPDATE tasks SET est_seconds = 300 WHERE id = 'done'", [])
+            .unwrap();
         assert_eq!(origin(&conn, "done"), (None, "unestimated".into()));
         run_migrations(&mut conn).unwrap();
         assert_eq!(origin(&conn, "new"), (Some(600), "known".into()));
-        conn.execute("DELETE FROM tasks WHERE id = 'new'", []).unwrap();
-        assert_eq!(conn.query_row("SELECT COUNT(*) FROM task_estimate_origin WHERE task_id = 'new'", [], |row| row.get::<_, i64>(0)).unwrap(), 0);
+        conn.execute("DELETE FROM tasks WHERE id = 'new'", [])
+            .unwrap();
+        assert_eq!(
+            conn.query_row(
+                "SELECT COUNT(*) FROM task_estimate_origin WHERE task_id = 'new'",
+                [],
+                |row| row.get::<_, i64>(0)
+            )
+            .unwrap(),
+            0
+        );
     }
 
     #[test]
@@ -450,12 +557,34 @@ mod tests {
             conn.pragma_update(None, "journal_mode", "WAL").unwrap();
             insert_list(&conn, "inbox");
             insert_task(&conn, "preserve", "inbox");
-            let backup = run_migrations_with_backup(&mut conn, &db_path).unwrap().unwrap();
-            let copy = Connection::open_with_flags(&backup, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
-            assert_eq!(copy.query_row("PRAGMA user_version", [], |row| row.get::<_, i64>(0)).unwrap(), 12);
-            assert_eq!(copy.query_row("SELECT COUNT(*) FROM tasks WHERE id = 'preserve'", [], |row| row.get::<_, i64>(0)).unwrap(), 1);
-            assert_eq!(conn.query_row("PRAGMA user_version", [], |row| row.get::<_, i64>(0)).unwrap(), LATEST_SCHEMA_VERSION);
-            assert!(run_migrations_with_backup(&mut conn, &db_path).unwrap().is_none());
+            let backup = run_migrations_with_backup(&mut conn, &db_path)
+                .unwrap()
+                .unwrap();
+            let copy =
+                Connection::open_with_flags(&backup, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
+                    .unwrap();
+            assert_eq!(
+                copy.query_row("PRAGMA user_version", [], |row| row.get::<_, i64>(0))
+                    .unwrap(),
+                12
+            );
+            assert_eq!(
+                copy.query_row(
+                    "SELECT COUNT(*) FROM tasks WHERE id = 'preserve'",
+                    [],
+                    |row| row.get::<_, i64>(0)
+                )
+                .unwrap(),
+                1
+            );
+            assert_eq!(
+                conn.query_row("PRAGMA user_version", [], |row| row.get::<_, i64>(0))
+                    .unwrap(),
+                LATEST_SCHEMA_VERSION
+            );
+            assert!(run_migrations_with_backup(&mut conn, &db_path)
+                .unwrap()
+                .is_none());
         }
         std::fs::remove_dir_all(dir).unwrap();
     }
