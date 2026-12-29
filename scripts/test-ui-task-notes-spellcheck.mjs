@@ -52,12 +52,12 @@ if (viewer.includes("spellCheck") || viewer.includes("contentEditable")) {
   throw new Error("Read-only saved-note viewers must not become editable spellcheck surfaces.");
 }
 
+// The large-Notes contract separately checks the sole guarded draft reconciliation read.
 for (const forbidden of [
   "autoCorrect=",
   "fetch(",
   "XMLHttpRequest",
   "axios",
-  "getListBoardTaskNote(",
   "saveListBoardTaskNote(",
   "deleteListBoardTaskNote(",
   "openUrl(",

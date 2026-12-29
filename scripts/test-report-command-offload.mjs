@@ -38,11 +38,11 @@ function commandBody(name) {
 }
 for (const name of readCommands) {
   const body = commandBody(name);
-  assert.match(body, /crate::blocking_read::read\("[^"]+", move \|\| \{/,
+  assert.match(body, /crate::blocking_read::read\("[^"]+",\s*move\s*\|\|\s*\{/,
     name + " must move blocking work to the existing bounded worker");
   assert.match(body, /\}\)\s*\.await\b/,
     name + " must await the read result");
-  const worker = body.indexOf("move || {");
+  const worker = body.search(/move\s*\|\|\s*\{/);
   const database = body.indexOf("app_database(&app_handle)");
   if (database >= 0) {
     assert(database > worker, name + " database open must happen on the worker");

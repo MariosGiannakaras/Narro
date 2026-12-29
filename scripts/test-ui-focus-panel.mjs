@@ -93,7 +93,7 @@ for (const [haystack, needle, label] of [
   [coordinator, "focusTarget={focusTarget}", "Floating receives persistent queue target"],
   [floating, "focusTarget?: ListBoardRequestTarget;", "Floating queue target contract"],
   [floating, "target={focusTarget}", "Floating live actions use persistent Focus target"],
-  [floating, 'getListBoardSnapshot({ kind: "all" })', "Floating live-task identity remains globally readable"],
+  [floating, 'getFocusBoardSnapshot({ kind: "all" })', "Floating live-task identity remains globally readable"],
   [catalog, 'invoke<HomeSnapshot>("get_home_snapshot")', "authoritative active-list options"],
   [panel, "connectLiveTimerSessionProjection", "authoritative live timer-session projection"],
   [panel, "applyTimerSessionProjection", "timer revision ordering"],

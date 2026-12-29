@@ -176,6 +176,7 @@ function harness() {
       detailTaskId: task,
       preferences: { settled: true, error: null },
       sessionsReadAttempt: 0,
+      detailReadAttempt: 0,
       useCallback: (callback) => callback,
       useEffect: (callback) => effects.push(callback),
       useLayoutEffect: (callback) => callback(), // newer rendered filter is committed

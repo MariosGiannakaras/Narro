@@ -114,7 +114,7 @@ invariant(foundation.includes('const timeUp = timer?.runtime.timer.state === "ti
   && foundation.includes('data-floating-time-up-label="true"')
   && foundation.includes("Time's Up")
   && css.includes(".floating-timer-foundation__time-up {")
-  && css.includes("color: var(--color-warning);"),
+  && css.includes("color: var(--color-overtime);"),
   "Floating Time's Up must retain an explicit visible status without changing timer authority");
 invariant(fixture.includes('requestedState === "time-up-compact"')
   && fixture.includes('requestedState === "time-up-expanded"')

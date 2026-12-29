@@ -53,7 +53,7 @@ for (const [haystack, needle, label] of [
   [slotCss, '.focus-panel__task-drag-preview', "P3-M6-05 lightweight Focus drag preview"],
   [panelCss, "grid-template-columns: 1.75rem minmax(0, 1fr) 7.75rem", "A10 non-shifting row grid"],
   [panel, "snapshotTimerSession()", "A11 fresh timer authority read"],
-  [panel, "switchTimerTask(task.id, mode, timer)", "A11 authoritative live-task switch"],
+  [panel, "switchTimerTask(task.id, mode, timer, undefined, admission)", "A11 authoritative live-task switch"],
   [panel, "focusModeForTask(authoritative.runtime.timer.mode, task)", "A11 source-consistent timer mode resolution"],
   [panel, "reorderListBoardTask({", "A12 validated persisted queue reorder boundary"],
   [panel, 'sourceLane: "today"', "A12 Today bucket identity"],
@@ -227,7 +227,7 @@ const makeLiveStart = panel.indexOf("const makeTaskLive");
 const makeLiveEnd = panel.indexOf("const exitFocusHome", makeLiveStart);
 const makeLive = panel.slice(makeLiveStart, makeLiveEnd);
 requireText(makeLive, "snapshotTimerSession()", "A11 stale-state guard");
-requireText(makeLive, "switchTimerTask(task.id, mode, timer)", "A11 switch path");
+requireText(makeLive, "switchTimerTask(task.id, mode, timer, undefined, admission)", "A11 switch path");
 if (makeLive.includes("completeTimerTask") || makeLive.includes("skipTimerTask")) {
   throw new Error("A11 Rocket must switch the current work segment rather than complete/skip it.");
 }

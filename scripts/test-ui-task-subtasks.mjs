@@ -99,7 +99,7 @@ for (const [haystack, needle, label] of [
   [subtasks, 'data-task-subtask-control="add-focus"', "source Subtasks plus focuses inline add"],
   [subtasks, 'placeholder="Enter subtask task title*"', "source inline add placeholder"],
   [subtasks, 'data-task-subtask-control="cancel-create"', "clear stale subtask draft without persistence"],
-  [css, "conic-gradient(var(--color-success)", "subtask progress is a token-based circular ring"],
+  [css, "conic-gradient(var(--color-progress) var(--subtask-progress, 0%), var(--color-progress-track) 0)", "subtask progress is a token-based circular ring"],
   [subtasks, 'event.key === "Escape"', "keyboard cancel"],
   [subtasks, 'event.key === "Enter"', "keyboard save"],
   [subtasks, "function belongsToRenderedTask(", "rendered parent identity guard"],

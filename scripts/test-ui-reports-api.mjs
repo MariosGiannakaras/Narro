@@ -11,6 +11,7 @@ const commands = read("src-tauri/src/report_commands.rs");
 const reportPdf = read("src-tauri/src/report_pdf.rs");
 const reporting = read("src-tauri/src/reporting.rs");
 const sessions = read("src-tauri/src/persistence/sessions.rs");
+const historyUndo = read("src-tauri/src/persistence/history_undo.rs");
 const sessionReporting = read("src-tauri/src/session_reporting.rs");
 const lib = read("src-tauri/src/lib.rs");
 const api = read("src/reportsApi.ts");
@@ -35,13 +36,14 @@ for (const [haystack, needle, label] of [
   [reportPdf, "None::<&ICoreWebView2PrintSettings>", "default local PDF print settings"],
   [reportPdf, 'bytes.starts_with(b"%PDF-")', "generated PDF signature validation"],
   [commands, "load_task_sessions_detail(&connection, task_id)", "all-history task Sessions detail delegation"],
-  [commands, "create_manual_work_session(", "manual-session persistence delegation"],
+  [commands, "create_with_undo(", "manual-session transaction and receipt delegation"],
+  [historyUndo, "create_history_session_in_transaction(&tx, task_id, start, end, seconds, now)?", "manual session and receipt captured in one transaction"],
   [commands, "pub async fn create_manual_report_session(", "manual Add must yield the native command loop"],
   [commands, "run_manual_session_write(move ||", "manual Add write worker delegation"],
   [commands, "spawn_blocking(operation)", "SQLite write waits must execute on a blocking worker"],
   [commands, "locked_manual_write_yields_and_commits_once_before_returning", "real-lock single durable write regression"],
-  [commands, "edit_closed_session_if_expected(", "stale-safe edit persistence delegation"],
-  [commands, "delete_closed_session_if_expected(", "stale-safe delete persistence delegation"],
+  [commands, "edit_with_undo(", "stale-safe edit transaction and receipt delegation"],
+  [commands, "delete_with_undo(", "stale-safe delete transaction and receipt delegation"],
   [commands, 'CommandError::new("REPORT_READ_FAILED"', "stable report read failure code"],
   [commands, '"displayTimezone"', "stable display-timezone invalid-argument field"],
   [commands, 'CommandError::new("REPORT_SESSION_STALE"', "stable stale session code"],
