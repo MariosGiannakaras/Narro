@@ -8,6 +8,9 @@ use std::fmt::{Display, Formatter};
 #[derive(Debug)]
 pub enum ListStoreError {
     Sqlite(rusqlite::Error),
+    ActiveTask,
+    StaleList,
+    StaleArchive,
     InvalidTitle,
     InvalidTimestamp,
     InvalidStoredId,
@@ -24,6 +27,13 @@ impl Display for ListStoreError {
     fn fmt(&self, formatter: &mut Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Sqlite(error) => write!(formatter, "list persistence failed: {error}"),
+            Self::ActiveTask => {
+                formatter.write_str("Stop or finish the active task before archiving this list.")
+            }
+            Self::StaleList => formatter.write_str("The list changed. Refresh Home and try again."),
+            Self::StaleArchive => {
+                formatter.write_str("Undo expired or the list changed. Check Archive.")
+            }
             Self::InvalidTitle => formatter.write_str("list title must not be empty"),
             Self::InvalidTimestamp => {
                 formatter.write_str("list mutation timestamp must be RFC 3339")
@@ -256,14 +266,27 @@ pub fn duplicate_list(
     duplicated_icon_asset: Option<String>,
     now: &str,
 ) -> Result<ListRecord, ListStoreError> {
+    duplicate_list_if_current(conn, source_id, duplicated_icon_asset, now, None)
+}
+
+pub(crate) fn duplicate_list_if_current(
+    conn: &mut Connection,
+    source_id: ListId,
+    duplicated_icon_asset: Option<String>,
+    now: &str,
+    expected: Option<&ListRecord>,
+) -> Result<ListRecord, ListStoreError> {
     validate_timestamp(now)?;
-    let source = get_raw_list(conn, source_id)?.ok_or(ListStoreError::NotFound(source_id))?;
+    let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+    let source = get_list(&tx, source_id)?;
+    if expected.is_some_and(|snapshot| snapshot != &source) {
+        return Err(ListStoreError::StaleList);
+    }
     if source.archived_at.is_some() {
         return Err(ListStoreError::ArchivedList(source_id));
     }
 
     let new_id = ListId::generate();
-    let tx = conn.transaction()?;
     let rank = next_active_rank(&tx)?;
     tx.execute(
         "INSERT INTO lists (
@@ -271,7 +294,7 @@ pub fn duplicate_list(
          ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, NULL, ?7, ?7)",
         params![
             new_id.to_string(),
-            source.title,
+            format!("{} (Copy)", source.title),
             source.color,
             duplicated_icon_asset,
             source.icon_id,
@@ -280,78 +303,50 @@ pub fn duplicate_list(
         ],
     )?;
 
+    // Whitelist only reusable planning data. New task keys also own their notes.
     let source_tasks = {
         let mut statement = tx.prepare(
-            "SELECT title, manual_lane, sort_rank, est_seconds,
-                    schedule_kind, scheduled_local_date, scheduled_local_time, schedule_timezone, id
-             FROM tasks
-             WHERE list_id = ?1
-               AND completed_at IS NULL
-               AND archived_at IS NULL
+            "SELECT id FROM tasks WHERE list_id = ?1
+               AND completed_at IS NULL AND archived_at IS NULL AND recurrence_rule_id IS NULL
              ORDER BY manual_lane, sort_rank, id",
         )?;
-        let rows = statement.query_map([source_id.to_string()], |row| {
-            Ok((
-                row.get::<_, String>(0)?,
-                row.get::<_, String>(1)?,
-                row.get::<_, i64>(2)?,
-                row.get::<_, Option<i64>>(3)?,
-                row.get::<_, String>(4)?,
-                row.get::<_, Option<String>>(5)?,
-                row.get::<_, Option<String>>(6)?,
-                row.get::<_, Option<String>>(7)?,
-                row.get::<_, String>(8)?,
-            ))
-        })?;
-        let mut tasks = Vec::new();
-        for row in rows {
-            tasks.push(row?);
-        }
-        tasks
+        let rows = statement.query_map([source_id.to_string()], |row| row.get::<_, String>(0))?;
+        rows.collect::<Result<Vec<_>, _>>()?
     };
 
-    for (
-        title,
-        manual_lane,
-        sort_rank,
-        est_seconds,
-        schedule_kind,
-        scheduled_local_date,
-        scheduled_local_time,
-        schedule_timezone,
-        original_task_id,
-    ) in source_tasks
-    {
-        let task_id = TaskId::generate();
+    for original in source_tasks {
+        let target = TaskId::generate().to_string();
         tx.execute(
-            "INSERT INTO tasks (
-                id, list_id, title, manual_lane, sort_rank, est_seconds,
-                manual_time_adjustment_seconds,
-                schedule_kind, scheduled_local_date, scheduled_local_time, schedule_timezone,
-                recurrence_rule_id, recurrence_parent_task_id,
-                completed_at, archived_at, created_at, updated_at
-             ) VALUES (
-                ?1, ?2, ?3, ?4, ?5, ?6,
-                0,
-                ?7, ?8, ?9, ?10,
-                NULL, NULL,
-                NULL, NULL, ?11, ?11
-             )",
-            params![
-                task_id.to_string(),
-                new_id.to_string(),
-                title,
-                manual_lane,
-                sort_rank,
-                est_seconds,
-                schedule_kind,
-                scheduled_local_date,
-                scheduled_local_time,
-                schedule_timezone,
-                now
-            ],
+            "INSERT INTO tasks (id, list_id, title, manual_lane, sort_rank, est_seconds, created_at, updated_at)
+             SELECT ?1, ?2, title, manual_lane, sort_rank, est_seconds, ?3, ?3 FROM tasks WHERE id = ?4",
+            params![target, new_id.to_string(), now, original],
         )?;
-        crate::tags::copy_links(&tx, &original_task_id, &task_id.to_string())?;
+        tx.execute(
+            "INSERT INTO task_notes (task_id, editor_format_version, content, updated_at)
+             SELECT ?1, editor_format_version, content, ?2 FROM task_notes WHERE task_id = ?3",
+            params![target, now, original],
+        )?;
+        let mut statement = tx.prepare(
+            "SELECT title, sort_rank FROM subtasks WHERE task_id = ?1 ORDER BY sort_rank, id",
+        )?;
+        let rows = statement.query_map([&original], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?))
+        })?;
+        let children = rows.collect::<Result<Vec<_>, _>>()?;
+        for (title, rank) in children {
+            tx.execute(
+                "INSERT INTO subtasks (id, task_id, title, sort_rank, created_at, updated_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?5)",
+                params![
+                    crate::domain::ids::SubtaskId::generate().to_string(),
+                    target,
+                    title,
+                    rank,
+                    now
+                ],
+            )?;
+        }
+        crate::tags::copy_links(&tx, &original, &target)?;
     }
 
     let duplicated = get_raw_list(&tx, new_id)?.ok_or(ListStoreError::NotFound(new_id))?;
@@ -440,12 +435,21 @@ pub fn archive_list(
     now: &str,
 ) -> Result<ListRecord, ListStoreError> {
     validate_timestamp(now)?;
-    let tx = conn.transaction()?;
+    let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
     let current = get_raw_list(&tx, id)?.ok_or(ListStoreError::NotFound(id))?;
     if current.archived_at.is_some() {
         let unchanged = decode_list(current)?;
         drop(tx);
         return Ok(unchanged);
+    }
+
+    if tx.query_row(
+        "SELECT EXISTS(SELECT 1 FROM sessions s JOIN tasks t ON s.task_id = t.id
+         WHERE t.list_id = ?1 AND s.ended_at IS NULL)",
+        [id.to_string()],
+        |row| row.get::<_, bool>(0),
+    )? {
+        return Err(ListStoreError::ActiveTask);
     }
 
     let changed = tx.execute(
@@ -461,6 +465,42 @@ pub fn archive_list(
     let archived = get_raw_list(&tx, id)?.ok_or(ListStoreError::NotFound(id))?;
     tx.commit()?;
     decode_list(archived)
+}
+
+pub fn undo_list_archive(
+    conn: &mut Connection,
+    id: ListId,
+    archived_at: &str,
+    now: &str,
+) -> Result<(), ListStoreError> {
+    let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+    let current = get_list(&tx, id)?;
+    let parse = |value: &str| {
+        DateTime::parse_from_rfc3339(value).map_err(|_| ListStoreError::InvalidTimestamp)
+    };
+    let elapsed = parse(now)? - parse(archived_at)?;
+    if current.archived_at.as_deref() != Some(archived_at)
+        || elapsed < chrono::Duration::zero()
+        || elapsed >= chrono::Duration::seconds(5)
+    {
+        return Err(ListStoreError::StaleArchive);
+    }
+    let rank = i64::from(current.sort_rank).min(next_active_rank(&tx)?);
+    tx.execute(
+        "UPDATE lists SET sort_rank = sort_rank + 1, updated_at = ?1
+         WHERE archived_at IS NULL AND sort_rank >= ?2",
+        params![now, rank],
+    )?;
+    if tx.execute(
+        "UPDATE lists SET archived_at = NULL, sort_rank = ?1, updated_at = ?2
+         WHERE id = ?3 AND archived_at = ?4",
+        params![rank, now, id.to_string(), archived_at],
+    )? != 1
+    {
+        return Err(ListStoreError::StaleArchive);
+    }
+    tx.commit()?;
+    Ok(())
 }
 
 pub fn restore_list(
@@ -611,6 +651,22 @@ mod tests {
             params![active_task.to_string(), source.id.to_string(), T1],
         )
         .expect("insert source task");
+        let subtask = Uuid::new_v4().to_string();
+        conn.execute(
+            "INSERT INTO task_notes (task_id,editor_format_version,content,updated_at) VALUES (?1,1,'Νέα',?2)",
+            params![active_task.to_string(), T1],
+        ).unwrap();
+        conn.execute(
+            "INSERT INTO subtasks (id,task_id,title,sort_rank,completed_at,created_at,updated_at)
+             VALUES (?1,?2,'Step',3,?3,?3,?3)",
+            params![subtask, active_task.to_string(), T1],
+        )
+        .unwrap();
+        conn.execute(
+            "UPDATE tasks SET deadline_local_date = '2026-09-11' WHERE id = ?1",
+            [active_task.to_string()],
+        )
+        .unwrap();
         let completed_task = TaskId::generate();
         conn.execute(
             "INSERT INTO tasks (
@@ -625,7 +681,7 @@ mod tests {
                 .expect("duplicate list");
 
         assert_ne!(duplicated.id, source.id);
-        assert_eq!(duplicated.title, source.title);
+        assert_eq!(duplicated.title, "Work (Copy)");
         assert_eq!(duplicated.color, source.color);
         assert_eq!(
             duplicated.icon_asset.as_deref(),
@@ -665,8 +721,33 @@ mod tests {
         assert_eq!(duplicated_tasks[0].1, "Planned");
         assert_eq!(duplicated_tasks[0].2, Some(1800));
         assert_eq!(duplicated_tasks[0].3, 0, "tracked history must reset");
-        assert_eq!(duplicated_tasks[0].4, "date_only");
+        assert_eq!(duplicated_tasks[0].4, "none");
         assert!(duplicated_tasks[0].5.is_none());
+        let target = &duplicated_tasks[0].0;
+        let matched: bool = conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM tasks t
+             JOIN task_notes n ON n.task_id=t.id JOIN subtasks s ON s.task_id=t.id
+             WHERE t.id=?1 AND t.manual_lane='today' AND t.sort_rank=0 AND t.deadline_local_date IS NULL
+             AND t.scheduled_local_date IS NULL AND n.content='Νέα' AND n.editor_format_version=1
+             AND s.id<>?2 AND s.title='Step' AND s.sort_rank=3 AND s.completed_at IS NULL)",
+            params![target, subtask], |row| row.get(0),
+        ).unwrap();
+        assert!(matched);
+        conn.execute_batch(
+            "CREATE TRIGGER reject_note BEFORE INSERT ON task_notes
+            BEGIN SELECT RAISE(ABORT,'disk error'); END;",
+        )
+        .unwrap();
+        assert!(duplicate_list(&mut conn, source.id, None, T3).is_err());
+        assert_eq!(
+            ids(&active_lists(&conn).unwrap()),
+            vec![source.id, duplicated.id]
+        );
+        assert_eq!(
+            conn.query_row("SELECT COUNT(*) FROM tasks", [], |row| row.get::<_, i64>(0))
+                .unwrap(),
+            3
+        );
     }
 
     #[test]
@@ -725,6 +806,65 @@ mod tests {
             ids(&active_lists(&conn).expect("order after stale set")),
             original
         );
+    }
+
+    #[test]
+    fn archive_guards_live_sessions_and_undo_restores_position_only_for_the_current_receipt() {
+        let mut conn = migrated();
+        let a = create_list(&mut conn, input("A"), T1).unwrap();
+        let b = create_list(&mut conn, input("B"), T1).unwrap();
+        let c = create_list(&mut conn, input("C"), T1).unwrap();
+        let task = TaskId::generate();
+        insert_task(&conn, task, b.id);
+        conn.execute(
+            "INSERT INTO home_folders (id,revision,title) VALUES ('f','v1','My folder')",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO home_folder_lists VALUES (?1,'f')",
+            [b.id.to_string()],
+        )
+        .unwrap();
+        for kind in ["work", "break"] {
+            conn.execute(
+                "INSERT INTO sessions (id,task_id,kind,started_at,source,created_at,updated_at)
+                          VALUES (?1,?2,?3,?4,'focus',?4,?4)",
+                params![Uuid::new_v4().to_string(), task.to_string(), kind, T1],
+            )
+            .unwrap();
+            assert!(matches!(
+                archive_list(&mut conn, b.id, T2),
+                Err(ListStoreError::ActiveTask)
+            ));
+            assert_eq!(ids(&active_lists(&conn).unwrap()), vec![a.id, b.id, c.id]);
+            conn.execute(
+                "UPDATE sessions SET ended_at=?1 WHERE ended_at IS NULL",
+                [T2],
+            )
+            .unwrap();
+        }
+        archive_list(&mut conn, b.id, T2).unwrap();
+        let near = "2026-09-03T10:01:04.999Z";
+        assert!(undo_list_archive(&mut conn, b.id, "2026-09-03T10:01:01Z", near).is_err());
+        undo_list_archive(&mut conn, b.id, T2, near).unwrap();
+        assert_eq!(ids(&active_lists(&conn).unwrap()), vec![a.id, b.id, c.id]);
+        assert!(undo_list_archive(&mut conn, b.id, T2, near).is_err());
+        assert_eq!(
+            conn.query_row(
+                "SELECT folder_id FROM home_folder_lists WHERE list_id=?1",
+                [b.id.to_string()],
+                |row| row.get::<_, String>(0)
+            )
+            .unwrap(),
+            "f"
+        );
+        archive_list(&mut conn, b.id, T3).unwrap();
+        assert!(matches!(
+            undo_list_archive(&mut conn, b.id, T3, "2026-09-03T10:02:05Z"),
+            Err(ListStoreError::StaleArchive)
+        ));
+        assert_eq!(ids(&active_lists(&conn).unwrap()), vec![a.id, c.id]);
     }
 
     #[test]

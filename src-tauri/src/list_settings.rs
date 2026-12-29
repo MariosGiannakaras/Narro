@@ -250,6 +250,8 @@ fn parse_list_id(list_id: &str) -> CommandResult<ListId> {
 
 fn command_error(error: ListSettingsError) -> CommandError {
     let code = match &error {
+        ListSettingsError::Store(ListStoreError::ActiveTask) => "LIST_ACTIVE_TASK",
+        ListSettingsError::Store(ListStoreError::StaleArchive) => "LIST_ARCHIVE_STALE",
         ListSettingsError::Store(ListStoreError::NotFound(_)) => "LIST_SETTINGS_NOT_FOUND",
         ListSettingsError::Store(ListStoreError::MustArchiveBeforePermanentDelete(_)) => {
             "LIST_SETTINGS_MUST_ARCHIVE"
@@ -470,7 +472,10 @@ pub fn load_archive_snapshot_at(
 
 pub fn archive(app_dir: &Path, id: ListId, now: &str) -> Result<(), ListSettingsError> {
     let mut connection = open_database(app_dir)?;
-    archive_list(&mut connection, id, now)?;
+    let saved = archive_list(&mut connection, id, now)?;
+    if saved.archived_at.as_deref() != Some(now) {
+        return Err(ListStoreError::StaleArchive.into());
+    }
     Ok(())
 }
 
@@ -546,11 +551,26 @@ pub fn get_archived_lists_for_settings(
 pub fn archive_list_from_settings(
     app_handle: tauri::AppHandle,
     list_id: String,
-) -> CommandResult<()> {
+) -> CommandResult<String> {
     let id = parse_list_id(&list_id)?;
     let app_dir = app_data_dir(&app_handle)?;
     let now = chrono::Utc::now().to_rfc3339();
-    archive(&app_dir, id, &now).map_err(command_error)
+    archive(&app_dir, id, &now).map_err(command_error)?;
+    Ok(now)
+}
+
+#[tauri::command(rename_all = "camelCase")]
+pub fn undo_list_archive(
+    app_handle: tauri::AppHandle,
+    list_id: String,
+    archived_at: String,
+) -> CommandResult<()> {
+    let id = parse_list_id(&list_id)?;
+    let app_dir = app_data_dir(&app_handle)?;
+    let mut connection = open_database(&app_dir).map_err(command_error)?;
+    crate::persistence::lists::undo_list_archive(
+        &mut connection, id, &archived_at, &chrono::Utc::now().to_rfc3339(),
+    ).map_err(|error| command_error(error.into()))
 }
 
 #[tauri::command(rename_all = "camelCase")]

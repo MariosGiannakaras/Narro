@@ -43,6 +43,7 @@ function harness() {
   const mod = { exports: {} };
   vm.runInNewContext(compiled, {
     module: mod, exports: mod.exports,
+    window: { requestAnimationFrame: callback => callback() },
     require(id) {
       if (id === "react") return react;
       if (id === "react/jsx-runtime") return { jsx, jsxs: jsx, Fragment: "fragment" };
@@ -79,6 +80,10 @@ function harness() {
     unmount() {
       disposed = true;
       for (const slot of effects) slot?.cleanup?.();
+    },
+    renderCard(node) {
+      stateIndex = 100;
+      return node.type(node.props);
     },
     get writesAfterUnmount() { return writesAfterUnmount; },
   };
@@ -163,6 +168,25 @@ const flush = async () => {
   let tree = h.render();
   const byDrop = key => find(tree, node => node.props["data-home-drop"] === key);
   const card = () => find(tree, node => node.props.card?.id === list.id);
+  let edits = 0;
+  const renderMenu = placement => h.renderCard({
+    ...card(), props: { ...card().props, placement, actions: {
+      onEdit: () => edits++, onArchive() {}, onDuplicate() {},
+    } },
+  });
+  const action = (menu, label) => find(menu, node =>
+    node.props.onSelect && [node.props.children].flat().includes(label));
+  const rootMenu = renderMenu(undefined);
+  assert.equal(action(rootMenu, "Move to folder"), undefined);
+  action(rootMenu, "Edit List").props.onSelect();
+  assert.equal(edits, 1);
+  assert.ok(!action(rootMenu, "Archive List").props.destructive);
+  const placement = card().props.placement;
+  action(renderMenu(placement), "Move to folder").props.onSelect();
+  const options = find(renderMenu(placement), node => node.props["data-folder-options"]);
+  assert.ok(options);
+  options.props.onKeyDown({ key: "Escape", stopPropagation() {}, preventDefault() {} });
+  assert.ok(action(renderMenu(placement), "Move to folder"));
   const event = { preventDefault() {}, dataTransfer: { setData() {} }, currentTarget: {}, target: null };
   event.target = event.currentTarget;
   byDrop("f1").props.onDrop(event);

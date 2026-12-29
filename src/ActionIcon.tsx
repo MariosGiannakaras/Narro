@@ -9,6 +9,7 @@ export type ActionIconName =
   | "panel-to-timer" | "timer-to-panel" | "expand" | "shrink"
   | "arrow-left" | "arrow-right" | "arrow-up" | "arrow-down"
   | "plus" | "close" | "check" | "circle" | "circle-check" | "more" | "play"
+  | "edit-list" | "copy-list" | "folder" | "archive-list"
   | "list" | "notes" | "settings" | "home" | "rocket"
   | "calendar" | "download" | "undo" | "redo" | "trash" | "chart";
 
@@ -27,6 +28,10 @@ export function ActionIcon({ name, size = 16 }: { name: ActionIconName; size?: n
     style: { display: "inline-block", flexShrink: 0, verticalAlign: "middle" } as const,
   };
   switch (name) {
+    case "edit-list": return <svg {...common}><path d="m4 16 13-13 4 4L8 20l-5 1zM14 6l4 4" /></svg>;
+    case "copy-list": return <svg {...common}><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M5 16a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2"/></svg>;
+    case "folder": return <svg {...common}><path d="M3 5h7l2 3h9v12H3z" /></svg>;
+    case "archive-list": return <svg {...common}><path d="M3 4h18v4H3zM5 8v12h14V8M10 12h4" /></svg>;
     case "chevron-down": return <svg {...common}><path d="m6 9 6 6 6-6" /></svg>;
     case "chevron-up": return <svg {...common}><path d="m6 15 6-6 6 6" /></svg>;
     case "chevron-left": return <svg {...common}><path d="m15 18-6-6 6-6" /></svg>;

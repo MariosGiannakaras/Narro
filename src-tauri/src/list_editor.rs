@@ -4,7 +4,7 @@ use crate::error::{CommandError, CommandResult};
 use crate::list_builtin_icons::is_builtin_list_icon_id;
 use crate::persistence;
 use crate::persistence::lists::{
-    create_list_with_builtin_icon, duplicate_list, get_list, update_list_with_builtin_icon,
+    create_list_with_builtin_icon, duplicate_list_if_current, get_list, update_list_with_builtin_icon,
     ListStoreError,
 };
 use serde::{Deserialize, Serialize};
@@ -391,7 +391,9 @@ pub fn duplicate(app_dir: &Path, id: ListId, now: &str) -> Result<ListRecord, Li
         .map(|relative| duplicate_owned_icon(app_dir, relative))
         .transpose()?;
 
-    let result = duplicate_list(&mut connection, id, duplicated_icon.clone(), now);
+    let result = duplicate_list_if_current(
+        &mut connection, id, duplicated_icon.clone(), now, Some(&existing),
+    );
     match result {
         Ok(duplicated) => Ok(duplicated),
         Err(error) => {

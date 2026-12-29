@@ -3461,6 +3461,7 @@ pub fn run() {
                 list_editor::get_list_icon_asset,
                 list_settings::get_archived_lists_for_settings,
                 list_settings::archive_list_from_settings,
+                list_settings::undo_list_archive,
                 list_settings::restore_list_from_settings,
                 list_settings::permanently_delete_list_from_settings,
                 list_settings::permanently_delete_archived_done_task_from_settings,

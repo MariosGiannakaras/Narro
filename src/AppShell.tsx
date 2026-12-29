@@ -20,7 +20,7 @@ import {
   type ListEditorRequest,
   updateListFromEditor,
 } from "./listEditorApi";
-import { archiveListFromSettings } from "./listSettingsApi";
+import { archiveListFromSettings, undoListArchive } from "./listSettingsApi";
 import { ReportsWorkspace } from "./ReportsWorkspace";
 import { SearchPalette, type SearchPaletteMode } from "./SearchPalette";
 import {
@@ -125,12 +125,25 @@ function NavButton({
   );
 }
 
+type ArchiveReceipt = { id: string; title: string; archivedAt: string };
+
 export function AppShell({ children, fixtureMode = false, homeContent }: AppShellProps) {
   const [activeDestination, setActiveDestination] = useState<AppDestination>("home");
   const [historyReportRequest, setHistoryReportRequest] = useState<{ taskId: string; sequence: number } | null>(null);
   const [boardTarget, setBoardTarget] = useState<ListBoardRequestTarget | null>(null);
   const [boardTaskFocus, setBoardTaskFocus] = useState<BoardTaskFocusRequest | null>(null);
   const [editorState, setEditorState] = useState<ListEditorState | null>(null);
+  const [archiveReceipts, setArchiveReceipts] = useState<ArchiveReceipt[]>([]);
+  useEffect(() => {
+    if (!archiveReceipts.length) return;
+    const expires = (item: ArchiveReceipt) => Date.parse(item.archivedAt) + 5000;
+    const next = Math.min(...archiveReceipts.map(expires));
+    const timer = window.setTimeout(() => {
+      const now = Date.now();
+      setArchiveReceipts(items => items.filter(item => expires(item) > now));
+    }, Math.max(0, next - Date.now()));
+    return () => window.clearTimeout(timer);
+  }, [archiveReceipts]);
   const [archivePendingId, setArchivePendingId] = useState<string | null>(null);
   const [duplicatePendingId, setDuplicatePendingId] = useState<string | null>(null);
   // React pending state becomes visible after render. One synchronous owner
@@ -290,10 +303,30 @@ export function AppShell({ children, fixtureMode = false, homeContent }: AppShel
     setArchivePendingId(list.id);
     setHomeMutationError(null);
     try {
-      await archiveListFromSettings(list.id);
+      const archivedAt = await archiveListFromSettings(list.id);
+      setArchiveReceipts(items => [
+        ...items.filter(item => item.id !== list.id),
+        { id: list.id, title: list.title, archivedAt },
+      ]);
       setHomeRefreshKey((value) => value + 1);
     } catch (failure) {
       setHomeMutationError(formatInvokeError(failure));
+    } finally {
+      homeListMutationInFlightRef.current = false;
+      setArchivePendingId(null);
+    }
+  }
+
+  async function undoArchive(receipt: ArchiveReceipt) {
+    if (homeListMutationInFlightRef.current) return;
+    homeListMutationInFlightRef.current = true;
+    setArchivePendingId(receipt.id);
+    try {
+      await undoListArchive(receipt.id, receipt.archivedAt);
+      setArchiveReceipts(items => items.filter(item => item !== receipt));
+      setHomeRefreshKey((value) => value + 1);
+    } catch (failure) {
+      setShortcutFeedback(formatInvokeError(failure));
     } finally {
       homeListMutationInFlightRef.current = false;
       setArchivePendingId(null);
@@ -479,7 +512,7 @@ export function AppShell({ children, fixtureMode = false, homeContent }: AppShel
               <ReportsWorkspace historyRequest={historyReportRequest} onHistoryRequestConsumed={() => setHistoryReportRequest(null)}
                 onBack={() => setActiveDestination("home")} />
             ) : activeDestination === "archived-lists" ? (
-              <ArchivePanel />
+              <ArchivePanel refreshKey={homeRefreshKey} />
             ) : (
               <section className="app-shell__placeholder" aria-labelledby="app-shell-page-title">
                 <p className="app-shell__eyebrow type-metadata">{copy.eyebrow}</p>
@@ -532,6 +565,16 @@ export function AppShell({ children, fixtureMode = false, homeContent }: AppShel
         />
       ) : null}
 
+      <div className="app-shell__archive-notices" role="status" aria-live="polite">
+        {archiveReceipts.map(receipt => (
+          <div key={receipt.id + receipt.archivedAt}>
+            <span>Archived {receipt.title}</span>
+            <button type="button" aria-label={`Undo archive of ${receipt.title}`}
+              disabled={Boolean(archivePendingId || duplicatePendingId)}
+              onClick={() => void undoArchive(receipt)}>Undo</button>
+          </div>
+        ))}
+      </div>
       {shortcutFeedback ? (
         <div className="app-shell__shortcut-feedback type-metadata" role="alert">{shortcutFeedback}</div>
       ) : null}

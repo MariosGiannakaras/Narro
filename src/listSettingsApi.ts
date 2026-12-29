@@ -50,8 +50,14 @@ export async function getArchivedListsForSettings(): Promise<ArchivedListSummary
   return snapshot.lists;
 }
 
-export async function archiveListFromSettings(listId: string): Promise<void> {
-  await invoke<void>("archive_list_from_settings", { listId });
+export async function archiveListFromSettings(listId: string): Promise<string> {
+  const archivedAt = await invoke<string>("archive_list_from_settings", { listId });
+  await emitBoardInvalidated();
+  return archivedAt;
+}
+
+export async function undoListArchive(listId: string, archivedAt: string): Promise<void> {
+  await invoke<void>("undo_list_archive", { listId, archivedAt });
   await emitBoardInvalidated();
 }
 

@@ -7,6 +7,7 @@ import "./archivePanel.css";
 export type ArchiveTab = "lists" | "done";
 
 type ArchivePanelProps = {
+  refreshKey?: number;
   fixtureTab?: ArchiveTab;
   fixtureLists?: ArchivedListSummary[];
   fixtureSnapshot?: ArchiveSnapshot;
@@ -15,6 +16,7 @@ type ArchivePanelProps = {
 };
 
 export function ArchivePanel({
+  refreshKey,
   fixtureTab,
   fixtureLists,
   fixtureSnapshot,
@@ -84,7 +86,7 @@ export function ArchivePanel({
       <div id="archive-lists-tabpanel" role="tabpanel" aria-labelledby="archive-lists-tab"
         hidden={activeTab !== "lists"} tabIndex={activeTab === "lists" ? 0 : undefined}>
         {activeTab === "lists" ? (
-          <ArchivedListsPanel fixtureLists={fixtureLists} embedded />
+          <ArchivedListsPanel refreshKey={refreshKey} fixtureLists={fixtureLists} embedded />
         ) : null}
       </div>
       <div id="archive-done-tabpanel" role="tabpanel" aria-labelledby="archive-done-tab"

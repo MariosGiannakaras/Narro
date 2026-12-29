@@ -18,7 +18,7 @@ import type { ArchivedListSummary } from "./listSettingsApi";
 import { AppShell } from "./AppShell";
 import { BUILTIN_LIST_ICONS } from "./BuiltinListIcon";
 import { createListFromEditor, updateListFromEditor, duplicateListFromHome } from "./listEditorApi";
-import { archiveListFromSettings, restoreListFromSettings, permanentlyDeleteListFromSettings } from "./listSettingsApi";
+import { archiveListFromSettings, undoListArchive, restoreListFromSettings, permanentlyDeleteListFromSettings } from "./listSettingsApi";
 import { emitBoardInvalidated } from "./boardInvalidation";
 import type { BoardSubtask, ListBoardRequestTarget, ListBoardTask, ListBoardSnapshot } from "./listBoardApi";
 import type { TimerSessionPayload } from "./timerSessionApi";
@@ -441,7 +441,7 @@ export async function runM7IntegrationRegression(container: HTMLElement) {
           };
         });
       }
-      if (/^(create_list_from_editor|update_list_from_editor|duplicate_list_from_home|archive_list_from_settings|restore_list_from_settings|permanently_delete_list_from_settings)$/.test(command)) {
+      if (/^(create_list_from_editor|update_list_from_editor|duplicate_list_from_home|archive_list_from_settings|undo_list_archive|restore_list_from_settings|permanently_delete_list_from_settings)$/.test(command)) {
         if (command === "restore_list_from_settings") archiveRestoreCalls++;
         if (command === "permanently_delete_list_from_settings") archiveDeleteCalls++;
         if (mutationFailure) throw new Error("controlled persistence failure");
@@ -449,6 +449,11 @@ export async function runM7IntegrationRegression(container: HTMLElement) {
         if (command === "update_list_from_editor") lists = lists.map(list => list.id === args.listId ? { ...list, title: "Renamed" } : list);
         if (command === "duplicate_list_from_home") lists.push({ id: "copy", title: "Independent copy" });
         if (command === "archive_list_from_settings" || command === "permanently_delete_list_from_settings") lists = lists.filter(list => list.id !== args.listId);
+        if (command === "archive_list_from_settings") return "2026-12-29T10:00:00Z";
+        if (command === "undo_list_archive") {
+          if (args.archivedAt !== "2026-12-29T10:00:00Z") throw new Error("stale archive");
+          lists.unshift({ id: String(args.listId), title: "Original" });
+        }
         if (command === "restore_list_from_settings") lists.push({ id: String(args.listId), title: "Restored" });
         return;
       }
@@ -633,8 +638,11 @@ export async function runM7IntegrationRegression(container: HTMLElement) {
   assert(options().includes("Latest catalog") && !options().includes("Stale"), "older response overwrote committed catalog");
   deferHome = false;
   chooseList(id); await wait();
-  await archiveListFromSettings(id); await wait(); await wait();
+  const archivedAt = await archiveListFromSettings(id); await wait(); await wait();
   assert(selectedValue() === "__all_lists__" && !options().includes("Original"), "archived selected list did not recover to All");
+  await undoListArchive(id, archivedAt); await wait(); await wait();
+  assert(selectedValue() === "__all_lists__" && options().includes("Original"), "Undo must restore the catalog without switching Focus");
+  await archiveListFromSettings(id); await wait(); await wait();
   await restoreListFromSettings(id); await wait();
   chooseList(id); await wait();
   await permanentlyDeleteListFromSettings(id); await wait(); await wait();

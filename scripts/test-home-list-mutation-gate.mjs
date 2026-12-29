@@ -29,7 +29,7 @@ assert(shell.includes("editorState || archivePendingId || duplicatePendingId || 
   "Home keyboard shortcuts must respect both pending list mutations");
 
 const compiled = ts.transpileModule(
-  `(() => {\n${source}\nreturn { archiveList, duplicateList };\n})()`,
+  `(() => {\n${source}\nreturn { archiveList, duplicateList, undoArchive };\n})()`,
   { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None } },
 ).outputText;
 
@@ -42,6 +42,8 @@ const deferred = () => {
 };
 function harness({ archive, duplicate } = {}) {
   const calls = { archived: [], duplicated: [], pendingArchive: [], pendingDuplicate: [], errors: [], refreshes: 0, searchClosures: [] };
+  calls.receipts = [];
+  calls.undone = [];
   const gate = { current: false };
   const context = {
     archivePendingId: null,
@@ -50,6 +52,11 @@ function harness({ archive, duplicate } = {}) {
     archiveListFromSettings: async id => {
       calls.archived.push(id);
       if (archive) await archive(id);
+      return "2026-12-29T10:00:00Z";
+    },
+    setArchiveReceipts: update => { calls.receipts = update(calls.receipts); },
+    undoListArchive: async (id, token) => {
+      calls.undone.push([id, token]);
     },
     duplicateListFromHome: async id => {
       calls.duplicated.push(id);
@@ -87,6 +94,21 @@ function harness({ archive, duplicate } = {}) {
   await h.duplicateList(listB);
   assert.deepEqual(h.calls.duplicated, ["list-b"], "Independent action becomes available after write completion");
   assert.equal(h.calls.refreshes, 2);
+}
+
+// Keep independent Undo actions across navigation and suppress same-tick replay.
+{
+  const h = harness({});
+  await h.archiveList(listA);
+  await h.archiveList(listB);
+  const [a, b] = h.calls.receipts;
+  const first = h.undoArchive(a);
+  await h.undoArchive(a);
+  await first;
+  assert.deepEqual(h.calls.undone, [[listA.id, "2026-12-29T10:00:00Z"]]);
+  assert.equal(h.calls.receipts.length, 1);
+  assert.equal(h.calls.receipts[0], b);
+  assert.equal(h.calls.refreshes, 3);
 }
 
 // Duplicate owns the same serialization gate, even for a different list.

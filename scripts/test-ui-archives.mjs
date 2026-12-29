@@ -42,7 +42,7 @@ for (const [haystack, needle, label] of [
   [api, "export function getArchiveSnapshot()", "frontend archive snapshot API"],
   [api, 'invoke<ArchiveSnapshot>("get_archived_lists_for_settings")', "existing registered IPC reuse"],
   [boardApi, "await getArchiveSnapshot();", "stale Done sweep before board projection"],
-  [shell, "<ArchivePanel />", "production archive destination"],
+  [shell, "<ArchivePanel refreshKey={homeRefreshKey} />", "production archive destination"],
   [archivePanel, 'data-archive-tab="lists"', "Archived lists segment"],
   [archivePanel, 'data-archive-tab="done"', "Archived done tasks segment"],
   [archivePanel, "Archived done tasks", "source-evidenced done archive label"],

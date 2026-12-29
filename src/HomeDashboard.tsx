@@ -187,18 +187,18 @@ function ListCard({
                   <MenuItem closeOnSelect={false} onSelect={() => chooseFolder(false)}>Back</MenuItem>
                   {placement.parent && <MenuItem onSelect={() => placement.onMove()}>Move out of folder</MenuItem>}
                   {placement.folders.filter(folder => folder.id !== placement.parent?.id).map(folder =>
-                    <MenuItem key={folder.id} onSelect={() => placement.onMove(folder)}>{folder.title}</MenuItem>)}
+                    <MenuItem key={folder.id} onSelect={() => placement.onMove(folder)}><span>{folder.title}</span></MenuItem>)}
                 </div>
               ) : <>
-              {actions?.onEdit ? <MenuItem onSelect={actions.onEdit}>Edit List</MenuItem> : null}
-              {actions?.onDuplicate ? <MenuItem onSelect={actions.onDuplicate}>Duplicate</MenuItem> : null}
+              {actions?.onEdit ? <MenuItem onSelect={actions.onEdit}><ActionIcon name="edit-list" />Edit List</MenuItem> : null}
+              {actions?.onDuplicate ? <MenuItem onSelect={actions.onDuplicate}><ActionIcon name="copy-list" />Duplicate</MenuItem> : null}
               {placement && <div data-move-folder="true" role="none">
-                <MenuItem closeOnSelect={false} onSelect={() => chooseFolder(true)}>Move to folder</MenuItem>
+                <MenuItem closeOnSelect={false} onSelect={() => chooseFolder(true)}><ActionIcon name="folder" />Move to folder<ActionIcon name="chevron-right" size={12} /></MenuItem>
               </div>}
               {actions?.onArchive ? (
                 <>
                   <div role="separator" className="home-list-card__menu-separator" />
-                  <MenuItem destructive onSelect={actions.onArchive}>Archive List</MenuItem>
+                  <MenuItem onSelect={actions.onArchive}><ActionIcon name="archive-list" />Archive List</MenuItem>
                 </>
               ) : null}
               </>}

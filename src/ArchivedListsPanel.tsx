@@ -15,6 +15,7 @@ import "./archivedListsPanel.css";
 const HEX_COLOR = /^#[0-9a-f]{6}$/i;
 
 type ArchivedListsPanelProps = {
+  refreshKey?: number;
   fixtureLists?: ArchivedListSummary[];
   embedded?: boolean;
 };
@@ -27,7 +28,7 @@ function listAccent(color: string | null): CSSProperties | undefined {
   } as CSSProperties;
 }
 
-export function ArchivedListsPanel({ fixtureLists, embedded = false }: ArchivedListsPanelProps) {
+export function ArchivedListsPanel({ refreshKey, fixtureLists, embedded = false }: ArchivedListsPanelProps) {
   const [lists, setLists] = useState<ArchivedListSummary[] | null>(fixtureLists ?? null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [loadAttempt, setLoadAttempt] = useState(0);
@@ -58,7 +59,7 @@ export function ArchivedListsPanel({ fixtureLists, embedded = false }: ArchivedL
     return () => {
       disposed = true;
     };
-  }, [fixtureLists, loadAttempt]);
+  }, [fixtureLists, loadAttempt, refreshKey]);
 
   function retryLoad() {
     if (fixtureLists || archiveMutationInFlightRef.current) return;

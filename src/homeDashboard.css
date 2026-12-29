@@ -152,6 +152,25 @@
 
 .home-list-card__action-slot .overlay-menu {
   z-index: 1100;
+  min-width: 184px;
+  max-height: min(20rem, 55vh);
+  overflow-y: auto;
+}
+
+.home-list-card__action-slot .overlay-menu__item {
+  min-height: 34px;
+  padding: 4px 8px;
+  gap: 6px;
+}
+
+.home-list-card__action-slot .overlay-menu__item > span {
+  max-width: 17rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.home-list-card__action-slot .overlay-menu__item:hover {
+  background: var(--color-border-subtle);
 }
 
 .home-list-card__menu-separator {
