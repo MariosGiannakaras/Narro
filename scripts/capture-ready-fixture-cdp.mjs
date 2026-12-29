@@ -15,11 +15,22 @@ const options = Object.fromEntries(process.argv.slice(2).map((arg) => {
 for (const key of ["edge", "url", "profile", "png", "html", "kind"]) {
   if (!options[key]) throw new Error(`Missing --${key}`);
 }
-if (!["preferences", "shortcuts", "print", "m7-integration"].includes(options.kind)) throw new Error("Unknown ready-fixture kind");
+if (!["preferences", "shortcuts", "print", "m7-integration", "floating-lifecycle"].includes(options.kind)) throw new Error("Unknown ready-fixture kind");
 const fixtureUrl = new URL(options.url);
 if (fixtureUrl.hostname !== "127.0.0.1" || fixtureUrl.protocol !== "http:") throw new Error("Fixture must be local HTTP");
 if (options.kind === "shortcuts" && (fixtureUrl.pathname !== "/theme-settings-fixture.html"
   || fixtureUrl.searchParams.get("shortcutsDialog") !== "1")) throw new Error("Shortcut capture requires the dedicated fixture identity");
+const floatingLifecycle = options.kind === "floating-lifecycle";
+const floatingState = fixtureUrl.searchParams.get("state");
+const floatingMarkers = {
+  cycle: ["floatingTimerCycleReady", "floating-timer-cycle-contract"],
+  "idle-recovery": ["floatingTimerIdleRecoveryReady", "floating-timer-idle-recovery-contract"],
+  "compact-focus": ["floatingTimerCompactFocusReady", "floating-timer-compact-focus-contract"],
+};
+if (floatingLifecycle && (fixtureUrl.pathname !== "/floating-timer-fixture.html"
+  || !Object.hasOwn(floatingMarkers, floatingState) || fixtureUrl.searchParams.get("theme") !== "light")) {
+  throw new Error("Floating lifecycle capture requires exact fixture identity");
+}
 const integration = options.kind === "m7-integration";
 const integrationMotion = fixtureUrl.searchParams.get("motion")?.toLowerCase();
 if (integration && (fixtureUrl.searchParams.get("scenario") !== "m7-integration"
@@ -31,6 +42,7 @@ const deadline = Date.now() + (integration ? 60_000 : 25_000);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const viewport = options.kind === "shortcuts"
   ? { width: 1000, height: 700 }
+  : floatingLifecycle ? { width: 420, height: 380 }
   : { width: 1280, height: integration ? 1080 : 720 };
 const clip = { x: 0, y: 0, ...viewport, scale: 1 };
 const events = [];
@@ -104,12 +116,13 @@ async function state() {
   // real exceptions once the document/strict completion markers are present.
   return evaluate(`({dataset:{...(document.documentElement?.dataset ?? {})},rootChildren:document.getElementById('root')?.childElementCount,
     readyState:document.readyState,url:location.href,viewport:[innerWidth,innerHeight],focus:document.activeElement?.outerHTML.slice(0,300),
+    floatingContract: ${floatingLifecycle ? `Boolean(document.getElementById(${JSON.stringify(floatingMarkers[floatingState][1])}))` : "false"},
     contract:document.getElementById('focus-editor-contract') ? JSON.parse(document.getElementById('focus-editor-contract').textContent) : null})`);
 }
 function complete(value) {
   if (value?.url !== options.url) return false;
   const d = value?.dataset ?? {};
-  const error = d.themeSettingsKeyboardError ?? d.reportsFixtureError;
+  const error = d.themeSettingsKeyboardError ?? d.reportsFixtureError ?? d.floatingTimerFixtureError;
   if (error) throw new Error(`Ready-fixture assertion: ${error}`);
   if (integration && value.contract?.error) throw new Error(`M7 integration assertion: ${value.contract.error}`);
   if (events.length) {
@@ -120,6 +133,9 @@ function complete(value) {
   }
   if (d.themeSettingsModalCloseGeometryPass === "false") {
     throw new Error("Rendered modal close icon is not centered in its actual 2rem hitbox");
+  }
+  if (floatingLifecycle) {
+    return d[floatingMarkers[floatingState][0]] === "true" && value.floatingContract === true;
   }
   if (options.kind === "shortcuts") {
     if (!d.themeSettingsShortcutsDialog) return false;

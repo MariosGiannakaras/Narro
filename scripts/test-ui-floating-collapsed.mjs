@@ -260,3 +260,10 @@ invariant(
 );
 
 console.log("Floating Timer collapsed single-host product contracts passed.");
+
+const readyCapture = read("scripts/capture-ready-fixture-cdp.mjs");
+invariant(capture.includes('"--kind=floating-lifecycle"')
+  && readyCapture.includes("floatingTimerCompactFocusReady")
+  && readyCapture.includes("floatingTimerFixtureError")
+  && readyCapture.includes("value.floatingContract === true"),
+  "Interactive Floating Timer capture must wait for semantic readiness and retain renderer diagnostics");

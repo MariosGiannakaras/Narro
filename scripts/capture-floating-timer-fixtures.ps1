@@ -123,46 +123,24 @@ try {
     }
 
     foreach ($lifecycleState in @("cycle", "idle-recovery", "compact-focus")) {
-    $tempRoot = if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { [System.IO.Path]::GetTempPath() }
-    $captureId = [guid]::NewGuid().ToString('N')
-    $profile = Join-Path $tempRoot "narro-floating-$lifecycleState-$captureId"
-    $stdout = Join-Path $tempRoot "narro-floating-$lifecycleState-$captureId.stdout.txt"
-    $stderr = Join-Path $tempRoot "narro-floating-$lifecycleState-$captureId.stderr.txt"
-    $dom = Join-Path $outputPath "floating-timer-$lifecycleState.html"
-    New-Item -ItemType Directory -Path $profile -Force | Out-Null
-
-    try {
-        $process = Start-Process -FilePath $edge -ArgumentList @(
-            "--headless=new",
-            "--disable-gpu",
-            "--disable-background-networking",
-            "--no-first-run",
-            "--force-device-scale-factor=1",
-            "--window-size=420,380",
-            "--virtual-time-budget=3000",
-            "--user-data-dir=`"$profile`"",
-            "--dump-dom",
-            "`"$baseUrl/floating-timer-fixture.html?theme=light&state=$lifecycleState`""
-        ) -RedirectStandardOutput $stdout -RedirectStandardError $stderr -PassThru -Wait
-
-        $stderrText = if (Test-Path -LiteralPath $stderr) { [System.IO.File]::ReadAllText($stderr) } else { "" }
-        if ($process.ExitCode -ne 0) { throw "Floating Timer $lifecycleState capture failed. $stderrText" }
-        $domText = if (Test-Path -LiteralPath $stdout) { [System.IO.File]::ReadAllText($stdout) } else { "" }
-        $readyAttribute = if ($lifecycleState -eq "cycle") { 'data-floating-timer-cycle-ready="true"' } elseif ($lifecycleState -eq "compact-focus") { 'data-floating-timer-compact-focus-ready="true"' } else { 'data-floating-timer-idle-recovery-ready="true"' }
-        if (-not $domText.Contains($readyAttribute)) {
-            throw "Floating Timer $lifecycleState capture did not finish. $stderrText"
+        $tempRoot = if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { [System.IO.Path]::GetTempPath() }
+        $captureId = [guid]::NewGuid().ToString('N')
+        $profile = Join-Path $tempRoot "narro-floating-$lifecycleState-$captureId"
+        $dom = Join-Path $outputPath "floating-timer-$lifecycleState.html"
+        $screenshot = Join-Path $outputPath "floating-timer-$lifecycleState.png"
+        $url = "$baseUrl/floating-timer-fixture.html?theme=light&state=$lifecycleState"
+        New-Item -ItemType Directory -Path $profile -Force | Out-Null
+        try {
+            & node (Join-Path $PSScriptRoot "capture-ready-fixture-cdp.mjs") "--edge=$edge" "--url=$url" "--profile=$profile" "--png=$screenshot" "--html=$dom" "--kind=floating-lifecycle"
+            if ($LASTEXITCODE -ne 0) { throw "Floating Timer $lifecycleState actual-readiness capture failed; retained diagnostics identify the first failure." }
+        } finally {
+            $tempRootFull = [System.IO.Path]::GetFullPath($tempRoot).TrimEnd('\') + '\'
+            $profileFull = [System.IO.Path]::GetFullPath($profile)
+            if (-not $profileFull.StartsWith($tempRootFull, [StringComparison]::OrdinalIgnoreCase)) {
+                throw "Floating Timer lifecycle profile escaped the temporary directory"
+            }
+            Remove-Item -LiteralPath $profileFull -Recurse -Force -ErrorAction SilentlyContinue
         }
-        [System.IO.File]::WriteAllText($dom, $domText, [System.Text.UTF8Encoding]::new($false))
-    } finally {
-        $tempRootFull = [System.IO.Path]::GetFullPath($tempRoot).TrimEnd('\') + '\'
-        $profileFull = [System.IO.Path]::GetFullPath($profile)
-        if (-not $profileFull.StartsWith($tempRootFull, [StringComparison]::OrdinalIgnoreCase)) {
-            throw "Floating Timer lifecycle profile escaped the temporary directory"
-        }
-        Remove-Item -LiteralPath $profileFull -Recurse -Force -ErrorAction SilentlyContinue
-        Remove-Item -LiteralPath $stdout -Force -ErrorAction SilentlyContinue
-        Remove-Item -LiteralPath $stderr -Force -ErrorAction SilentlyContinue
-    }
     }
 } finally {
     if ($preview -and -not $preview.HasExited) {

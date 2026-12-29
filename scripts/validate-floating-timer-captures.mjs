@@ -230,16 +230,22 @@ invariant(compactMatch, 'compact keyboard-focus geometry contract is missing');
 const compact = JSON.parse(compactMatch[1]);
 invariant(compact.beforeInert && compact.afterInert, 'resting actions must leave keyboard/accessibility navigation');
 invariant(compact.radius === '16px', 'calibrated compact shell radius differs');
-invariant(compact.observations.length >= 5, 'compact keyboard actions were not exercised');
+invariant(compactDom.includes('data-floating-timer-compact-focus-ready="true"'), 'compact focus interaction did not finish');
+invariant(compact.observations.map(item => item.action).join(",") === "break,notes,pause-resume,skip,done,return-to-panel",
+  'all six compact keyboard actions must be exercised in order');
 for (const observed of compact.observations) {
   invariant(observed.labelVisible && observed.focusIsSelected, `${observed.action} must reveal only its selected label`);
   invariant(observed.taskId === '21111111-1111-4111-8111-111111111111', 'focus reveal changed authoritative task identity');
   invariant(JSON.stringify(observed.subtaskBefore) === JSON.stringify(observed.subtaskAfter), 'label reveal reflowed subtask geometry');
+  invariant(observed.openTooltips === 1 && observed.label === observed.expectedLabel,
+    'focus must reveal exactly the associated action tooltip');
   observed.after.forEach((box, i) => {
-    if (i !== observed.selected) invariant(JSON.stringify(box) === JSON.stringify(observed.before[i]), 'label reveal moved a neighboring control');
+    invariant(JSON.stringify(box) === JSON.stringify(observed.before[i]), 'label reveal moved or resized a fixed hit target');
   });
-  const old = observed.before[observed.selected], box = observed.after[observed.selected], bounds = observed.bounds;
-  invariant(box.x <= old.x + old.width / 2 && box.x + box.width >= old.x + old.width / 2, 'selected control moved away from its original pointer position');
-  invariant(box.x >= bounds.x && box.x + box.width <= bounds.x + bounds.width, 'selected compact pill overflows the native shell');
+  const box = observed.after[observed.selected], bounds = observed.bounds, tooltip = observed.tooltip;
+  invariant(box.x >= bounds.x && box.x + box.width <= bounds.x + bounds.width, 'selected action overflows the native shell');
+  invariant(tooltip.width > 0 && tooltip.height > 0
+    && tooltip.x >= bounds.x - 1 && tooltip.x + tooltip.width <= bounds.x + bounds.width + 1,
+    'selected tooltip must be visible and horizontally bounded');
 }
-console.log("Floating Timer visual contracts, resize lifecycle, idle recovery and compact focus/pill geometry passed.");
+console.log("Floating Timer visual contracts, resize lifecycle, idle recovery and compact focus/tooltip geometry passed.");

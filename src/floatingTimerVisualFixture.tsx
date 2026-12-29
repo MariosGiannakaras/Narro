@@ -236,44 +236,63 @@ if (params.get("state") === "cycle") {
 }
 
 if (params.get("state") === "compact-focus" && renderedTimer) {
-  // Exercise browser focus and computed layout on the production component.
-  // Hidden actions must not be tabbable before the keyboard opener is focused.
-  const host = renderedTimer.querySelector<HTMLElement>('[data-floating-actions-controller]');
-  const heading = renderedTimer.querySelector<HTMLElement>('.floating-timer-foundation__heading');
-  const buttons = Array.from(renderedTimer.querySelectorAll<HTMLButtonElement>('[data-floating-action]'));
-  const rect = (node: Element) => {
-    const r = node.getBoundingClientRect();
-    return { x: r.x, y: r.y, width: r.width, height: r.height };
-  };
-  const beforeInert = host?.inert;
-  flushSync(() => heading?.focus());
-  const observations = buttons.filter((button) => !button.disabled).map((button) => {
-    flushSync(() => heading?.focus());
-    const before = buttons.map(rect);
-    const subtaskBefore = rect(renderedTimer.querySelector('.floating-timer-foundation__subtask-toolbar')!);
-    flushSync(() => button.focus());
-    const after = buttons.map(rect);
-    const label = button.querySelector<HTMLElement>('.floating-timer-foundation__action-label')!;
-    const bounds = rect(renderedTimer);
-    return {
-      action: button.dataset.floatingAction,
-      before, after, bounds,
-      labelVisible: getComputedStyle(label).display !== "none",
-      label: label.textContent,
-      selected: buttons.indexOf(button),
-      focusIsSelected: document.activeElement === button,
-      subtaskBefore,
-      subtaskAfter: rect(renderedTimer.querySelector('.floating-timer-foundation__subtask-toolbar')!),
-      taskId: renderedTimer.dataset.floatingLiveTaskId,
+  // D02 keeps all six hit targets in fixed slots. The actual shared Tooltip
+  // opens after its focus intent delay; there is no inline expanding label.
+  const surface = renderedTimer;
+  const runCompactFocus = async () => {
+    const host = surface.querySelector<HTMLElement>('[data-floating-actions-controller]');
+    const heading = surface.querySelector<HTMLElement>('.floating-timer-foundation__heading');
+    const toolbar = surface.querySelector('.floating-timer-foundation__subtask-toolbar');
+    const buttons = Array.from(surface.querySelectorAll<HTMLButtonElement>('[data-floating-action]'));
+    if (!host || !heading || !toolbar || buttons.length !== 6) throw new Error("Compact focus controls missing");
+    const rect = (node: Element) => {
+      const r = node.getBoundingClientRect();
+      return { x: r.x, y: r.y, width: r.width, height: r.height };
     };
+    const frames = () => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    const until = async (condition: () => boolean, message: string) => {
+      const deadline = performance.now() + 2500;
+      while (!condition() && performance.now() < deadline) await frames();
+      if (!condition()) throw new Error(message);
+    };
+    const beforeInert = host.inert;
+    const observations = [];
+    for (const button of buttons.filter(button => !button.disabled)) {
+      flushSync(() => heading.focus());
+      await frames();
+      if (host.inert || document.activeElement !== heading) throw new Error("Keyboard opener did not reveal compact actions");
+      const before = buttons.map(rect);
+      const subtaskBefore = rect(toolbar);
+      const label = (button.getAttribute("aria-describedby") ?? "").split(/\s+/)
+        .map(id => document.getElementById(id)).find(node => node?.getAttribute("role") === "tooltip");
+      if (!label) throw new Error("Compact action has no associated tooltip: " + button.dataset.floatingAction);
+      flushSync(() => button.focus());
+      await until(() => label.dataset.open === "true" && getComputedStyle(label).visibility === "visible"
+        && Number(getComputedStyle(label).opacity) >= 0.99, "Compact tooltip did not open: " + button.dataset.floatingAction);
+      await frames();
+      const bounds = rect(surface);
+      observations.push({
+        action: button.dataset.floatingAction, before, after: buttons.map(rect), bounds,
+        labelVisible: label.getBoundingClientRect().width > 0 && label.getBoundingClientRect().height > 0,
+        label: label.textContent, expectedLabel: button.getAttribute("aria-label"),
+        tooltip: rect(label),
+        openTooltips: host.querySelectorAll('[role="tooltip"][data-open="true"]').length,
+        selected: buttons.indexOf(button), focusIsSelected: document.activeElement === button,
+        subtaskBefore, subtaskAfter: rect(toolbar), taskId: surface.dataset.floatingLiveTaskId,
+      });
+    }
+    flushSync(() => (document.activeElement as HTMLElement)?.blur());
+    await frames();
+    const node = document.createElement('script');
+    node.id = 'floating-timer-compact-focus-contract';
+    node.type = 'application/json';
+    node.textContent = JSON.stringify({ beforeInert, afterInert: host.inert, radius: getComputedStyle(surface).borderRadius, observations });
+    document.body.append(node);
+    document.documentElement.dataset.floatingTimerCompactFocusReady = 'true';
+  };
+  void runCompactFocus().catch((error: unknown) => {
+    document.documentElement.dataset.floatingTimerFixtureError = error instanceof Error ? error.message : String(error);
   });
-  flushSync(() => (document.activeElement as HTMLElement)?.blur());
-  const node = document.createElement('script');
-  node.id = 'floating-timer-compact-focus-contract';
-  node.type = 'application/json';
-  node.textContent = JSON.stringify({ beforeInert, afterInert: host?.inert, radius: getComputedStyle(renderedTimer).borderRadius, observations });
-  document.body.append(node);
-  document.documentElement.dataset.floatingTimerCompactFocusReady = 'true';
 }
 } else {
   const observe = () => ({
