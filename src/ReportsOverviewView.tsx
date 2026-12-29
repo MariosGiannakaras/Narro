@@ -5,7 +5,8 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type 
 import { ReportListBadges } from "./ReportListBadges";
 import { Menu, MenuItem } from "./overlayPrimitives";
 import type { ReportChartPreset } from "./reportChartSeriesPreset";
-import type { ReportPlanningAccuracy } from "./reportsApi";
+import type { ReportPlanningAccuracy, ReportPeriodCredit } from "./reportsApi";
+import { ReportPeriodBreakdown } from "./ReportPeriodBreakdown";
 import type { ReportDatePreset } from "./reportOverviewPresentation";
 import { placeReportChartTooltip } from "./reportChartTooltipPlacement";
 import "./reportsOverview.css";
@@ -76,6 +77,8 @@ export type ReportsCalendarMonth = {
 export type ReportsOverviewViewProps = {
   metrics: ReportsMetric[];
   planningAccuracy?: ReportPlanningAccuracy;
+  periodCredit?: ReportPeriodCredit;
+  dailyCredits?: { date: string; credit?: ReportPeriodCredit }[];
   chartDays: ReportsChartDay[];
   productive: ReportsProductiveSummary;
   timeByList: ReportsListTime[];
@@ -455,6 +458,8 @@ function PlanningAccuracyPanel({ accuracy }: { accuracy: ReportPlanningAccuracy 
 export function ReportsOverviewView({
   metrics,
   planningAccuracy,
+  periodCredit,
+  dailyCredits,
   chartDays,
   productive,
   timeByList,
@@ -657,6 +662,8 @@ export function ReportsOverviewView({
           </article>
         ))}
       </div>
+
+      {periodCredit ? <ReportPeriodBreakdown credit={periodCredit} dailyCredits={dailyCredits} /> : null}
 
       <ReportChart
         days={chartDays}

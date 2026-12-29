@@ -169,6 +169,7 @@ pub struct ReportOverviewSummaryPayload {
 #[serde(rename_all = "camelCase")]
 pub struct ReportDailySeriesPointPayload {
     pub local_date: String,
+    pub period_credit: ReportPeriodCreditPayload,
     pub task_seconds: String,
     pub break_seconds: String,
     pub total_seconds: String,
@@ -215,6 +216,46 @@ pub struct ReportPunctualitySummaryPayload {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct ReportPeriodCreditPayload {
+    pub observed_work_seconds: String,
+    pub unallocated_work_seconds: String,
+    pub observed_break_seconds: String,
+    pub unallocated_break_seconds: String,
+    pub adjustment_seconds: String,
+    pub corrected_work_seconds: String,
+}
+
+impl From<crate::reporting::ReportPeriodCredit> for ReportPeriodCreditPayload {
+    fn from(value: crate::reporting::ReportPeriodCredit) -> Self {
+        // The persisted correction ledger uses i64 balances and i64 row IDs;
+        // the sum fits i128 together with two u64 credit components.
+        Self {
+            observed_work_seconds: value.observed_work_seconds.to_string(),
+            unallocated_work_seconds: value.unallocated_work_seconds.to_string(),
+            observed_break_seconds: value.observed_break_seconds.to_string(),
+            unallocated_break_seconds: value.unallocated_break_seconds.to_string(),
+            adjustment_seconds: value.adjustment_seconds.to_string(),
+            corrected_work_seconds: value.corrected_work_seconds()
+                .map(|seconds| seconds.to_string()).unwrap_or_default(),
+        }
+    }
+}
+
+impl From<crate::reporting::ReportTimeAdjustment> for ReportTimeAdjustmentPayload {
+    fn from(row: crate::reporting::ReportTimeAdjustment) -> Self {
+        Self {
+            id: row.id.to_string(),
+            task_id: row.task_id.to_string(),
+            list_id: row.list_id.to_string(),
+            delta_seconds: row.delta_seconds,
+            occurred_at: row.occurred_at,
+            provenance: row.provenance,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ReportPlanningAccuracyPayload {
     pub early_count: String,
     pub within_count: String,
@@ -238,6 +279,7 @@ impl From<crate::reporting::ReportPlanningAccuracy> for ReportPlanningAccuracyPa
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ReportOverviewPayload {
+    pub period_credit: ReportPeriodCreditPayload,
     pub planning_accuracy: ReportPlanningAccuracyPayload,
     pub summary: ReportOverviewSummaryPayload,
     pub daily_series: Vec<ReportDailySeriesPointPayload>,
@@ -259,6 +301,8 @@ pub struct ReportSessionsSummaryPayload {
 #[serde(rename_all = "camelCase")]
 pub struct ReportSessionsRowPayload {
     pub session: ReportSessionPayload,
+    pub period_seconds: Option<String>,
+    pub unallocated_period_seconds: Option<String>,
     pub task_session_ordinal: Option<String>,
 }
 
@@ -266,6 +310,8 @@ pub struct ReportSessionsRowPayload {
 #[serde(rename_all = "camelCase")]
 pub struct ReportSessionsPayload {
     pub summary: ReportSessionsSummaryPayload,
+    pub period_credit: ReportPeriodCreditPayload,
+    pub adjustments: Vec<ReportTimeAdjustmentPayload>,
     pub rows: Vec<ReportSessionsRowPayload>,
 }
 
@@ -437,6 +483,7 @@ impl From<ReportDailySeriesPoint> for ReportDailySeriesPointPayload {
     fn from(value: ReportDailySeriesPoint) -> Self {
         Self {
             local_date: value.local_date,
+            period_credit: value.period_credit.into(),
             task_seconds: value.task_seconds.to_string(),
             break_seconds: value.break_seconds.to_string(),
             total_seconds: value.total_seconds.to_string(),
@@ -496,6 +543,7 @@ impl From<ReportPunctualitySummary> for ReportPunctualitySummaryPayload {
 impl From<ReportOverview> for ReportOverviewPayload {
     fn from(value: ReportOverview) -> Self {
         Self {
+            period_credit: value.period_credit.into(),
             planning_accuracy: value.planning_accuracy.into(),
             summary: value.summary.into(),
             daily_series: value.daily_series.into_iter().map(Into::into).collect(),
@@ -521,6 +569,8 @@ impl From<SessionsReportRow> for ReportSessionsRowPayload {
     fn from(value: SessionsReportRow) -> Self {
         Self {
             session: value.session.into(),
+            period_seconds: value.period_seconds.map(|seconds| seconds.to_string()),
+            unallocated_period_seconds: value.unallocated_period_seconds.map(|seconds| seconds.to_string()),
             task_session_ordinal: value.task_session_ordinal.map(|value| value.to_string()),
         }
     }
@@ -529,6 +579,8 @@ impl From<SessionsReportRow> for ReportSessionsRowPayload {
 impl From<SessionsReportProjection> for ReportSessionsPayload {
     fn from(value: SessionsReportProjection) -> Self {
         Self {
+            period_credit: value.period_credit.into(),
+            adjustments: value.adjustments.into_iter().map(Into::into).collect(),
             summary: value.summary.into(),
             rows: value.rows.into_iter().map(Into::into).collect(),
         }
@@ -583,7 +635,7 @@ fn csv_user_text_cell(value: &str) -> String {
 
 fn sessions_csv(payload: &ReportSessionsPayload) -> String {
     let mut csv = String::from(
-        "\u{feff}\"Session\",\"Type\",\"Task\",\"List\",\"Started At\",\"Ended At\",\"Duration Seconds\",\"Source\"\r\n",
+        "\u{feff}\"Session\",\"Type\",\"Task\",\"List\",\"Started At\",\"Ended At\",\"Duration Seconds\",\"Source\",\"Period Seconds\",\"Unallocated Period Seconds\",\"Task ID\",\"List ID\"\r\n",
     );
     for row in &payload.rows {
         let session = &row.session;
@@ -596,6 +648,22 @@ fn sessions_csv(payload: &ReportSessionsPayload) -> String {
             csv_cell(&session.ended_at),
             csv_cell(&session.duration_seconds),
             csv_cell(session.source.as_str()),
+            csv_cell(row.period_seconds.as_deref().unwrap_or(&session.duration_seconds)),
+            csv_cell(row.unallocated_period_seconds.as_deref().unwrap_or("")),
+            csv_cell(session.task_id.as_deref().unwrap_or("")),
+            csv_cell(session.list_id.as_deref().unwrap_or("")),
+        ];
+        csv.push_str(&values.join(","));
+        csv.push_str("\r\n");
+    }
+    // Corrections are dated accounting entries, not sessions. Sum Period
+    // Seconds for work and adjustment types for the corrected work total.
+    for adjustment in &payload.adjustments {
+        let values = [
+            csv_cell(""), csv_cell("adjustment"), csv_cell(""), csv_cell(""),
+            csv_cell(&adjustment.occurred_at), csv_cell(""), csv_cell(""),
+            csv_cell(&adjustment.provenance), csv_cell(&adjustment.delta_seconds),
+            csv_cell(""), csv_cell(&adjustment.task_id), csv_cell(&adjustment.list_id),
         ];
         csv.push_str(&values.join(","));
         csv.push_str("\r\n");
@@ -1006,7 +1074,7 @@ pub async fn export_report_sessions_csv(
         let path = write_unique_export(&download_directory, &file_stem, "csv", csv.as_bytes())?;
         Ok(ReportExportPayload {
             path: path.to_string_lossy().into_owned(),
-            row_count: payload.rows.len().to_string(),
+            row_count: (payload.rows.len() + payload.adjustments.len()).to_string(),
         })
     })
     .await
@@ -1548,6 +1616,8 @@ mod tests {
     #[test]
     fn sessions_payload_serializes_large_ordinals_losslessly_as_strings() {
         let row = ReportSessionsRowPayload {
+            period_seconds: None,
+            unallocated_period_seconds: None,
             session: ReportSessionPayload {
                 id: SessionId::generate().to_string(),
                 task_id: Some(TaskId::generate().to_string()),
@@ -1575,6 +1645,8 @@ mod tests {
     #[test]
     fn sessions_csv_is_utf8_excel_safe_and_preserves_break_semantics() {
         let work = ReportSessionsRowPayload {
+            period_seconds: Some("1800".into()),
+            unallocated_period_seconds: Some("0".into()),
             session: ReportSessionPayload {
                 id: SessionId::generate().to_string(),
                 task_id: Some(TaskId::generate().to_string()),
@@ -1593,6 +1665,8 @@ mod tests {
             task_session_ordinal: Some("3".into()),
         };
         let break_row = ReportSessionsRowPayload {
+            period_seconds: Some("600".into()),
+            unallocated_period_seconds: Some("0".into()),
             session: ReportSessionPayload {
                 id: SessionId::generate().to_string(),
                 task_id: None,
@@ -1611,6 +1685,11 @@ mod tests {
             task_session_ordinal: None,
         };
         let csv = sessions_csv(&ReportSessionsPayload {
+            period_credit: crate::reporting::ReportPeriodCredit::default().into(),
+            adjustments: vec![ReportTimeAdjustmentPayload {
+                id: "1".into(), task_id: "task".into(), list_id: "list".into(),
+                delta_seconds: "-15".into(), occurred_at: "2026-09-30T12:00:00Z".into(), provenance: "manual".into(),
+            }],
             summary: ReportSessionsSummaryPayload {
                 total_focus_seconds: "3600".into(),
                 total_tasks: "1".into(),
@@ -1624,6 +1703,8 @@ mod tests {
         assert!(csv.contains("\"'=SUM(1,2), \"\"quoted\"\"\nline\""));
         assert!(csv.contains("\"'@Planning\""));
         assert!(csv.contains("\"\",\"break\",\"\",\"\""));
+        assert!(csv.contains("\"3600\",\"manual\",\"1800\",\"0\""));
+        assert!(csv.contains("\"manual\",\"-15\",\"\",\"task\",\"list\""));
         assert!(csv.ends_with("\r\n"));
     }
 

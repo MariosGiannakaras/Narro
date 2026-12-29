@@ -4,7 +4,7 @@ use crate::persistence::lists::{get_list, ListStoreError};
 use crate::persistence::sessions::{sessions_for_task, SessionStoreError};
 use crate::persistence::tasks::{get_task, TaskStoreError};
 use crate::reporting::{
-    report_history_snapshot, ReportHistorySnapshot, ReportRange, ReportSessionRow, ReportingError,
+    report_history_snapshot, ReportHistorySnapshot, ReportPeriodCredit, ReportRange, ReportSessionRow, ReportTimeAdjustment, ReportingError,
 };
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
@@ -21,12 +21,16 @@ pub struct SessionsReportSummary {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SessionsReportRow {
     pub session: ReportSessionRow,
+    pub period_seconds: Option<u64>,
+    pub unallocated_period_seconds: Option<u64>,
     pub task_session_ordinal: Option<u64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SessionsReportProjection {
     pub summary: SessionsReportSummary,
+    pub period_credit: ReportPeriodCredit,
+    pub adjustments: Vec<ReportTimeAdjustment>,
     pub rows: Vec<SessionsReportRow>,
 }
 
@@ -148,9 +152,12 @@ pub fn project_sessions_report(
 ) -> Result<SessionsReportProjection, SessionsReportError> {
     let mut total_focus_seconds = 0_u64;
     let mut worked_tasks = HashSet::<TaskId>::new();
-    let mut rows = Vec::with_capacity(history.sessions.len());
+    let credits = history.period_session_rows()?;
+    let mut rows = Vec::with_capacity(credits.len());
 
-    for session in &history.sessions {
+    for (session, credit) in credits {
+        let period_seconds = credit.observed_seconds.checked_add(credit.unallocated_seconds)
+            .ok_or(SessionsReportError::DurationOverflow)?;
         match session.kind {
             SessionKind::Work => {
                 let task_id = session
@@ -158,7 +165,7 @@ pub fn project_sessions_report(
                     .ok_or(SessionsReportError::MissingWorkTask)?;
                 worked_tasks.insert(task_id);
                 total_focus_seconds = total_focus_seconds
-                    .checked_add(session.duration_seconds)
+                    .checked_add(period_seconds)
                     .ok_or(SessionsReportError::DurationOverflow)?;
                 let ordinal = work_ordinals
                     .get(&session.id)
@@ -166,11 +173,15 @@ pub fn project_sessions_report(
                     .ok_or(SessionsReportError::MissingWorkOrdinal(session.id))?;
                 rows.push(SessionsReportRow {
                     session: session.clone(),
+                    period_seconds: Some(period_seconds),
+                    unallocated_period_seconds: Some(credit.unallocated_seconds),
                     task_session_ordinal: Some(ordinal),
                 });
             }
             SessionKind::Break if show_break_sessions => rows.push(SessionsReportRow {
                 session: session.clone(),
+                period_seconds: Some(period_seconds),
+                unallocated_period_seconds: Some(credit.unallocated_seconds),
                 task_session_ordinal: None,
             }),
             SessionKind::Break => {}
@@ -190,6 +201,8 @@ pub fn project_sessions_report(
     rows.reverse();
 
     Ok(SessionsReportProjection {
+        period_credit: history.period_credit()?,
+        adjustments: history.time_basis.adjustments.clone(),
         summary: SessionsReportSummary {
             total_focus_seconds,
             total_tasks,
@@ -206,7 +219,7 @@ pub fn load_sessions_report(
 ) -> Result<SessionsReportProjection, SessionsReportError> {
     let history = report_history_snapshot(conn, range)?;
     let mut task_ids = HashSet::new();
-    for session in &history.sessions {
+    for (session, _) in history.period_session_rows()? {
         if session.kind == SessionKind::Work {
             task_ids.insert(
                 session
@@ -244,6 +257,8 @@ pub fn load_task_sessions_detail(
             .checked_add(session.duration_seconds)
             .ok_or(SessionsReportError::DurationOverflow)?;
         rows.push(SessionsReportRow {
+            period_seconds: None,
+            unallocated_period_seconds: None,
             session: ReportSessionRow {
                 id: session.id,
                 task_id: Some(task.id),
@@ -319,7 +334,19 @@ mod tests {
 
     fn history(sessions: Vec<ReportSessionRow>) -> ReportHistorySnapshot {
         ReportHistorySnapshot {
-            time_basis: crate::reporting::ReportTimeBasis::default(),
+            time_basis: crate::reporting::ReportTimeBasis {
+                sessions: sessions.iter().cloned().map(|session| crate::reporting::ReportTimeSession {
+                    history: crate::persistence::session_intervals::SessionIntervalHistory {
+                        original_source: "unknown".into(),
+                        legacy: true,
+                        intervals: vec![],
+                        unallocated_seconds: session.duration_seconds,
+                    },
+                    session,
+                    start_in_range: true,
+                }).collect(),
+                adjustments: vec![],
+            },
             range: ReportRange {
                 start_at: "2026-09-01T00:00:00Z".into(),
                 end_at: "2026-10-01T00:00:00Z".into(),

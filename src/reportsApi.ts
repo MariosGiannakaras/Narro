@@ -85,7 +85,17 @@ export type ReportOverviewSummary = {
   averageTimePerTaskSeconds: number | null;
 };
 
+export type ReportPeriodCredit = {
+  observedWorkSeconds: string;
+  unallocatedWorkSeconds: string;
+  observedBreakSeconds: string;
+  unallocatedBreakSeconds: string;
+  adjustmentSeconds: string;
+  correctedWorkSeconds: string;
+};
+
 export type ReportDailySeriesPoint = {
+  periodCredit?: ReportPeriodCredit;
   localDate: string;
   taskSeconds: string;
   breakSeconds: string;
@@ -132,6 +142,7 @@ export type ReportPlanningAccuracy = {
 };
 
 export type ReportOverview = {
+  periodCredit?: ReportPeriodCredit;
   planningAccuracy?: ReportPlanningAccuracy;
   summary: ReportOverviewSummary;
   dailySeries: ReportDailySeriesPoint[];
@@ -148,11 +159,15 @@ export type ReportSessionsSummary = {
 };
 
 export type ReportSessionsRow = {
+  periodSeconds?: string | null;
+  unallocatedPeriodSeconds?: string | null;
   session: ReportSession;
   taskSessionOrdinal: string | null;
 };
 
 export type ReportSessions = {
+  periodCredit?: ReportPeriodCredit;
+  adjustments?: ReportTimeBasis["adjustments"];
   summary: ReportSessionsSummary;
   rows: ReportSessionsRow[];
 };

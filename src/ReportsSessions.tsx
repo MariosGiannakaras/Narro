@@ -20,6 +20,8 @@ import {
   buildReportCalendarMonths,
   defaultReportDateRange,
   formatReportDuration,
+  formatSignedReportDuration,
+  formatSignedReportSeconds,
   formatReportRangeLabel,
   normalizeReportDateRange,
   reportDateKeyInTimeZone,
@@ -97,6 +99,7 @@ function sessionRowView(
   exact = false,
 ): ReportsSessionViewRow {
   const session = row.session;
+  const displayedSeconds = exact ? session.durationSeconds : row.periodSeconds ?? session.durationSeconds;
   const startParts = reportTimestampInputParts(session.startedAt, timeZone);
   const endParts = reportTimestampInputParts(session.endedAt, timeZone);
   return {
@@ -114,7 +117,12 @@ function sessionRowView(
     startLabel: sessionTimeLabel(session.startedAt, locale, timeZone),
     endLabel: sessionTimeLabel(session.endedAt, locale, timeZone),
     endTimeValue: endParts.timeKey,
-    durationLabel: exact ? formatExactDuration(session.durationSeconds) : formatReportDuration(session.durationSeconds),
+    durationLabel: exact ? formatExactDuration(displayedSeconds) : formatReportDuration(displayedSeconds),
+    durationDetail: !exact && row.periodSeconds != null && row.periodSeconds !== session.durationSeconds
+      ? `${formatExactDuration(row.periodSeconds)} in period / ${formatExactDuration(session.durationSeconds)} full session`
+      : undefined,
+    unallocatedDetail: !exact && row.unallocatedPeriodSeconds && row.unallocatedPeriodSeconds !== "0"
+      ? `${formatExactDuration(row.unallocatedPeriodSeconds)} unknown time placement` : undefined,
     updatedAt: session.updatedAt,
     historyTimeZone: timeZone,
   };
@@ -667,11 +675,13 @@ export function ReportsSessions({ filters, onBack, onOpenOverview, historyReques
 
       <ReportsSessionsView
         summary={{
-          totalTime: formatReportDuration(sessionsForCurrentRequest.summary.totalFocusSeconds),
+          totalTime: sessionsForCurrentRequest.periodCredit ? formatSignedReportDuration(sessionsForCurrentRequest.periodCredit.correctedWorkSeconds) : formatReportDuration(sessionsForCurrentRequest.summary.totalFocusSeconds),
           totalTasks: sessionsForCurrentRequest.summary.totalTasks,
           totalSessions: sessionsForCurrentRequest.summary.totalSessions,
         }}
         groups={groups}
+        periodCredit={sessionsForCurrentRequest.periodCredit}
+        adjustments={sessionsForCurrentRequest.adjustments?.map(row => ({ id: row.id, date: sessionDateLabel(row.occurredAt, locale, timeZone), delta: formatSignedReportSeconds(row.deltaSeconds) }))}
         listLabel={listLabel}
         selectedListIds={selectedListIds}
         listOptions={listOptions}

@@ -315,6 +315,17 @@ export function formatReportDuration(seconds: string | number | null): string {
   return formatTaskDuration(String(seconds > 0 && seconds < 1 ? 1 : Math.floor(seconds)));
 }
 
+export function formatSignedReportDuration(seconds: string): string {
+  if (!/^-?\d+$/.test(seconds)) return "—";
+  return seconds.startsWith("-") ? `−${formatReportDuration(seconds.slice(1))}` : formatReportDuration(seconds);
+}
+
+export function formatSignedReportSeconds(seconds: string): string {
+  if (!/^-?\d+$/.test(seconds)) return "—";
+  const value = BigInt(seconds);
+  return `${value > 0n ? "+" : value < 0n ? "−" : ""}${value < 0n ? -value : value} s`;
+}
+
 export function reportSecondsNumber(seconds: string): number {
   try {
     const parsed = BigInt(seconds);

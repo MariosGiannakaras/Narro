@@ -5,7 +5,7 @@ use chrono::{DateTime, Datelike, FixedOffset, NaiveDate};
 use jiff::{tz::TimeZone, Timestamp};
 use rusqlite::{Connection, Row};
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap};
 use std::fmt::{Display, Formatter};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -94,7 +94,7 @@ pub struct ReportHistorySnapshot {
 
 /// Period credit separates located work from legacy/unallocated credit.
 /// Corrections are signed and never manufacture a timed interval.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ReportPeriodCredit {
     pub observed_work_seconds: u64,
     pub unallocated_work_seconds: u64,
@@ -104,6 +104,16 @@ pub struct ReportPeriodCredit {
 }
 
 impl ReportPeriodCredit {
+    pub fn recorded_work_seconds(&self) -> Result<u64, ReportingError> {
+        self.observed_work_seconds.checked_add(self.unallocated_work_seconds)
+            .ok_or(ReportingError::AggregationOverflow)
+    }
+
+    pub fn recorded_break_seconds(&self) -> Result<u64, ReportingError> {
+        self.observed_break_seconds.checked_add(self.unallocated_break_seconds)
+            .ok_or(ReportingError::AggregationOverflow)
+    }
+
     pub fn corrected_work_seconds(&self) -> Result<i128, ReportingError> {
         i128::from(self.observed_work_seconds)
             .checked_add(i128::from(self.unallocated_work_seconds))
@@ -198,6 +208,7 @@ pub struct ReportOverviewSummary {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ReportDailySeriesPoint {
     pub local_date: String,
+    pub period_credit: ReportPeriodCredit,
     pub task_seconds: u64,
     pub break_seconds: u64,
     pub total_seconds: u64,
@@ -285,6 +296,7 @@ pub fn planning_accuracy(tasks: &[ReportCompletedTaskRow]) -> Result<ReportPlann
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ReportOverview {
+    pub period_credit: ReportPeriodCredit,
     pub planning_accuracy: ReportPlanningAccuracy,
     pub summary: ReportOverviewSummary,
     pub daily_series: Vec<ReportDailySeriesPoint>,
@@ -747,9 +759,7 @@ pub fn report_history_snapshot(
 #[derive(Debug, Clone)]
 struct LocalSessionBucket {
     date: String,
-    month: String,
     hour: u8,
-    weekday_from_monday: u8,
 }
 
 fn resolve_report_timezone(value: &str) -> Result<TimeZone, ReportingError> {
@@ -773,20 +783,13 @@ fn local_session_bucket(
             })?;
     let local = timezone.to_datetime(timestamp);
     let date = local.date().to_string();
-    let parsed_date = NaiveDate::parse_from_str(&date, "%Y-%m-%d")
-        .map_err(|_| ReportingError::TimezoneConversionFailed(date.clone()))?;
     let local_text = local.to_string();
     let hour = local_text
         .get(11..13)
         .and_then(|value| value.parse::<u8>().ok())
         .filter(|value| *value < 24)
         .ok_or_else(|| ReportingError::TimezoneConversionFailed(local_text.clone()))?;
-    Ok(LocalSessionBucket {
-        month: date.chars().take(7).collect(),
-        date,
-        hour,
-        weekday_from_monday: parsed_date.weekday().num_days_from_monday() as u8,
-    })
+    Ok(LocalSessionBucket { date, hour })
 }
 
 /// Attribution for one session in the selected range. Identity and original
@@ -916,6 +919,24 @@ fn attribute_observed_span(
 }
 
 impl ReportHistorySnapshot {
+    /// One row per original session with positive credit inside the period.
+    /// The original session identity, bounds and full duration are never replaced.
+    pub fn period_session_rows(&self) -> Result<Vec<(&ReportSessionRow, ReportSessionPeriodCredit)>, ReportingError> {
+        let range = validate_range(&self.range)?;
+        let mut rows = Vec::new();
+        for row in &self.time_basis.sessions {
+            let (observed_seconds, unallocated_seconds) = session_period_credit(row, &range)?;
+            if observed_seconds > 0 || unallocated_seconds > 0 {
+                rows.push((&row.session, ReportSessionPeriodCredit {
+                    session_id: row.session.id,
+                    observed_seconds,
+                    unallocated_seconds,
+                }));
+            }
+        }
+        Ok(rows)
+    }
+
     /// Canonical native daily/hourly projection for all period consumers.
     /// Unknown credit is attributed only to its start day, never to an hour.
     /// Dated corrections are signed and separate from observed duration.
@@ -1061,120 +1082,76 @@ fn fill_daily_calendar_dates(
     Err(ReportingError::DailySeriesRangeTooLong)
 }
 
-/// Aggregates authoritative closed-session durations into local report buckets.
-///
-/// Session duration remains the accounting authority. Calendar buckets use the
-/// local date/hour containing each session start instead of reconstructing
-/// duration from wall-clock elapsed time, which may include excluded sleep or
-/// other lifecycle gaps.
+/// Overview and Sessions share canonical interval/adjustment accounting.
 pub fn overview_from_history(
     history: &ReportHistorySnapshot,
     display_timezone: &str,
 ) -> Result<ReportOverview, ReportingError> {
-    let timezone = resolve_report_timezone(display_timezone)?;
-    let mut active_dates = HashSet::<String>::new();
-    let mut daily = BTreeMap::<String, (u64, u64)>::new();
-    let mut work_by_task = HashMap::<String, u64>::new();
-    let mut work_by_hour = HashMap::<u8, u64>::new();
-    let mut work_sessions_by_weekday = HashMap::<u8, (u64, u64)>::new();
-    let mut work_by_month = HashMap::<String, u64>::new();
-    let mut work_by_list = HashMap::<String, (ListId, String, u64)>::new();
+    let attribution = history.period_attribution(display_timezone)?;
+    let period_credit = attribution.totals;
+    let mut work_by_task = HashMap::<TaskId, u64>::new();
+    let mut work_by_list = HashMap::<ListId, (ListId, String, u64)>::new();
+    let sessions: HashMap<_, _> = history.time_basis.sessions.iter()
+        .map(|row| (row.session.id, &row.session)).collect();
 
-    for session in &history.sessions {
-        let bucket = local_session_bucket(&session.started_at, &timezone)?;
-        let day = daily.entry(bucket.date.clone()).or_insert((0, 0));
-        match session.kind {
-            SessionKind::Work => {
-                active_dates.insert(bucket.date);
-                checked_aggregate_add(&mut day.0, session.duration_seconds)?;
-
-                let task_id = session
-                    .task_id
-                    .ok_or(ReportingError::MissingJoinedTask(session.id))?;
-                let task_total = work_by_task.entry(task_id.to_string()).or_insert(0);
-                checked_aggregate_add(task_total, session.duration_seconds)?;
-
-                let hour_total = work_by_hour.entry(bucket.hour).or_insert(0);
-                checked_aggregate_add(hour_total, session.duration_seconds)?;
-
-                let weekday = work_sessions_by_weekday
-                    .entry(bucket.weekday_from_monday)
-                    .or_insert((0, 0));
-                weekday.0 = weekday
-                    .0
-                    .checked_add(1)
-                    .ok_or(ReportingError::AggregationOverflow)?;
-                checked_aggregate_add(&mut weekday.1, session.duration_seconds)?;
-
-                let month_total = work_by_month.entry(bucket.month).or_insert(0);
-                checked_aggregate_add(month_total, session.duration_seconds)?;
-
-                let list_id = session
-                    .list_id
-                    .ok_or(ReportingError::MissingJoinedTask(session.id))?;
-                let list_title = session
-                    .list_title
-                    .as_ref()
-                    .ok_or(ReportingError::MissingJoinedTask(session.id))?;
-                let list = work_by_list.entry(list_id.to_string()).or_insert((
-                    list_id,
-                    list_title.clone(),
-                    0,
-                ));
-                checked_aggregate_add(&mut list.2, session.duration_seconds)?;
-            }
-            SessionKind::Break => {
-                checked_aggregate_add(&mut day.1, session.duration_seconds)?;
-            }
-        }
+    for credit in &attribution.sessions {
+        let session = sessions.get(&credit.session_id)
+            .ok_or(ReportingError::MissingJoinedTask(credit.session_id))?;
+        if session.kind != SessionKind::Work { continue; }
+        let seconds = credit.observed_seconds.checked_add(credit.unallocated_seconds)
+            .ok_or(ReportingError::AggregationOverflow)?;
+        let task_id = session.task_id.ok_or(ReportingError::MissingJoinedTask(session.id))?;
+        checked_aggregate_add(work_by_task.entry(task_id).or_insert(0), seconds)?;
+        let list_id = session.list_id.ok_or(ReportingError::MissingJoinedTask(session.id))?;
+        let title = session.list_title.as_ref().ok_or(ReportingError::MissingJoinedTask(session.id))?;
+        let list = work_by_list.entry(list_id).or_insert((list_id, title.clone(), 0));
+        checked_aggregate_add(&mut list.2, seconds)?;
     }
 
-    let total_work_days =
-        u64::try_from(active_dates.len()).map_err(|_| ReportingError::AggregationOverflow)?;
+    let total_work_seconds = period_credit.recorded_work_seconds()?;
+    let mut total_work_days = 0u64;
+    let mut work_sessions_by_weekday = HashMap::<u8, (u64, u64)>::new();
+    let mut work_by_month = HashMap::<String, u64>::new();
+    let mut daily_series = Vec::with_capacity(attribution.days.len());
+    for (local_date, day) in attribution.days {
+        let task_seconds = day.credit.recorded_work_seconds()?;
+        let break_seconds = day.credit.recorded_break_seconds()?;
+        if task_seconds > 0 {
+            checked_aggregate_add(&mut total_work_days, 1)?;
+            let date = NaiveDate::parse_from_str(&local_date, "%Y-%m-%d")
+                .map_err(|_| ReportingError::TimezoneConversionFailed(local_date.clone()))?;
+            let weekday = work_sessions_by_weekday.entry(date.weekday().num_days_from_monday() as u8).or_insert((0, 0));
+            checked_aggregate_add(&mut weekday.0, day.work_starts)?;
+            checked_aggregate_add(&mut weekday.1, task_seconds)?;
+            checked_aggregate_add(work_by_month.entry(local_date.chars().take(7).collect()).or_insert(0), task_seconds)?;
+        }
+        daily_series.push(ReportDailySeriesPoint {
+            local_date,
+            period_credit: day.credit,
+            task_seconds,
+            break_seconds,
+            total_seconds: task_seconds.checked_add(break_seconds)
+                .ok_or(ReportingError::AggregationOverflow)?,
+        });
+    }
+
     let total_tasks_done = u64::try_from(history.completed_tasks.len())
         .map_err(|_| ReportingError::AggregationOverflow)?;
-    let tracked_task_count =
-        u64::try_from(work_by_task.len()).map_err(|_| ReportingError::AggregationOverflow)?;
-    let total_work_seconds = work_by_task.values().try_fold(0_u64, |total, seconds| {
-        total
-            .checked_add(*seconds)
-            .ok_or(ReportingError::AggregationOverflow)
-    })?;
+    let tracked_task_count = u64::try_from(work_by_task.len())
+        .map_err(|_| ReportingError::AggregationOverflow)?;
 
-    fill_daily_calendar_dates(&mut daily, &history.range, &timezone)?;
-    let daily_series = daily
-        .into_iter()
-        .map(|(local_date, (task_seconds, break_seconds))| {
-            let total_seconds = task_seconds
-                .checked_add(break_seconds)
-                .ok_or(ReportingError::AggregationOverflow)?;
-            Ok(ReportDailySeriesPoint {
-                local_date,
-                task_seconds,
-                break_seconds,
-                total_seconds,
-            })
-        })
-        .collect::<Result<Vec<_>, ReportingError>>()?;
-
-    let productive_hour = work_by_hour
-        .into_iter()
+    let productive_hour = attribution.work_by_hour.into_iter().enumerate()
+        .filter(|(_, seconds)| *seconds > 0)
         .max_by(|left, right| left.1.cmp(&right.1).then_with(|| right.0.cmp(&left.0)))
-        .map(|(hour, _)| hour);
+        .map(|(hour, _)| hour as u8);
 
-    let productive_day = work_sessions_by_weekday
-        .into_iter()
-        .max_by(|left, right| {
-            left.1
-                 .0
-                .cmp(&right.1 .0)
-                .then_with(|| left.1 .1.cmp(&right.1 .1))
-                .then_with(|| right.0.cmp(&left.0))
-        })
+    let productive_day = work_sessions_by_weekday.into_iter()
+        .max_by(|left, right| left.1.0.cmp(&right.1.0)
+            .then_with(|| left.1.1.cmp(&right.1.1))
+            .then_with(|| right.0.cmp(&left.0)))
         .map(|(weekday, _)| weekday);
 
-    let productive_month = work_by_month
-        .into_iter()
+    let productive_month = work_by_month.into_iter()
         .max_by(|left, right| left.1.cmp(&right.1).then_with(|| right.0.cmp(&left.0)))
         .map(|(month, _)| month);
 
@@ -1222,6 +1199,7 @@ pub fn overview_from_history(
         .ok_or(ReportingError::AggregationOverflow)?;
 
     Ok(ReportOverview {
+        period_credit,
         planning_accuracy: planning_accuracy(&history.completed_tasks)?,
         summary: ReportOverviewSummary {
             total_work_days,
@@ -1309,6 +1287,29 @@ mod tests {
         }
     }
 
+    // Explicit observed fixture spans; production never reconstructs timing
+    // from a legacy session's duration and start.
+    fn with_observed_fixture_basis(mut history: ReportHistorySnapshot) -> ReportHistorySnapshot {
+        history.time_basis.sessions = history.sessions.iter().cloned().map(|mut session| {
+            let start = DateTime::parse_from_rfc3339(&session.started_at).unwrap();
+            let end = start + chrono::Duration::seconds(i64::try_from(session.duration_seconds).unwrap());
+            session.ended_at = end.to_rfc3339();
+            ReportTimeSession {
+                history: SessionIntervalHistory {
+                    original_source: "focus".into(), legacy: false, unallocated_seconds: 0,
+                    intervals: vec![crate::persistence::session_intervals::SessionInterval {
+                        id: 1, started_at: Some(session.started_at.clone()),
+                        ended_at: Some(session.ended_at.clone()), elapsed_ms: None,
+                        credited_seconds: session.duration_seconds, observed: true,
+                    }],
+                },
+                session,
+                start_in_range: true,
+            }
+        }).collect();
+        history
+    }
+
     #[test]
     fn overview_metrics_follow_official_session_derived_definitions() {
         let list_id = ListId::generate();
@@ -1376,6 +1377,7 @@ mod tests {
             ],
         };
 
+        let history = with_observed_fixture_basis(history);
         let overview = overview_from_history(&history, "UTC").expect("aggregate overview");
         assert_eq!(overview.planning_accuracy.eligible_count, 2);
         assert_eq!(overview.planning_accuracy.within_count, 1);
@@ -1545,6 +1547,7 @@ mod tests {
             completed_tasks: Vec::new(),
         };
 
+        let history = with_observed_fixture_basis(history);
         let overview =
             overview_from_history(&history, "America/New_York").expect("timezone aggregation");
         assert_eq!(overview.summary.total_work_days, 1);
@@ -1884,6 +1887,19 @@ mod tests {
             observed_seconds: 10,
             unallocated_seconds: 0,
         }]);
+        let overview = overview_from_history(&history, "UTC").unwrap();
+        let sessions = crate::session_reporting::load_sessions_report(&conn, history.range.clone(), true).unwrap();
+        let hidden = crate::session_reporting::load_sessions_report(&conn, history.range.clone(), false).unwrap();
+        assert_eq!(overview.period_credit, credit);
+        assert_eq!(sessions.period_credit, credit);
+        assert_eq!(hidden.period_credit, credit);
+        assert_eq!(overview.summary.total_time_seconds, 10);
+        assert_eq!(overview.daily_series[0].task_seconds, 10);
+        assert_eq!(sessions.summary.total_focus_seconds, 10);
+        assert_eq!(sessions.rows[0].session.id, span.id);
+        assert_eq!(sessions.rows[0].session.duration_seconds, 20);
+        assert_eq!(sessions.rows[0].period_seconds, Some(10));
+        assert_eq!(sessions.adjustments.len(), 1);
         assert!(!history.time_basis.sessions.iter().any(|row| row.session.id == zero.id));
     }
 

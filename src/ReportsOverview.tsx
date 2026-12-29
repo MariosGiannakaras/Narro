@@ -29,6 +29,7 @@ import {
   formatReportCompletionDate,
   formatReportDayLabel,
   formatReportDuration,
+  formatSignedReportDuration,
   formatReportRangeLabel,
   normalizeReportDateRange,
   reportDateKeyInTimeZone,
@@ -92,7 +93,7 @@ function buildMetrics(overview: ReportOverview): ReportsMetric[] {
     },
     {
       label: "Total time worked",
-      value: formatReportDuration(overview.summary.totalTimeSeconds),
+      value: overview.periodCredit ? formatSignedReportDuration(overview.periodCredit.correctedWorkSeconds) : formatReportDuration(overview.summary.totalTimeSeconds),
       detail: overview.summary.averageTimePerWorkDaySeconds === null
         ? null
         : `${formatReportDuration(overview.summary.averageTimePerWorkDaySeconds)} avg / active day`,
@@ -461,6 +462,8 @@ export function ReportsOverview({ filters, onBack, onOpenSessions }: ReportsOver
       <ReportsOverviewView
         metrics={buildMetrics(overviewForCurrentRequest)}
         planningAccuracy={overviewForCurrentRequest.planningAccuracy}
+        periodCredit={overviewForCurrentRequest.periodCredit}
+        dailyCredits={overviewForCurrentRequest.dailySeries.map(day => ({ date: day.localDate, credit: day.periodCredit }))}
         chartDays={overviewForCurrentRequest.dailySeries.map((day) => ({
           id: day.localDate,
           label: formatReportDayLabel(day.localDate, locale),

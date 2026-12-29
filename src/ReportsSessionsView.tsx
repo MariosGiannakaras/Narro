@@ -12,6 +12,8 @@ import type { SearchPaletteTaskResult } from "./searchPaletteApi";
 import { orderRecentSessionTasks } from "./recentSessionTaskChoices";
 import { positionReportAddSession } from "./reportAddSessionPlacement";
 import { listIconContrast } from "./listSpectrumColor";
+import type { ReportPeriodCredit } from "./reportsApi";
+import { ReportPeriodBreakdown } from "./ReportPeriodBreakdown";
 import "./reportsOverview.css";
 import "./reportsSessions.css";
 
@@ -31,6 +33,8 @@ export type ReportsSessionViewRow = {
   endLabel: string;
   endTimeValue: string;
   durationLabel: string;
+  durationDetail?: string;
+  unallocatedDetail?: string;
   updatedAt: string;
   initiallyEditing?: boolean;
   /** Native rows use the full, shared history editor; frozen fixtures retain the original layout. */
@@ -284,7 +288,9 @@ function SessionRow({
           </button>
         )}
       </span>
-      <strong className="reports-sessions__duration">{row.durationLabel}</strong>
+      <strong className="reports-sessions__duration" title={[row.durationDetail, row.unallocatedDetail].filter(Boolean).join("; ") || undefined}>
+        {row.durationLabel}{row.durationDetail || row.unallocatedDetail ? <span className="reports-period__row-note" aria-label={[row.durationDetail, row.unallocatedDetail].filter(Boolean).join("; ")}> *</span> : null}
+      </strong>
       <Menu
         triggerButtonRef={actionTriggerRef}
         triggerLabel={`Session actions for ${row.taskTitle}`}
@@ -787,6 +793,8 @@ export function ReportAddSessionDialog({
 }
 
 export type ReportsSessionsViewProps = {
+  periodCredit?: ReportPeriodCredit;
+  adjustments?: { id: string; date: string; delta: string }[];
   summary: ReportsSessionsSummaryView;
   groups: ReportsSessionGroup[];
   listLabel: string;
@@ -826,6 +834,8 @@ export type ReportsSessionsViewProps = {
 };
 
 export function ReportsSessionsView({
+  periodCredit,
+  adjustments,
   summary,
   groups,
   listLabel,
@@ -1014,6 +1024,8 @@ export function ReportsSessionsView({
           </article>
         ))}
       </div>
+
+      {periodCredit ? <ReportPeriodBreakdown credit={periodCredit} adjustments={adjustments} /> : null}
 
       <div className="reports-sessions__groups" data-report-session-groups="true">
         {groups.map((group) => (

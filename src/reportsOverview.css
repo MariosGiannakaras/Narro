@@ -534,6 +534,20 @@
 .reports-overview__accuracy-groups strong { font-variant-numeric: tabular-nums; }
 .reports-overview__accuracy-groups small { color: var(--color-text-secondary); }
 
+.reports-period__breakdown {
+  margin: 14px 0;
+  padding: var(--space-3);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: 9px;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-fine-label);
+}
+.reports-period__breakdown h2 { margin: 0 0 8px; color: var(--color-text-primary); }
+.reports-period__breakdown p { margin: 6px 0; }
+.reports-period__breakdown dl { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; margin: 8px 0; }
+.reports-period__breakdown dd { margin: 0; font-variant-numeric: tabular-nums; color: var(--color-text-primary); }
+.reports-period__row-note { color: var(--color-text-secondary); font-size: var(--font-size-fine-label); }
+
 .reports-overview__lower-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
