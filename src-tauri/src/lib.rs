@@ -34,6 +34,7 @@ pub mod persistence;
 mod physical_trace;
 pub mod preference_settings;
 mod calendar;
+mod matrix;
 mod calendar_overlays;
 mod habit_focus;
 mod habits;
@@ -3419,6 +3420,9 @@ pub fn run() {
                 focus_entry::start_blitz,
                 focus_preferences::get_focus_scrolling_title_preference,
                 calendar::get_calendar,
+                matrix::get_matrix,
+                matrix::apply_matrix,
+                matrix::undo_matrix,
                 calendar::change_calendar,
                 calendar_overlays::list_calendar_overlays,
                 list_board::set_calendar_week,

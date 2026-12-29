@@ -249,9 +249,11 @@ fn select_start_plan_scoped_at(
         }
     }
 
+    let prefix = crate::matrix::today_prefix(conn)?;
     candidates.sort_by(|left, right| {
         left.list_rank
             .cmp(&right.list_rank)
+            .then_with(|| prefix.contains(&right.task.id).cmp(&prefix.contains(&left.task.id)))
             .then_with(|| left.task.sort_rank.cmp(&right.task.sort_rank))
             .then_with(|| left.task.id.to_string().cmp(&right.task.id.to_string()))
     });

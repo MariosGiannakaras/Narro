@@ -170,6 +170,8 @@ fn reorder_unscheduled_task_before(
     }
 
     let rows = reorder_active_bucket_in_transaction(&tx, expected_list_id, expected_lane, &ordered_ids, now)?;
+    tx.execute("DELETE FROM matrix_priority WHERE task_id=?1", [id.to_string()])
+        .map_err(TaskStoreError::from)?;
     tx.commit().map_err(TaskStoreError::from)?;
     Ok(rows)
 }

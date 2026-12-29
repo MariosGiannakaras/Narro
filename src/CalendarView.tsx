@@ -12,6 +12,8 @@ type Props = {
   board: ListBoardSnapshot;
   tasks: ListBoardTask[];
   filtersActive: boolean;
+  capacity: CalendarCapacity;
+  setCapacity: (next: CalendarCapacity) => void;
   onEdit: (task: ListBoardTask) => void;
   onStart: (task: ListBoardTask) => Promise<void>;
   onWeekStartChange: (day: number) => Promise<void>;
@@ -24,19 +26,17 @@ function savedMode(): CalendarMode {
   catch { return "Week"; }
 }
 
-export function CalendarView({ board, tasks, filtersActive, onEdit, onStart, onWeekStartChange }: Props) {
+export type CalendarCapacity = { weekdays: boolean; working: boolean; from: string; to: string };
+export function CalendarView({ board, tasks, filtersActive, onEdit, onStart, onWeekStartChange, capacity, setCapacity }: Props) {
   const [mode, setMode] = useState(savedMode);
   const zone = board.displayTimezone;
   const clock = useMemo(() => calendarClock(zone), [zone]);
   const [now, setNow] = useState(Date.now);
   const [cursor, setCursor] = useState(() => board.displayToday ?? clock.local(now).day);
-  const [weekdays, setWeekdays] = useState(false);
+  const { weekdays, working, from, to } = capacity;
   const [completed, setCompleted] = useState(false);
   const [actual, setActual] = useState(false);
   const [habits, setHabits] = useState(true);
-  const [working, setWorking] = useState(false);
-  const [from, setFrom] = useState("09:00");
-  const [to, setTo] = useState("17:00");
   const [open, setOpen] = useState(() => window.innerWidth > 1050);
   const [draft, setDraft] = useState<Draft | null>(null);
   const trigger = useRef<HTMLElement | null>(null);
@@ -134,13 +134,13 @@ export function CalendarView({ board, tasks, filtersActive, onEdit, onStart, onW
             {["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"].map((day,i) =>
               <option value={i} key={day}>{day}</option>)}
           </select></label>
-          <label><input type="checkbox" checked={weekdays} onChange={() => setWeekdays(!weekdays)} />Hide weekends</label>
+          <label><input type="checkbox" checked={weekdays} onChange={() => setCapacity({ ...capacity, weekdays: !weekdays })} />Hide weekends</label>
           <label><input type="checkbox" checked={completed} onChange={() => setCompleted(!completed)} />Completed</label>
           <label><input type="checkbox" checked={habits} onChange={() => setHabits(!habits)} />Habits</label>
           <label><input type="checkbox" checked={actual} onChange={() => setActual(!actual)} />Actual sessions</label>
-          <label><input type="checkbox" checked={working} onChange={() => setWorking(!working)} />Working hours</label>
-          {working && <><input aria-label="Work begins" type="time" value={from} onChange={e => setFrom(e.target.value)} />
-            <input aria-label="Work ends" type="time" value={to} onChange={e => setTo(e.target.value)} />
+          <label><input type="checkbox" checked={working} onChange={() => setCapacity({ ...capacity, working: !working })} />Working hours</label>
+          {working && <><input aria-label="Work begins" type="time" value={from} onChange={e => setCapacity({ ...capacity, from:e.target.value })} />
+            <input aria-label="Work ends" type="time" value={to} onChange={e => setCapacity({ ...capacity, to:e.target.value })} />
             {!hours && <span role="alert">Choose an end after the start.</span>}</>}
         </div>
       </details>

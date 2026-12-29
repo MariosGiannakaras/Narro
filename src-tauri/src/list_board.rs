@@ -277,10 +277,15 @@ impl LaneAccumulator {
         self.tasks.push(task);
     }
 
-    fn finish(mut self) -> Result<ListBoardLane, ListBoardError> {
+    fn finish(self) -> Result<ListBoardLane, ListBoardError> {
+        self.finish_ordered(&HashSet::new())
+    }
+
+    fn finish_ordered(mut self, prefix: &HashSet<TaskId>) -> Result<ListBoardLane, ListBoardError> {
         self.tasks.sort_by(|left, right| {
             left.list_rank
                 .cmp(&right.list_rank)
+                .then_with(|| prefix.contains(&right.task.id).cmp(&prefix.contains(&left.task.id)))
                 .then_with(|| left.task.sort_rank.cmp(&right.task.sort_rank))
                 .then_with(|| left.task.id.to_string().cmp(&right.task.id.to_string()))
         });
@@ -681,7 +686,7 @@ fn load_projection(
         next_planning_transition_ms,
         backlog: backlog.finish()?,
         this_week: this_week.finish()?,
-        today: today.finish()?,
+        today: today.finish_ordered(&crate::matrix::today_prefix(conn)?)?,
         done: done.finish()?,
         today_completion_count,
         this_week_completion_count,

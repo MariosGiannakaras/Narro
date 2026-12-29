@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { calendarClock, initialDuration, layoutDay, minuteHeight, minuteMs, snapInstant, viewDays } from "../src/calendarLayout.ts";
+import { choose, choicesById, directions, estimateLoad, newPlan, protectedMove, recoverPlan, undoChoice } from "../src/matrixPlan.ts";
 import { calendarMonthDays, calendarMonthLabel, shiftCalendarMonth, validCalendarDate } from "../src/scheduleCalendar.ts";
 
 const june = calendarMonthDays("2025-06");
@@ -42,3 +43,21 @@ assert.equal(overlaps.covered, 120);
 assert.deepEqual(overlaps.rows.map(row => [row.column, row.columns]), [[0, 2], [1, 2], [0, 1]]);
 assert.equal(layoutDay(spring, [span(-10, 10), span(1370, 1390)]).demand, 20);
 assert.equal(layoutDay(clock.range("2026-03-30"), [span(1370, 1390)]).demand, 10);
+
+const row = { taskId: "a", updatedAt: "r1", active: false, effectiveLane: "backlog", protectedLane: false };
+const fixed = { ...row, taskId: "b", protectedLane: true, effectiveLane: "today" };
+const queue = Array.from({ length: 20 }, (_, i) => String(i));
+const initial = { ...newPlan("v1", queue), index: 6 };
+assert.deepEqual(directions, { ArrowLeft: "later", ArrowRight: "asap", ArrowUp: "week", ArrowDown: "backlog" });
+assert.deepEqual(recoverPlan(JSON.stringify(initial)), initial);
+assert.equal(recoverPlan('{"version":"invalid","queue":[]}'), null);
+assert.equal(choose(initial, { ...row, active: true }, "week"), initial);
+assert.equal(protectedMove(fixed, "backlog"), true);
+assert.equal(protectedMove(fixed, "later"), false);
+const first = choose(initial, row, "later");
+const next = choose(first, row, "week");
+assert.deepEqual(undoChoice(next), first);
+assert.equal(choicesById(next).size, 1);
+const choices = choicesById(choose(next, fixed, "backlog"));
+assert.deepEqual(estimateLoad([{ id: "a", estSeconds: 240 }, { id: "b", estSeconds: 120 }, { id: "a", estSeconds: 240 }],
+  new Map([["a", row], ["b", fixed]]), choices), { today: 2, week: 6 });

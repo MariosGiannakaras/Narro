@@ -2,6 +2,8 @@ import { TodayHabits, HabitRoutines } from "./Habits";
 import { RoutinesPanel } from "./RoutinesPanel";
 import { presentFocusForBlitz } from "./focusEntryApi";
 import { CalendarView } from "./CalendarView";
+import { minuteOfDay } from "./calendarLayout";
+import { MatrixView } from "./MatrixView";
 import { focusModeForTask } from "./FocusLiveActions";
 import { BoardFilterPicker } from "./BoardFilterPicker";
 import { boardInventory, filterCount, selectBoardTasks, visibleLane, type BoardFilters } from "./boardFilters";
@@ -985,7 +987,11 @@ export function ListBoard({
     });
   }, []);
   const [searchReveal, setSearchReveal] = useState<string | null>(null);
-  const [calendar, setCalendar] = useState(false);
+  const [planningView, setPlanningView] = useState<"board" | "calendar" | "matrix">("board");
+  const detailView = planningView !== "board";
+  const [capacity, setCapacity] = useState({ working:false, weekdays:false, from:"09:00", to:"17:00" });
+  const dayMinutes = capacity.working && capacity.from && capacity.to && capacity.from < capacity.to
+    ? minuteOfDay(capacity.to) - minuteOfDay(capacity.from) : 480;
   const [calendarTask, setCalendarTask] = useState<string | null>(null);
   const calendarTrigger = useRef<HTMLElement | null>(null);
   const closeCalendarTask = () => {
@@ -1317,8 +1323,8 @@ export function ListBoard({
     : undefined;
   useEffect(() => {
     if (!searchRequest || projectionTargetKeyRef.current !== searchTargetKey) return;
-    if (calendar) {
-      setCalendar(false);
+    if (detailView) {
+      setPlanningView("board");
       setCalendarTask(null);
       return;
     }
@@ -1347,7 +1353,7 @@ export function ListBoard({
     setSearchReveal(searchRequest.taskId);
     setSearchFocusOutcome({ request: searchRequest, message: null });
   }, [searchRequest, searchTargetKey, searchProjectionReady, searchTask, error,
-    fixtureSnapshot, timerPayload, timerProjectionError, compact, calendar]);
+    fixtureSnapshot, timerPayload, timerProjectionError, compact, detailView]);
 
   useEffect(() => {
     if (!scheduleEditorTaskId || !snapshot || projectionTargetKeyRef.current !== committedTargetKeyRef.current) return;
@@ -1411,7 +1417,7 @@ export function ListBoard({
     && subtaskPanel === null
     && changeListState === null
     && deleteTarget === null;
-  const interactionReorderEnabled = !calendar && interactionIdle
+  const interactionReorderEnabled = !detailView && interactionIdle
     && tagEditors.size === 0
     && target.kind === "list"
     && snapshot.target.kind === "list";
@@ -2557,12 +2563,12 @@ export function ListBoard({
             </h1>
           </div>
           {!fixtureSnapshot && <div role="group" aria-label="Planning view" className="planning-switch">
-            <button type="button" aria-pressed={!calendar} onClick={() => {
-              setCalendar(false);
-              setCalendarTask(null);
-            }}>Board</button>
-            <button type="button" aria-pressed={calendar} disabled={!calendar && (!interactionIdle || tagEditors.size > 0)}
-              onClick={() => setCalendar(true)}>Calendar</button>
+            {(["board","matrix","calendar"] as const).map(view =>
+              <button type="button" key={view} aria-pressed={planningView === view}
+                disabled={!interactionIdle || tagEditors.size > 0}
+                onClick={() => { setPlanningView(view); setCalendarTask(null); }}>
+                {view[0].toUpperCase() + view.slice(1)}
+              </button>)}
           </div>}
           {!fixtureSnapshot && projection && <BoardFilterPicker
             filters={filters} tags={projection.tags} counts={projection.counts}
@@ -2607,7 +2613,16 @@ export function ListBoard({
         </div>
       </header>
 
-      {calendar && <CalendarView key={snapshot.target.id ?? "all"} board={snapshot}
+      {planningView === "matrix" && <MatrixView key={snapshot.target.id ?? "all"} board={snapshot}
+        dayMinutes={dayMinutes} weekMinutes={dayMinutes * (capacity.weekdays ? 5 : 7)}
+        tasks={boardInventory(snapshot).filter(t => projection?.matches.has(t.id))}
+        onEdit={task => {
+          if (!interactionIdle || tagEditors.size > 0) return;
+          calendarTrigger.current = document.activeElement as HTMLElement | null;
+          setCalendarTask(task.id);
+        }} />}
+      {planningView === "calendar" && <CalendarView key={snapshot.target.id ?? "all"} board={snapshot}
+        capacity={capacity} setCapacity={setCapacity}
         tasks={boardInventory(snapshot).filter(t => projection?.matches.has(t.id))}
         filtersActive={filterCount(filters) > 0}
         onWeekStartChange={async startsOn => {
@@ -2625,30 +2640,30 @@ export function ListBoard({
           setCalendarTask(task.id);
         }} />}
       <div ref={lanesRef} className="list-board__lanes" data-board-lane-count={LANES.length}
-        hidden={calendar && !calendarTask} data-calendar-card={calendar || undefined}
+        hidden={detailView && !calendarTask} data-calendar-card={detailView || undefined}
         onKeyDown={e => {
-          if (calendar && interactionIdle && !tagEditors.size && e.key === "Escape" && !e.defaultPrevented) {
+          if (detailView && interactionIdle && !tagEditors.size && e.key === "Escape" && !e.defaultPrevented) {
             e.stopPropagation();
             closeCalendarTask();
           }
         }}>
-        {calendar && calendarTask && <>
+        {detailView && calendarTask && <>
           <button type="button" autoFocus disabled={!interactionIdle || tagEditors.size > 0}
             onClick={closeCalendarTask}>Close task</button>
           {!findTask(calendarTask) && <span role="status">Task no longer in this view.</span>}
         </>}
-        {LANES.filter(({ key }) => !calendar || snapshot[key].tasks.some(t => t.id === calendarTask)).map(({ key, title }) => (
+        {LANES.filter(({ key }) => !detailView || snapshot[key].tasks.some(t => t.id === calendarTask)).map(({ key, title }) => (
           <BoardLane
             key={key}
-            compactSide={!calendar && compact && (key === "backlog" || key === "done")}
+            compactSide={!detailView && compact && (key === "backlog" || key === "done")}
             protectedTaskId={scheduleEditorTaskId}
             scheduleEditorHost={scheduleEditorHost}
             searchFocusTaskId={searchTask?.id}
-            habits={!calendar && key === "today" && !fixtureSnapshot
+            habits={!detailView && key === "today" && !fixtureSnapshot
               ? <TodayHabits listId={snapshot.target.id} displayTimezone={snapshot.displayTimezone} onStart={startHabitTimer} />
               : undefined}
             laneKey={key}
-            lane={calendar ? visibleLane(snapshot[key], new Set([calendarTask ?? ""]), new Set()) : filteredLane(key)}
+            lane={detailView ? visibleLane(snapshot[key], new Set([calendarTask ?? ""]), new Set()) : filteredLane(key)}
             unfilteredLane={snapshot[key]}
             onTagEditor={onTagEditor}
             title={title}
@@ -2657,7 +2672,7 @@ export function ListBoard({
             todayProgress={key === "today" ? todayProgress : undefined}
             thisWeekProgress={key === "thisWeek" ? thisWeekProgress : undefined}
             aggregateView={aggregateView}
-            presentationReorderEnabled={!calendar && presentationReorderEnabled}
+            presentationReorderEnabled={!detailView && presentationReorderEnabled}
             interactionReorderEnabled={interactionReorderEnabled}
             canStartCreate={canStartCreate}
             canStartTaskEditor={canStartTaskEditor}

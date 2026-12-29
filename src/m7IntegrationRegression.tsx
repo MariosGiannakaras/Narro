@@ -13,6 +13,8 @@ import { FocusLiveSubtasks } from "./FocusLiveSubtasks";
 import { FocusLiveMetrics } from "./FocusLiveMetrics";
 import { TaskScheduleDialog } from "./TaskScheduleDialog";
 import { CalendarView } from "./CalendarView";
+import { MatrixView } from "./MatrixView";
+import type { MatrixChoice, MatrixSnapshot } from "./matrixApi";
 import { RoutinesPanel } from "./RoutinesPanel";
 import type { TaskRoutine } from "./taskScheduleApi";
 import { ListBoard } from "./ListBoard";
@@ -159,6 +161,8 @@ export async function runM7IntegrationRegression(container: HTMLElement) {
   let routines: TaskRoutine[] = [];
   let routineReadFailure = false;
   const routineCalls: Array<Record<string, unknown>> = [];
+  let priorities: MatrixSnapshot = { rows: [], version: "m1", undo: null };
+  const matrixWrites: MatrixChoice[][] = [];
   const ownedSubtasks: BoardSubtask[] = [];
   let subtaskCalls = 0, subtaskFail = false, subtaskRefreshFail = false;
   let releaseSubtask: (() => void) | undefined;
@@ -321,6 +325,13 @@ export async function runM7IntegrationRegression(container: HTMLElement) {
       }
       if (command === "resolve_list_board_schedule_shortcut") return { kind: "date_only", local_date: "2026-10-06" };
       if (command === "get_calendar") return { blocks: [], lists, version: "v1" };
+      if (command === "get_matrix") return priorities;
+      if (command === "apply_matrix") {
+        assert(args.version === priorities.version, "D22 stale Matrix apply");
+        matrixWrites.push(args.choices as MatrixChoice[]);
+        priorities = { ...priorities, version: "m2", undo: "undo-m2" };
+        return priorities;
+      }
       if (command === "list_calendar_overlays") return [];
       if (command === "get_habits") return { today: "2026-10-06", lists, habits: [], periods: [] };
       if (command === "list_task_routines") {
@@ -1340,12 +1351,54 @@ export async function runM7IntegrationRegression(container: HTMLElement) {
   titleDraftSlots.delete(dateKey); titleDraftSlots.delete(repeatKey);
   flushSync(() => root.render(<div data-inline-schedule-done="true" />)); await wait();
   {
+    const matrixKey = "narro.matrix.draft.all";
+    const original = sessionStorage.getItem(matrixKey);
+    sessionStorage.removeItem(matrixKey);
+    boardTasks = tasks.slice(0, 3);
+    priorities.rows = boardTasks.map((task, i) => ({
+      taskId: task.id, listId: id, updatedAt: task.updatedAt!, priority: null,
+      effectiveLane: "today", manualLane: "today", protectedLane: i === 1, active: i === 2,
+    }));
+    const show = async () => {
+      flushSync(() => root.render(<MatrixView board={board({ kind:"all" })} tasks={boardTasks}
+        dayMinutes={480} weekMinutes={2400} onEdit={() => {}} />));
+      await wait(); await wait();
+    };
+    const press = async (label: string) => {
+      Array.from(container.querySelectorAll("button")).find(b => b.textContent === label)!.click();
+      await wait(); await wait();
+    };
+    const arrow = async (key: string) => {
+      container.querySelector(".matrix-view")!.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+      await new Promise(resolve => setTimeout(resolve, 260));
+    };
+    await show();
+    assert(container.querySelectorAll("[data-matrix-area]").length === 5, "D22 four areas + Unsorted missing");
+    await press("Quick Prioritize");
+    await arrow("ArrowRight");
+    flushSync(() => root.render(<div />));
+    await show();
+    await press("Resume Quick Prioritize");
+    assert(container.textContent?.includes("2/2"), "D22 draft lost or active timer admitted");
+    await arrow("ArrowUp");
+    assert(!matrixWrites.length && container.textContent?.includes("1 skipped"), "D22 applied before review or replaced protected lane");
+    container.querySelector<HTMLInputElement>('.matrix-review input[type="checkbox"]')!.click();
+    await wait();
+    await press("Apply (2)");
+    assert(matrixWrites.length === 1 && matrixWrites[0][0].priority === "asap"
+      && matrixWrites[0][1].priority === "week" && matrixWrites[0][1].manualOnly && !sessionStorage.getItem(matrixKey),
+      "D22 missing atomic choices, conflict opt-in or draft cleanup");
+    flushSync(() => root.render(<div />));
+    if (original !== null) sessionStorage.setItem(matrixKey, original);
+  }
+  {
     const originalMode = localStorage.getItem("narro.calendar.view");
     localStorage.setItem("narro.calendar.view","Week");
     const planned = { ...scheduledTask, updatedAt:"v1", estSeconds:1200, recurrenceRuleId:null };
     boardTasks = [planned];
     const plan = board({kind:"all"});
     flushSync(() => root.render(<CalendarView board={plan} tasks={[planned]} filtersActive={false}
+      capacity={{ weekdays:false, working:false, from:"09:00", to:"17:00" }} setCapacity={() => {}}
       onEdit={() => {}} onStart={async () => {}} onWeekStartChange={async () => {}} />));
     await wait(); await wait(); await wait();
     const click = async (label: string) => {
