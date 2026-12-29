@@ -64,7 +64,7 @@ for (const [haystack, needle, label] of [
   [view, "setHoveredDayId(day.id)", "pointer chart tooltip state"],
   [view, "setFocusedDayId(day.id)", "independent keyboard chart tooltip state"],
   [view, "inert={interactionLocked ? true : undefined}", "PDF capture freezes Overview interaction"],
-  [shell, '<ReportsWorkspace onBack={() => setActiveDestination("home")} />', "production Reports workspace destination"],
+  [shell, '<ReportsWorkspace historyRequest={historyReportRequest} onHistoryRequestConsumed={() => setHistoryReportRequest(null)}\n                onBack={() => setActiveDestination("home")} />', "production Reports workspace destination"],
   [workspace, 'onOpenSessions={() => {', "production Overview-to-Sessions tab routing"],
   [workspace, 'setDrillRange({ startDateKey: date, endDateKey: date })', "Activity Calendar day drill-down"],
   [workspace, 'appliedRange: drillRange, setAppliedRange: setDrillRange', "temporary date scope does not overwrite Overview range"],

@@ -83,7 +83,7 @@ invariant(validator.includes('for (const action of ["break", "notes", "pause-res
 const pkg = JSON.parse(read("package.json"));
 
 for (const [haystack, needle, label] of [
-  [panel, "getListBoardSnapshot", "authoritative planning projection"],
+  [panel, "getFocusBoardSnapshot(target)", "authoritative planning projection"],
   [panel, "target: controlledTarget", "optional coordinator-owned Focus target"],
   [panel, "const target = controlledTarget ?? localTarget;", "controlled/uncontrolled Focus target projection"],
   [panel, "onTargetChange?.(resolved);", "Focus target owner notification"],

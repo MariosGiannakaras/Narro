@@ -48,7 +48,7 @@ for (const [haystack, needle, label] of [
   [shell, 'label="Archived lists"', "archive entry"],
   [shell, 'label="Home"', "Home primary destination"],
   [shell, 'label="Reports"', "Reports primary destination"],
-  [shell, '<ReportsWorkspace onBack={() => setActiveDestination("home")} />', "production Reports workspace destination"],
+  [shell, '<ReportsWorkspace historyRequest={historyReportRequest} onHistoryRequestConsumed={() => setHistoryReportRequest(null)}\n                onBack={() => setActiveDestination("home")} />', "production Reports workspace destination"],
   [reportsWorkspace, "<ReportsOverview", "Overview workspace tab"],
   [reportsWorkspace, "<ReportsSessions", "Sessions workspace tab"],
   [shell, 'label="Search"', "Search utility destination"],

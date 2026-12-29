@@ -17,9 +17,9 @@ const api = read("src/reportsApi.ts");
 const packageJson = read("package.json");
 
 for (const [haystack, needle, label] of [
-  [commands, "report_history_snapshot(&connection, range)", "validated history read delegation"],
-  [commands, "report_overview(&connection, range, &display_timezone)", "validated Overview aggregation delegation"],
-  [commands, "load_sessions_report(&connection, range, show_break_sessions)", "validated Sessions projection delegation"],
+  [commands, "report_history_snapshot_scoped(&connection, range, classification)", "validated history read delegation"],
+  [commands, "report_overview_scoped(&connection, range, &display_timezone, classification)", "validated Overview aggregation delegation"],
+  [commands, "load_sessions_report_scoped(&connection, range, show_break_sessions, classification)", "validated Sessions projection delegation"],
   [commands, '"REPORT_EXPORT_FAILED"', "stable local report export failure code"],
   [commands, "pub async fn export_report_overview_pdf(", "Overview PDF export command"],
   [commands, "crate::report_pdf::capture(window).await?", "current WebView Overview PDF capture"],

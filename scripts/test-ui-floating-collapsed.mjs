@@ -38,7 +38,7 @@ invariant(
   "coordinator must own committed compact/expanded presentation state",
 );
 invariant(
-  foundation.includes('getListBoardSnapshot({ kind: "all" })'),
+  foundation.includes('getFocusBoardSnapshot({ kind: "all" })'),
   "collapsed Timer must read the authoritative task/list projection",
 );
 invariant(

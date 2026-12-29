@@ -54,7 +54,7 @@ invariant(
   "Main ListBoard must re-read the authoritative target with stale-response protection",
 );
 invariant(
-  focusPanel.includes("getListBoardSnapshot(refreshTarget)")
+  focusPanel.includes("getFocusBoardSnapshot(refreshTarget)")
     && focusPanel.includes("currentTargetKeyRef.current === expectedTargetKey")
     && focusPanel.includes("externalBoardRefreshRevisionRef"),
   "Focus Panel must re-read the current authoritative target without applying stale responses",
