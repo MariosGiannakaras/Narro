@@ -377,6 +377,7 @@ mod tests {
             original_est_state: "unestimated".into(),
             completed_at: "2026-09-04T12:00:00Z".to_owned(),
             time_taken_seconds: 0,
+            accuracy_actual_seconds: None,
             task_archived: false,
             list_archived: false,
         }

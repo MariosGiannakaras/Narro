@@ -576,6 +576,28 @@ const markReady = () => {
         && classification.querySelectorAll('[data-report-classified-tag]').length === 2, "Independent tag allocation missing.");
       const tag = document.querySelector<HTMLInputElement>('[data-report-scope-tag="a"]');
       requireFixture(tag?.checked, "Selected Tag scope is missing.");
+      const details = tag!.closest("details")!;
+      const wasOpen = details.open;
+      details.open = true;
+      tag!.focus();
+      const bounds = tag!.getBoundingClientRect();
+      const priorTheme = document.documentElement.dataset.theme;
+      try {
+        for (const nextTheme of ["light", "dark"]) {
+          document.documentElement.dataset.theme = nextTheme;
+          const style = getComputedStyle(tag!);
+          const rect = tag!.getBoundingClientRect();
+          requireFixture(document.activeElement === tag && tag!.checked && details.open,
+            "Theme switch lost selected filter, disclosure or focus.");
+          requireFixture(Math.abs(rect.width - bounds.width) < 1 && Math.abs(rect.height - bounds.height) < 1,
+            "Theme switch altered filter geometry.");
+          requireFixture(style.getPropertyValue("--color-focus-ring").trim().length > 0,
+            "Shared keyboard focus token is missing.");
+        }
+      } finally {
+        document.documentElement.dataset.theme = priorTheme;
+        details.open = wasOpen;
+      }
       tag!.click();
       requireFixture(document.documentElement.dataset.reportTagSelection === "b", "Tag selection callback failed.");
       const habits = document.querySelector('[data-report-habits="true"]');

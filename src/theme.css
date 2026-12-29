@@ -92,5 +92,22 @@
   --color-overtime: var(--color-warning);
   --color-danger: var(--color-destructive);
   --color-active-task: var(--color-accent-solid);
+  --color-focus-ring: var(--color-accent-solid);
   --color-today-border: color-mix(in srgb, var(--color-active-task) 52%, var(--color-border-subtle));
+}
+
+/* Shared keyboard contract for main and Focus documents. Outline changes do
+   not change geometry; specific control styles may refine the offset. */
+:where(button, input, select, textarea, a[href], summary, [role="button"], [role="menuitem"], [tabindex]):focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+:where(input[type="checkbox"], input[type="radio"], input[type="range"]) {
+  accent-color: var(--color-accent-solid);
+}
+@media (forced-colors: active) {
+  :root { --color-focus-ring: Highlight; }
+  :where(button, input, select, textarea, a[href], summary, [role="button"], [role="menuitem"], [tabindex]):focus-visible {
+    outline-color: Highlight;
+  }
 }

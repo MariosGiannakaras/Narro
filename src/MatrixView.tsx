@@ -359,7 +359,7 @@ function MatrixWorkspace({ board, tasks, onEdit, dayMinutes, weekMinutes, storag
           data-direction={key} data-target={key === target || undefined} onClick={() => current && select(current.id, key)}>
           {arrows[key]} {priorityNames[key]}
         </button>)}
-        <article className="matrix-card matrix-current" key={currentId} data-direction={departing ?? undefined}
+        <article className="matrix-card matrix-current" key={currentId} inert={!!departing} data-direction={departing ?? undefined}
           onPointerDown={event => current && drag(event, current.id)}>
           {current ? <>
             <button type="button" className="matrix-title" disabled={!!departing} onClick={() => onEdit(current)}>{current.title}</button>

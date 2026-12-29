@@ -226,15 +226,29 @@ export async function runHistoryUndoRegression(container: HTMLElement) {
       clickText(panel()!,"Edit");
       await waitFor(()=>panel()?.querySelector('[data-session-history-editor]'),"shared editor mounted");
       clickText(panel()!,"Split");
+      await waitFor(()=>Array.from(panel()!.querySelectorAll("button")).some(b=>b.textContent?.trim()==="Split session" && !b.disabled),"split mode ready");
       clickText(panel()!,"Split session");
       await waitFor(()=>splitWrites===1 && button(panel()!,"Undo session split"),"split commit and receipt refresh");
       button(panel()!,"Undo session split")!.click();
       await waitFor(()=>panel()?.querySelectorAll(".task-history-popover__row").length===1 && !button(panel()!,"Undo session split"),"split inverse restores one row");
-      clickText(panel()!,"Edit");clickText(panel()!,"Move");
+      clickText(panel()!,"Edit");
+      await waitFor(()=>panel()?.querySelector("[data-session-history-editor]"),"shared move editor mounted");
+      clickText(panel()!,"Move");
       await waitFor(()=>panel()?.querySelector<HTMLSelectElement>('[aria-label="Destination task"]')?.options.length===2,"move destination catalog");
       const select=panel()!.querySelector<HTMLSelectElement>('[aria-label="Destination task"]')!;
       select.value=otherTask;select.dispatchEvent(new Event("change",{bubbles:true}));
       await waitFor(()=>panel()?.querySelector('[data-history-move-preview]'),"native move preview visible");
+      const priorTheme=document.documentElement.dataset.theme;
+      select.focus();
+      try {
+        for (const theme of ["light","dark"]) {
+          document.documentElement.dataset.theme=theme;
+          check(document.activeElement===select && select.value===otherTask && panel()?.querySelector('[data-history-move-preview]'),"theme change lost move selection, preview or focus");
+        }
+      } finally {
+        if(priorTheme===undefined) delete document.documentElement.dataset.theme;
+        else document.documentElement.dataset.theme=priorTheme;
+      }
       const moveButton=Array.from(panel()!.querySelectorAll("button")).find(b=>b.textContent?.trim()==="Move session")!;
       check(moveButton.disabled,"floor requires explicit confirmation");
       panel()!.querySelector<HTMLInputElement>('[data-history-move-preview] input')!.click();

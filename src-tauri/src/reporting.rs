@@ -53,6 +53,10 @@ pub struct ReportCompletedTaskRow {
     pub original_est_state: String,
     pub completed_at: String,
     pub time_taken_seconds: u64,
+    /// Reconstructed from current canonical history up to this completion.
+    /// None means historical credit cannot be placed reliably at the cutoff.
+    #[serde(default)]
+    pub accuracy_actual_seconds: Option<u64>,
     pub task_archived: bool,
     pub list_archived: bool,
 }
@@ -280,7 +284,11 @@ pub fn planning_accuracy(tasks: &[ReportCompletedTaskRow]) -> Result<ReportPlann
             continue;
         }
         // Cross multiply before rounding. u128 safely holds u64 seconds * 100.
-        let actual = u128::from(task.time_taken_seconds) * 100;
+        let Some(actual) = task.accuracy_actual_seconds else {
+            checked_aggregate_add(&mut result.excluded_count, 1)?;
+            continue;
+        };
+        let actual = u128::from(actual) * 100;
         let estimate = u128::from(estimate);
         let bucket = if actual < estimate * 90 {
             &mut result.early_count
@@ -646,6 +654,7 @@ fn decode_completed_task_row(
         completed_at: raw.completed_at,
         time_taken_seconds: u64::try_from(effective)
             .map_err(|_| ReportingError::TimeTakenOverflow)?,
+        accuracy_actual_seconds: None,
         task_archived: raw.task_archived_at.is_some(),
         list_archived: raw.list_archived_at.is_some(),
     }))
@@ -732,6 +741,52 @@ fn report_adjustments(conn: &Connection, range: &ReportRange, validated: &Valida
     Ok(result)
 }
 
+/// Use the current history ledger, not the current lifetime total. Historical
+/// edits are reflected, but work after completion and later dated adjustments
+/// are not. Ambiguous credit crossing the cutoff or undated adjustments make
+/// the sample ineligible rather than fabricating a historical balance.
+fn accuracy_actual_at_completion(
+    conn: &Connection,
+    task: &ReportCompletedTaskRow,
+) -> Result<Option<u64>, ReportingError> {
+    let cutoff = parse_stored_timestamp("task.completed_at", &task.completed_at)?;
+    let mut statement = conn.prepare(
+        "SELECT id, started_at, ended_at, duration_seconds FROM sessions
+         WHERE task_id = ?1 AND kind = 'work'",
+    )?;
+    let rows = statement.query_map([task.task_id.to_string()], |row| {
+        Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?,
+            row.get::<_, Option<String>>(2)?, row.get::<_, i64>(3)?))
+    })?;
+    let mut total = 0u64;
+    for row in rows {
+        let (id, started, ended, duration) = row?;
+        let start = parse_stored_timestamp("session.started_at", &started)?;
+        if start >= cutoff { continue; }
+        let duration = u64::try_from(duration).map_err(|_| ReportingError::CorruptDuration(duration))?;
+        let end = ended.as_deref().map(|value| parse_stored_timestamp("session.ended_at", value)).transpose()?;
+        if end.is_some_and(|end| end <= cutoff) {
+            checked_aggregate_add(&mut total, duration)?;
+            continue;
+        }
+        let history = interval_history_by_id(conn, parse_session_id(id)?, duration)?;
+        if history.unallocated_seconds > 0 { return Ok(None); }
+        let range = ValidatedRange { start, end: cutoff };
+        for span in history.intervals.iter().filter(|span| span.observed) {
+            checked_aggregate_add(&mut total, observed_span_credit(span, &range)?)?;
+        }
+    }
+    let mut actual = i128::from(total);
+    for adjustment in crate::persistence::time_adjustments::adjustments_for_task(conn, task.task_id)? {
+        let Some(date) = adjustment.occurred_at.as_deref() else { return Ok(None); };
+        if parse_stored_timestamp("adjustment.occurred_at", date)? <= cutoff {
+            actual = actual.checked_add(adjustment.delta_seconds()).ok_or(ReportingError::AggregationOverflow)?;
+        }
+    }
+    if actual < 0 { return Ok(None); }
+    Ok(Some(u64::try_from(actual).map_err(|_| ReportingError::AggregationOverflow)?))
+}
+
 fn report_completed_tasks(
     conn: &Connection,
     range: &ReportRange,
@@ -765,8 +820,11 @@ fn report_completed_tasks(
     let rows = statement.query_map([], raw_completed_task_row)?;
     let mut result = Vec::new();
     for row in rows {
-        if let Some(decoded) = decode_completed_task_row(row?, validated)? {
+        if let Some(mut decoded) = decode_completed_task_row(row?, validated)? {
             if range.includes_list(Some(decoded.list_id)) {
+                if decoded.original_est_state == "known" && decoded.original_est_seconds.is_some() {
+                    decoded.accuracy_actual_seconds = accuracy_actual_at_completion(conn, &decoded)?;
+                }
                 result.push(decoded);
             }
         }
@@ -1895,6 +1953,7 @@ mod tests {
             original_est_state: if est_seconds.is_some() { "known" } else { "unestimated" }.into(),
             completed_at: completed_at.to_owned(),
             time_taken_seconds,
+            accuracy_actual_seconds: Some(time_taken_seconds),
             task_archived: false,
             list_archived: false,
         }
@@ -2899,6 +2958,21 @@ mod tests {
         assert_eq!(task.original_est_seconds, Some(900));
         assert_eq!(task.original_est_state, "known");
         assert_eq!(task.time_taken_seconds, 660);
+        assert_eq!(task.accuracy_actual_seconds, None); // undated correction
+    }
+
+    #[test]
+    fn planning_accuracy_ignores_work_after_completion() {
+        let mut conn = migrated();
+        let list = create_test_list(&mut conn, "Cutoff");
+        let task = create_test_task(&mut conn, list, "Original estimate", Some(100));
+        insert_session(&conn, Some(task), "work", T1, 100);
+        insert_session(&conn, Some(task), "work", T3, 300);
+        conn.execute("UPDATE tasks SET completed_at = ?1 WHERE id = ?2", params![T2, task.to_string()]).unwrap();
+        let report = report_history_snapshot(&conn, ReportRange { start_at: START.into(), end_at: END.into(), list_ids: vec![] }).unwrap();
+        assert_eq!(report.completed_tasks[0].time_taken_seconds, 400);
+        assert_eq!(report.completed_tasks[0].accuracy_actual_seconds, Some(100));
+        assert_eq!(planning_accuracy(&report.completed_tasks).unwrap().within_count, 1);
     }
 
     #[test]
