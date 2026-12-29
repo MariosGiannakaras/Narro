@@ -811,7 +811,7 @@ Do **not** analyze/fix findings opportunistically while the capture campaign is 
 - [x] P5a · List and folder form, hierarchy and Home. Source [a398a54b](https://github.com/MariosGiannakaras/Narro/commit/a398a54b05a79978a320b6aaa13e25a68426bd97) · regression definitions NOT RUN.
 - [ ] P2b · Shared filters, progress, visible positions and full-order drag.
 - [ ] P3 · Recurrence, Routines and Habits. Reuse the V10 scenario.
-- [ ] P5b · List actions, selective duplication and archive recovery.
+- [x] P5b · List actions, selective duplication and archive recovery. Source [aa86a99a](https://github.com/MariosGiannakaras/Narro/commit/aa86a99a2a3d8b6d48cf3a02be1d755ea60efcf3) · regression definitions NOT RUN.
 - [ ] P4 · Calendar, time blocks and workload on shared selections, occurrences and history.
 - [ ] P6 · Matrix and Quick Prioritize.
 - [ ] P7 · Reports, Habits analytics and comparisons. Independent of Matrix and the list menu.
