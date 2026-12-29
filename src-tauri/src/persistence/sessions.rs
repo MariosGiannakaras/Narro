@@ -613,7 +613,7 @@ pub(crate) fn create_manual_work_session_in_transaction(
  * This runs only after a successful closed-session CAS mutation. A rollback
  * covers both the history and the adjustment when any operation fails.
  */
-fn preserve_nonnegative_time_taken_after_history_mutation(
+pub(super) fn preserve_nonnegative_time_taken_after_history_mutation(
     conn: &Connection,
     session: &SessionRecord,
     now: &str,

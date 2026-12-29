@@ -6,7 +6,7 @@ use crate::persistence::sessions::{
     recent_closed_focus_breaks, SessionStoreError,
 };
 use crate::persistence::history_mutations::HistoryMutationError;
-use crate::persistence::history_undo::{create_with_undo, edit_with_undo, delete_with_undo, HistoryUndoError, HistoryUndoReceipt};
+use crate::persistence::history_undo::{create_with_undo, edit_with_undo, delete_with_undo, split_with_undo, move_with_undo, preview_history_move, HistoryMovePreview, HistoryUndoError, HistoryUndoReceipt};
 use crate::reporting::{
     report_history_snapshot_scoped, report_overview_scoped, ReportClassification, ReportCompletedTaskRow, ReportCompletionTiming,
     ReportCompletionTimingKind, ReportDailySeriesPoint, ReportDoneTaskInsight,
@@ -420,6 +420,7 @@ pub struct ReportTaskSessionsDetailPayload {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ReportSessionMutationPayload {
+    pub affected_task_ids: Option<Vec<String>>,
     pub id: String,
     pub task_id: Option<String>,
     pub kind: SessionKind,
@@ -702,6 +703,7 @@ impl From<TaskSessionsDetailProjection> for ReportTaskSessionsDetailPayload {
 impl From<SessionRecord> for ReportSessionMutationPayload {
     fn from(value: SessionRecord) -> Self {
         Self {
+            affected_task_ids: None,
             id: value.id.to_string(),
             task_id: value.task_id.map(|id| id.to_string()),
             kind: value.kind,
@@ -1239,10 +1241,12 @@ pub async fn get_session_history(app_handle: tauri::AppHandle, session_id: Strin
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HistoryUndoNotice {
+            task_ids: vec![],
     token: String,
     session_id: Option<String>,
     task_id: Option<String>,
     operation: &'static str,
+    task_ids: Vec<String>,
 }
 
 struct PublishedHistoryUndo {
@@ -1266,6 +1270,7 @@ fn publish_history_undo(slot: &mut Option<PublishedHistoryUndo>, receipt: Histor
         session_id: receipt.session_id().map(|id| id.to_string()),
         task_id: receipt.task_id().map(|id| id.to_string()),
         operation,
+        task_ids: receipt.affected_task_ids().into_iter().map(|id| id.to_string()).collect(),
     };
     *slot = Some(PublishedHistoryUndo { notice, receipt });
 }
@@ -1298,6 +1303,7 @@ fn map_history_undo_error(error: HistoryUndoError) -> CommandError {
         HistoryUndoError::Mutation(error) => map_history_mutation_error(error),
         HistoryUndoError::Changed => CommandError::new("HISTORY_UNDO_STALE", error.to_string()),
         HistoryUndoError::UnsafeRestore => CommandError::new("HISTORY_UNDO_CONFLICT", error.to_string()),
+        HistoryUndoError::InvalidOperation(_) => CommandError::new("HISTORY_INVALID_OPERATION", error.to_string()),
     }
 }
 
@@ -1450,6 +1456,63 @@ pub async fn delete_report_session(
         Ok(session.into())
     })
     .await
+}
+
+#[derive(Debug,Serialize)]
+#[serde(rename_all="camelCase")]
+pub struct HistoryMoveTarget { task_id:String, title:String, list_title:String }
+
+#[tauri::command(rename_all="camelCase")]
+pub async fn get_history_move_targets(app_handle:tauri::AppHandle)->CommandResult<Vec<HistoryMoveTarget>> {
+    crate::blocking_read::read("REPORT_READ_FAILED",move||{
+        let conn=app_database(&app_handle)?;
+        let failure=|error:rusqlite::Error|CommandError::new("REPORT_READ_FAILED",error.to_string());
+        let mut query=conn.prepare("SELECT t.id,t.title,l.title FROM tasks t JOIN lists l ON l.id=t.list_id
+            WHERE t.archived_at IS NULL AND l.archived_at IS NULL ORDER BY l.title COLLATE NOCASE,t.title COLLATE NOCASE,t.id").map_err(failure)?;
+        let rows=query.query_map([],|r|Ok(HistoryMoveTarget {task_id:r.get(0)?,title:r.get(1)?,list_title:r.get(2)?})).map_err(failure)?;
+        rows.collect::<Result<Vec<_>,_>>().map_err(failure)
+    }).await
+}
+
+#[tauri::command(rename_all="camelCase")]
+pub async fn preview_report_session_move(app_handle:tauri::AppHandle,session_id:String,expected_updated_at:String,destination_task_id:String)
+    ->CommandResult<HistoryMovePreview>
+{
+    let id=parse_session_id(&session_id)?;let destination=parse_task_id(&destination_task_id)?;
+    crate::blocking_read::read("REPORT_READ_FAILED",move||{
+        let conn=app_database(&app_handle)?;
+        preview_history_move(&conn,id,&expected_updated_at,destination).map_err(map_history_undo_error)
+    }).await
+}
+
+#[tauri::command(rename_all="camelCase")]
+pub async fn split_report_session(app_handle:tauri::AppHandle,session_id:String,expected_updated_at:String,split_at:String)
+    ->CommandResult<ReportSessionMutationPayload>
+{
+    let id=parse_session_id(&session_id)?;
+    run_manual_session_write(move||{
+        let registry=app_handle.state::<HistoryUndoRegistry>();let mut slot=lock_history_undo(&registry)?;
+        let mut conn=app_database(&app_handle)?;
+        let (session,receipt)=split_with_undo(&mut conn,id,&expected_updated_at,&split_at,&chrono::Utc::now().to_rfc3339()).map_err(map_history_undo_error)?;
+        let mut payload:ReportSessionMutationPayload=session.into();
+        payload.affected_task_ids=Some(receipt.affected_task_ids().into_iter().map(|id|id.to_string()).collect());
+        publish_history_undo(&mut slot,receipt,"split");drop(slot);invalidate_live_time_taken(&app_handle);Ok(payload)
+    }).await
+}
+
+#[tauri::command(rename_all="camelCase")]
+pub async fn move_report_session(app_handle:tauri::AppHandle,session_id:String,expected_updated_at:String,destination_task_id:String,
+    preview:HistoryMovePreview,confirm_floor:bool)->CommandResult<ReportSessionMutationPayload>
+{
+    let id=parse_session_id(&session_id)?;let destination=parse_task_id(&destination_task_id)?;
+    run_manual_session_write(move||{
+        let registry=app_handle.state::<HistoryUndoRegistry>();let mut slot=lock_history_undo(&registry)?;
+        let mut conn=app_database(&app_handle)?;
+        let (session,receipt)=move_with_undo(&mut conn,id,&expected_updated_at,destination,&preview,confirm_floor,&chrono::Utc::now().to_rfc3339()).map_err(map_history_undo_error)?;
+        let mut payload:ReportSessionMutationPayload=session.into();
+        payload.affected_task_ids=Some(receipt.affected_task_ids().into_iter().map(|id|id.to_string()).collect());
+        publish_history_undo(&mut slot,receipt,"move");drop(slot);invalidate_live_time_taken(&app_handle);Ok(payload)
+    }).await
 }
 
 fn invalidate_live_time_taken(app: &tauri::AppHandle) {
@@ -1820,6 +1883,7 @@ mod tests {
     #[test]
     fn report_payload_serializes_large_durations_losslessly_as_strings() {
         let payload = ReportSessionMutationPayload {
+            affected_task_ids: None,
             id: SessionId::generate().to_string(),
             task_id: Some(TaskId::generate().to_string()),
             kind: SessionKind::Work,

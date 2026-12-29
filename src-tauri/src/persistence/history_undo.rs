@@ -2,12 +2,12 @@
 //! The caller owns receipt publication and lifetime. No timer transition is
 //! invoked by Undo. Compare committed state again under the SQLite writer lock.
 use crate::domain::ids::{SessionId, TaskId};
-use crate::domain::sessions::SessionRecord;
+use crate::domain::sessions::{SessionKind, SessionRecord};
 use crate::persistence::history_mutations::{
     create_history_session_in_transaction, edit_history_session_in_transaction, ensure_no_overlap,
     uncertain_allocation, HistoryMutationError,
 };
-use crate::persistence::session_intervals::{interval_history, SessionIntervalHistory};
+use crate::persistence::session_intervals::{interval_history, SessionInterval, SessionIntervalHistory};
 use crate::persistence::sessions::{
     delete_closed_session_in_transaction, get_session, sessions_for_task, SessionStoreError,
 };
@@ -20,6 +20,7 @@ pub enum HistoryUndoError {
     Mutation(HistoryMutationError),
     Changed,
     UnsafeRestore,
+    InvalidOperation(&'static str),
 }
 impl std::fmt::Display for HistoryUndoError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -27,6 +28,7 @@ impl std::fmt::Display for HistoryUndoError {
             Self::Mutation(error) => write!(f, "{error}"),
             Self::Changed => f.write_str("History has changed. Refresh before editing again."),
             Self::UnsafeRestore => f.write_str("The previous history cannot be restored safely. Refresh its history."),
+            Self::InvalidOperation(message) => f.write_str(message),
         }
     }
 }
@@ -129,9 +131,14 @@ pub struct HistoryUndoReceipt {
     after: Option<SessionSnapshot>,
     task_before: Option<TaskSnapshot>,
     task_after: Option<TaskSnapshot>,
+    multi: Option<MultiHistoryUndo>,
 }
 impl HistoryUndoReceipt {
     pub fn session_id(&self) -> Option<SessionId> { self.id }
+    pub fn affected_task_ids(&self) -> Vec<TaskId> {
+        if let Some(multi) = &self.multi { return multi.tasks_before.iter().map(|task| task.id).collect(); }
+        self.task_id().into_iter().collect()
+    }
     pub fn task_id(&self) -> Option<TaskId> {
         self.task_before.as_ref().map(|task| task.id)
             .or_else(|| self.before.as_ref().or(self.after.as_ref()).and_then(|row| row.record.task_id))
@@ -156,7 +163,7 @@ impl HistoryUndoReceipt {
             return Err(HistoryUndoError::UnsafeRestore);
         }
         Ok(Some(Self {
-            id: None, committed_at: now.to_owned(), adjustment_context: Some(context),
+            multi: None, id: None, committed_at: now.to_owned(), adjustment_context: Some(context),
             before: None, after: None, task_before: Some(before), task_after: Some(after),
         }))
     }
@@ -166,6 +173,11 @@ impl HistoryUndoReceipt {
     /// chain unchanged. A new version invalidates old open editors.
     pub fn undo(&self, conn: &mut Connection, now: &str) -> Result<(), HistoryUndoError> {
         let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        if let Some(multi) = &self.multi {
+            multi.undo(&tx, now, &self.committed_at)?;
+            tx.commit()?;
+            return Ok(());
+        }
         if let Some(id) = self.id {
             if SessionSnapshot::read(&tx, id)? != self.after { return Err(HistoryUndoError::Changed); }
         }
@@ -335,6 +347,7 @@ pub fn create_with_undo(conn: &mut Connection, task_id: TaskId, start: &str, end
     let task_before = TaskSnapshot::read(&tx, Some(task_id))?;
     let session = create_history_session_in_transaction(&tx, task_id, start, end, seconds, now)?;
     let receipt = HistoryUndoReceipt {
+        multi: None,
         id: Some(session.id), committed_at: now.to_owned(), adjustment_context: None, before: None, after: SessionSnapshot::read(&tx, session.id)?,
         task_before, task_after: TaskSnapshot::read(&tx, Some(task_id))?,
     };
@@ -350,6 +363,7 @@ pub fn edit_with_undo(conn: &mut Connection, id: SessionId, expected: &str, star
     let task_before = TaskSnapshot::read(&tx, task_id)?;
     let session = edit_history_session_in_transaction(&tx, id, expected, start, end, seconds, replace_uncertain, now)?;
     let receipt = HistoryUndoReceipt {
+        multi: None,
         id: Some(id), committed_at: now.to_owned(), adjustment_context: None, before: Some(before), after: SessionSnapshot::read(&tx, id)?,
         task_before, task_after: TaskSnapshot::read(&tx, task_id)?,
     };
@@ -365,11 +379,235 @@ pub fn delete_with_undo(conn: &mut Connection, id: SessionId, expected: &str, no
     let task_before = TaskSnapshot::read(&tx, task_id)?;
     let session = delete_closed_session_in_transaction(&tx, id, expected, now)?;
     let receipt = HistoryUndoReceipt {
+        multi: None,
         id: Some(id), committed_at: now.to_owned(), adjustment_context: None, before: Some(before), after: None,
         task_before, task_after: TaskSnapshot::read(&tx, task_id)?,
     };
     tx.commit()?;
     Ok((session, receipt))
+}
+
+/// Multi-row receipts use the same one-use registry as ordinary history Undo.
+/// Both task ledgers and every affected session are checked before any write.
+#[derive(Debug)]
+struct MultiHistoryUndo {
+    before: SessionSnapshot,
+    after: Vec<SessionSnapshot>,
+    tasks_before: Vec<TaskSnapshot>,
+    tasks_after: Vec<TaskSnapshot>,
+    contexts_after: Vec<(TaskId, AdjustmentContext)>,
+}
+impl MultiHistoryUndo {
+    fn undo(&self, conn: &Connection, now: &str, committed_at: &str) -> Result<(), HistoryUndoError> {
+        let version = instant(now)?;
+        if version <= instant(committed_at)? { return Err(HistoryUndoError::UnsafeRestore); }
+        for snapshot in &self.after {
+            if SessionSnapshot::read(conn,snapshot.record.id)?.as_ref() != Some(snapshot)
+                || version <= instant(&snapshot.record.updated_at)? { return Err(HistoryUndoError::Changed); }
+        }
+        for task in &self.tasks_after {
+            if TaskSnapshot::read(conn,Some(task.id))?.as_ref() != Some(task) {
+                return Err(HistoryUndoError::Changed);
+            }
+        }
+        for (task,context) in &self.contexts_after {
+            if AdjustmentContext::read(conn,*task)? != *context { return Err(HistoryUndoError::Changed); }
+        }
+        // Split's new child must be removed before checking the original
+        // envelope. Any later conflicting interval rejects the whole inverse.
+        for snapshot in &self.after {
+            if snapshot.record.id != self.before.record.id && conn.execute(
+                "DELETE FROM sessions WHERE id=?1 AND ended_at IS NOT NULL", [snapshot.record.id.to_string()])? != 1 {
+                return Err(HistoryUndoError::Changed);
+            }
+        }
+        verify_restoration_bounds(conn,&self.before)?;
+        restore_session(conn,&self.before,true,now)?;
+        for (before,after) in self.tasks_before.iter().zip(&self.tasks_after) {
+            restore_adjustments(conn,before,after,None)?;
+        }
+        Ok(())
+    }
+}
+fn capture_tasks(conn:&Connection, ids:&[TaskId]) -> Result<Vec<TaskSnapshot>,HistoryUndoError> {
+    ids.iter().map(|id| TaskSnapshot::read(conn,Some(*id))?.ok_or(HistoryUndoError::Changed)).collect()
+}
+fn multi_receipt(conn:&Connection, before:SessionSnapshot, after_ids:&[SessionId], tasks_before:Vec<TaskSnapshot>, now:&str)
+    -> Result<HistoryUndoReceipt,HistoryUndoError>
+{
+    let ids:Vec<_> = tasks_before.iter().map(|task|task.id).collect();
+    let tasks_after = capture_tasks(conn,&ids)?;
+    let contexts_after = ids.iter().map(|id| Ok((*id,AdjustmentContext::read(conn,*id)?))).collect::<Result<Vec<_>,HistoryUndoError>>()?;
+    let after = after_ids.iter().map(|id| SessionSnapshot::read(conn,*id)?.ok_or(HistoryUndoError::Changed)).collect::<Result<Vec<_>,_>>()?;
+    Ok(HistoryUndoReceipt {
+        id:Some(before.record.id), committed_at:now.into(), adjustment_context:None,
+        before:Some(before.clone()), after:None, task_before:None,task_after:None,
+        multi:Some(MultiHistoryUndo {before,after,tasks_before,tasks_after,contexts_after}),
+    })
+}
+fn checked_closed(conn:&Connection,id:SessionId,expected:&str,now:&str) -> Result<SessionSnapshot,HistoryUndoError> {
+    let before=SessionSnapshot::read(conn,id)?.ok_or(SessionStoreError::NotFound(id))?;
+    if before.record.is_open() { return Err(SessionStoreError::OpenSessionMutation(id).into()); }
+    if before.record.updated_at != expected || instant(now)? <= instant(&before.record.updated_at)? {
+        return Err(HistoryUndoError::Changed);
+    }
+    Ok(before)
+}
+fn nanos(value:DateTime<FixedOffset>)->i128 {
+    i128::from(value.timestamp())*1_000_000_000+i128::from(value.timestamp_subsec_nanos())
+}
+fn scaled_part(total:u64,part:i128,length:i128)->Result<u64,HistoryUndoError>{
+    u64::try_from(i128::from(total).checked_mul(part).ok_or(HistoryUndoError::UnsafeRestore)?/length)
+        .map_err(|_|HistoryUndoError::UnsafeRestore)
+}
+fn split_snapshots(before:&SessionSnapshot,cut:&str)->Result<(SessionSnapshot,SessionSnapshot),HistoryUndoError>{
+    if uncertain_allocation(&before.history) {
+        return Err(HistoryUndoError::InvalidOperation("Cannot split unknown time placement. Review and explicitly resolve its history first."));
+    }
+    let cut_instant=instant(cut)?;
+    let start=instant(&before.record.started_at)?;
+    let end=instant(before.record.ended_at.as_deref().ok_or(HistoryUndoError::UnsafeRestore)?)?;
+    if cut_instant<=start || cut_instant>=end { return Err(HistoryUndoError::InvalidOperation("Choose a split strictly inside the session.")); }
+    let mut left=before.clone(); let mut right=before.clone();
+    left.record.ended_at=Some(cut.into());right.record.started_at=cut.into();
+    right.record.id=SessionId::generate();right.boundary_effect=None;
+    left.history.intervals.clear(); right.history.intervals.clear();
+    let mut previous_end=start;
+    for span in &before.history.intervals {
+        if !span.observed { return Err(HistoryUndoError::InvalidOperation("Cannot split uncertain historical intervals.")); }
+        let a=instant(span.started_at.as_deref().ok_or(HistoryUndoError::UnsafeRestore)?)?;
+        let b=instant(span.ended_at.as_deref().ok_or(HistoryUndoError::UnsafeRestore)?)?;
+        if a<previous_end || b<=a || b>end { return Err(HistoryUndoError::UnsafeRestore); }
+        previous_end=b;
+        if b<=cut_instant { left.history.intervals.push(span.clone()); }
+        else if a>=cut_instant { right.history.intervals.push(span.clone()); }
+        else {
+            let length=nanos(b)-nanos(a);let part=nanos(cut_instant)-nanos(a);
+            let seconds=scaled_part(span.credited_seconds,part,length)?;
+            let elapsed=span.elapsed_ms.ok_or(HistoryUndoError::UnsafeRestore)?;
+            let elapsed_left=scaled_part(elapsed,part,length)?;
+            if elapsed_left==0 || elapsed_left==elapsed {return Err(HistoryUndoError::InvalidOperation("Split is too close to an observed interval boundary."));}
+            left.history.intervals.push(SessionInterval { ended_at:Some(cut.into()),credited_seconds:seconds,
+                elapsed_ms:Some(elapsed_left),..span.clone() });
+            right.history.intervals.push(SessionInterval { started_at:Some(cut.into()),credited_seconds:span.credited_seconds-seconds,
+                elapsed_ms:Some(elapsed-elapsed_left),..span.clone() });
+        }
+    }
+    let total=|history:&SessionIntervalHistory|history.intervals.iter().try_fold(0u64,|sum,span|
+        sum.checked_add(span.credited_seconds).ok_or(HistoryUndoError::UnsafeRestore));
+    left.record.duration_seconds=total(&left.history)?;
+    right.record.duration_seconds=total(&right.history)?;
+    if left.record.duration_seconds==0 || right.record.duration_seconds==0
+        || left.record.duration_seconds.checked_add(right.record.duration_seconds)!=Some(before.record.duration_seconds) {
+        return Err(HistoryUndoError::InvalidOperation("Each part must retain at least one credited second."));
+    }
+    Ok((left,right))
+}
+
+pub fn split_with_undo(conn:&mut Connection,id:SessionId,expected:&str,cut:&str,now:&str)
+    ->Result<(SessionRecord,HistoryUndoReceipt),HistoryUndoError>
+{
+    let tx=conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let before=checked_closed(&tx,id,expected,now)?;
+    let tasks=capture_tasks(&tx,&before.record.task_id.into_iter().collect::<Vec<_>>())?;
+    if tasks.iter().any(|task|task.sessions.iter().any(|row|row.is_open())) {
+        return Err(HistoryUndoError::InvalidOperation("Stop the task's active session before splitting its history."));
+    }
+    let (left,right)=split_snapshots(&before,cut)?;
+    verify_restoration_bounds(&tx,&before)?;
+    restore_session(&tx,&left,true,now)?;
+    restore_session(&tx,&right,false,now)?;
+    let result=get_session(&tx,id)?;
+    let receipt=multi_receipt(&tx,before,&[id,right.record.id],tasks,now)?;
+    tx.commit()?;
+    Ok((result,receipt))
+}
+
+#[derive(Debug,Clone,PartialEq,Eq,serde::Serialize,serde::Deserialize)]
+#[serde(rename_all="camelCase")]
+pub struct HistoryMovePreview {
+    pub session_id:String,
+    pub expected_updated_at:String,
+    pub source_task_id:String,
+    pub destination_task_id:String,
+    pub source_task_version:String,
+    pub destination_task_version:String,
+    pub source_before_seconds:String,
+    pub source_after_seconds:String,
+    pub destination_before_seconds:String,
+    pub destination_after_seconds:String,
+    pub source_balance_seconds:String,
+    pub destination_balance_seconds:String,
+    pub floor_delta_seconds:String,
+}
+fn task_work(task:&TaskSnapshot)->Result<i64,HistoryUndoError>{
+    if task.sessions.iter().any(|row|row.is_open()){
+        return Err(HistoryUndoError::InvalidOperation("Stop active sessions on both tasks before moving history."));
+    }
+    task.sessions.iter().filter(|row|row.kind==SessionKind::Work).try_fold(0i64,|sum,row|
+        sum.checked_add(i64::try_from(row.duration_seconds).map_err(|_|HistoryUndoError::UnsafeRestore)?)
+            .ok_or(HistoryUndoError::UnsafeRestore))
+}
+fn preview_move(conn:&Connection,before:&SessionSnapshot,destination:TaskId)->Result<(HistoryMovePreview,Vec<TaskSnapshot>),HistoryUndoError>{
+    let source=before.record.task_id.ok_or(HistoryUndoError::InvalidOperation("Only work sessions can move to another task."))?;
+    if before.record.kind!=SessionKind::Work || before.record.is_open() || source==destination || before.record.duration_seconds==0 {
+        return Err(HistoryUndoError::InvalidOperation("Choose a different destination for a closed work session."));
+    }
+    let source_context=AdjustmentContext::read(conn,source)?;
+    let dest_context=AdjustmentContext::read(conn,destination)?;
+    if dest_context.task_archived.is_some() || dest_context.list_archived.is_some() {
+        return Err(HistoryUndoError::InvalidOperation("The destination task or list is archived."));
+    }
+    let tasks=capture_tasks(conn,&[source,destination])?;
+    let a=task_work(&tasks[0])?;let b=task_work(&tasks[1])?;
+    let seconds=i64::try_from(before.record.duration_seconds).map_err(|_|HistoryUndoError::UnsafeRestore)?;
+    let a_balance=tasks[0].balance();let b_balance=tasks[1].balance();
+    let checked=|x:i64,y:i64|x.checked_add(y).ok_or(HistoryUndoError::UnsafeRestore);
+    let a_before=checked(a,a_balance)?;let b_before=checked(b,b_balance)?;
+    if a_before<0 || b_before<0 { return Err(HistoryUndoError::UnsafeRestore); }
+    let a_raw=a.checked_sub(seconds).filter(|n|*n>=0).ok_or(HistoryUndoError::UnsafeRestore)?;
+    let a_after=checked(a_raw,a_balance)?;
+    let b_after=checked(checked(b,seconds)?,b_balance)?;
+    Ok((HistoryMovePreview {
+        session_id:before.record.id.to_string(),expected_updated_at:before.record.updated_at.clone(),
+        source_task_id:source.to_string(),destination_task_id:destination.to_string(),
+        source_task_version:source_context.task_version,destination_task_version:dest_context.task_version,
+        source_before_seconds:a_before.to_string(),source_after_seconds:a_after.max(0).to_string(),
+        destination_before_seconds:b_before.to_string(),destination_after_seconds:b_after.to_string(),
+        source_balance_seconds:a_balance.to_string(),destination_balance_seconds:b_balance.to_string(),
+        floor_delta_seconds:(-i128::from(a_after.min(0))).to_string(),
+    },tasks))
+}
+pub fn preview_history_move(conn:&Connection,id:SessionId,expected:&str,destination:TaskId)
+    ->Result<HistoryMovePreview,HistoryUndoError>
+{
+    let tx=conn.unchecked_transaction()?;
+    let before=SessionSnapshot::read(&tx,id)?.ok_or(SessionStoreError::NotFound(id))?;
+    if before.record.updated_at!=expected {return Err(HistoryUndoError::Changed);}
+    let (preview,_)=preview_move(&tx,&before,destination)?;
+    tx.commit()?;Ok(preview)
+}
+pub fn move_with_undo(conn:&mut Connection,id:SessionId,expected:&str,destination:TaskId,
+    expected_preview:&HistoryMovePreview,confirm_floor:bool,now:&str)->Result<(SessionRecord,HistoryUndoReceipt),HistoryUndoError>
+{
+    let tx=conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let before=checked_closed(&tx,id,expected,now)?;
+    let (preview,tasks)=preview_move(&tx,&before,destination)?;
+    if &preview!=expected_preview {return Err(HistoryUndoError::Changed);}
+    if preview.floor_delta_seconds!="0" && !confirm_floor {
+        return Err(HistoryUndoError::InvalidOperation("Confirm the displayed source adjustment before moving."));
+    }
+    verify_restoration_bounds(&tx,&before)?;
+    if tx.execute("UPDATE sessions SET task_id=?2,updated_at=?3 WHERE id=?1 AND ended_at IS NOT NULL AND updated_at=?4",
+        params![id.to_string(),destination.to_string(),now,expected])?!=1 {return Err(HistoryUndoError::Changed);}
+    // The existing floor writer annotates the exact appended event. It is
+    // called only after the user has confirmed its recomputed preview.
+    if preview.floor_delta_seconds!="0" {
+        super::sessions::preserve_nonnegative_time_taken_after_history_mutation(&tx,&before.record,now)?;
+    }
+    let result=get_session(&tx,id)?;
+    let receipt=multi_receipt(&tx,before,&[id],tasks,now)?;
+    tx.commit()?;Ok((result,receipt))
 }
 
 #[cfg(test)]
@@ -394,6 +632,56 @@ mod tests {
             list_id: list.id, title: title.into(), manual_lane: PlanningLane::Today, est_seconds: Some(60),
         }, T0).unwrap().id;
         let a = task("A"); let b = task("B"); (conn, a, b)
+    }
+
+    #[test]
+    fn split_and_move_preserve_110_seconds_and_undo_both_ledgers() {
+        let (mut conn,a,b)=fixture();
+        let start=T0;let cut="2026-09-04T10:00:35Z";let end="2026-09-04T10:01:50Z";
+        let original=create_history_session(&mut conn,a,start,end,110,T2).unwrap();
+        let (left,split)=split_with_undo(&mut conn,original.id,&original.updated_at,cut,T3).unwrap();
+        let rows=sessions_for_task(&conn,a).unwrap();
+        assert_eq!(rows.len(),2);assert_eq!(left.duration_seconds,35);
+        let right=rows.iter().find(|row|row.id!=left.id).unwrap().clone();
+        assert_eq!(right.duration_seconds,75);
+        assert_eq!(interval_history(&conn,&right).unwrap().original_source,"manual");
+        assert_eq!(interval_history(&conn,&left).unwrap().intervals[0].credited_seconds,35);
+        let preview=preview_history_move(&conn,right.id,&right.updated_at,b).unwrap();
+        let (moved,receipt)=move_with_undo(&mut conn,right.id,&right.updated_at,b,&preview,false,T4).unwrap();
+        assert_eq!(moved.id,right.id);assert_eq!(moved.task_id,Some(b));
+        assert_eq!(sessions_for_task(&conn,a).unwrap()[0].duration_seconds,35);
+        assert_eq!(sessions_for_task(&conn,b).unwrap()[0].duration_seconds,75);
+        assert!(split.undo(&mut conn,T5).is_err(),"new move conflicts with old split receipt");
+        receipt.undo(&mut conn,T5).unwrap();
+        assert_eq!(sessions_for_task(&conn,a).unwrap().iter().map(|row|row.duration_seconds).sum::<u64>(),110);
+        assert!(sessions_for_task(&conn,b).unwrap().is_empty());
+    }
+    #[test]
+    fn split_inverse_and_move_floor_confirmation_and_atomic_failure() {
+        let (mut conn,a,b)=fixture();
+        let original=create_history_session(&mut conn,a,T0,T2,120,T2).unwrap();
+        let (_,split)=split_with_undo(&mut conn,original.id,&original.updated_at,T1,T3).unwrap();
+        split.undo(&mut conn,T4).unwrap();
+        let restored=get_session(&conn,original.id).unwrap();
+        assert_eq!(restored.duration_seconds,120);
+        assert_eq!(sessions_for_task(&conn,a).unwrap().len(),1);
+        conn.execute("UPDATE tasks SET manual_time_adjustment_seconds=-90 WHERE id=?1",[a.to_string()]).unwrap();
+        let prior=adjustments_for_task(&conn,a).unwrap();
+        let preview=preview_history_move(&conn,restored.id,&restored.updated_at,b).unwrap();
+        assert_eq!(preview.floor_delta_seconds,"90");
+        assert_eq!(preview.source_after_seconds,"0");
+        assert!(move_with_undo(&mut conn,restored.id,&restored.updated_at,b,&preview,false,T5).is_err());
+        assert_eq!(get_session(&conn,restored.id).unwrap().task_id,Some(a));
+        // Fail the second effect after the move row has been updated.
+        conn.execute_batch("CREATE TRIGGER reject_floor BEFORE UPDATE OF manual_time_adjustment_seconds ON tasks BEGIN SELECT RAISE(ABORT,'test failure'); END;").unwrap();
+        assert!(move_with_undo(&mut conn,restored.id,&restored.updated_at,b,&preview,true,T5).is_err());
+        assert_eq!(get_session(&conn,restored.id).unwrap(),restored);
+        assert_eq!(adjustments_for_task(&conn,a).unwrap(),prior);
+        conn.execute_batch("DROP TRIGGER reject_floor").unwrap();
+        let (_,receipt)=move_with_undo(&mut conn,restored.id,&restored.updated_at,b,&preview,true,T5).unwrap();
+        receipt.undo(&mut conn,"2026-09-04T10:06:00Z").unwrap();
+        assert_eq!(adjustments_for_task(&conn,a).unwrap(),prior);
+        assert_eq!(get_session(&conn,restored.id).unwrap().task_id,Some(a));
     }
 
     #[test]
