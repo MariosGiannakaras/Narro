@@ -48,6 +48,8 @@ export async function validateReportPrintLayout() {
       || !accuracy.textContent?.includes('5 eligible')) {
       throw new Error('Print layout dropped Planning Accuracy or its sample.');
     }
+    const habits = document.querySelector<HTMLElement>('[data-report-habits="true"]');
+    if (!habits || habits.getBoundingClientRect().height <= 0 || !habits.textContent?.includes('75.0%')) throw new Error('Print layout dropped Habits.');
     const planned = document.querySelector<HTMLElement>('[data-report-planned-actual="true"]');
     if (!planned || planned.getBoundingClientRect().height <= 0 || !planned.textContent?.includes("−7090 s")) {
       throw new Error("Print layout dropped Planned vs Actual.");

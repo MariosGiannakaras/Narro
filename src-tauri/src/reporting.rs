@@ -326,6 +326,7 @@ fn focus_patterns(attribution: &ReportPeriodAttribution) -> Result<ReportFocusPa
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ReportOverview {
+    pub habits: Vec<ReportHabitAnalytics>,
     pub comparison: Option<ReportPeriodComparison>,
     pub planned_actual: Vec<ReportPlannedActualDay>,
     pub activity_calendar: Option<ReportActivityCalendar>,
@@ -1246,6 +1247,7 @@ pub fn overview_from_history(
         .ok_or(ReportingError::AggregationOverflow)?;
 
     Ok(ReportOverview {
+        habits: Vec::new(),
         comparison: None,
         planned_actual: Vec::new(),
         activity_calendar: None,
@@ -1555,6 +1557,139 @@ fn compare_periods(current: &ReportHistorySnapshot, previous: &ReportHistorySnap
     })
 }
 
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+struct HabitCounts { completed: u64, scheduled: u64 }
+impl HabitCounts {
+    fn add(&mut self, completed: bool) -> Result<(), ReportingError> {
+        checked_aggregate_add(&mut self.scheduled, 1)?;
+        if completed { checked_aggregate_add(&mut self.completed, 1)?; }
+        Ok(())
+    }
+    fn merge(&mut self, other: &Self) -> Result<(), ReportingError> {
+        checked_aggregate_add(&mut self.completed, other.completed)?;
+        checked_aggregate_add(&mut self.scheduled, other.scheduled)
+    }
+}
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReportHabitBucket {
+    pub key: String,
+    pub completed: String,
+    pub scheduled: String,
+}
+fn habit_bucket(key: String, counts: HabitCounts) -> ReportHabitBucket {
+    ReportHabitBucket { key, completed: counts.completed.to_string(), scheduled: counts.scheduled.to_string() }
+}
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReportHabitAnalytics {
+    pub id: String,
+    pub name: String,
+    pub list_title: String,
+    pub retired: bool,
+    pub completed: String,
+    pub scheduled: String,
+    pub consistency_percent: Option<f64>,
+    pub current_streak: String,
+    pub longest_streak: String,
+    pub recorded_work_seconds: String,
+    pub days: Vec<ReportHabitBucket>,
+    pub weeks: Vec<ReportHabitBucket>,
+    pub months: Vec<ReportHabitBucket>,
+}
+struct HabitAggregate {
+    name: String,
+    list_title: String,
+    retired: bool,
+    days: BTreeMap<String, HabitCounts>,
+    work: u64,
+}
+fn habit_analytics(conn: &Connection, history: &ReportHistorySnapshot, daily: &[ReportDailySeriesPoint])
+    -> Result<Vec<ReportHabitAnalytics>, ReportingError>
+{
+    let (Some(first), Some(last)) = (daily.first(), daily.last()) else { return Ok(vec![]); };
+    // Persisted original slots, including retired and paused rules. Read only:
+    // neither missing schedule days nor future periods are manufactured.
+    let mut statement = conn.prepare(
+        "SELECT h.id,h.name,h.list_id,l.title,h.deleted,p.day,p.target,p.checked,p.unit,p.task_id,
+                COALESCE((SELECT SUM(s.duration_seconds) FROM sessions s
+                          WHERE s.task_id=p.task_id AND s.kind='work'),0)
+         FROM habits h JOIN lists l ON l.id=h.list_id
+         LEFT JOIN habit_periods p ON p.habit_id=h.id ORDER BY h.id,p.day,p.slot"
+    )?;
+    let mut rows = statement.query([])?;
+    let mut habits = BTreeMap::<String, HabitAggregate>::new();
+    let mut task_to_habit = HashMap::<TaskId, String>::new();
+    while let Some(row) = rows.next()? {
+        let list = parse_list_id(row.get(2)?)?;
+        if !history.range.includes_list(Some(list)) { continue; }
+        let id: String = row.get(0)?;
+        let name = row.get(1)?;
+        let list_title = row.get(3)?;
+        let retired = row.get(4)?;
+        let habit = habits.entry(id.clone()).or_insert(HabitAggregate {
+            name, list_title, retired, days: BTreeMap::new(), work: 0,
+        });
+        if let Some(task) = row.get::<_,Option<String>>(9)? {
+            task_to_habit.insert(parse_task_id("habit.task_id", task)?, id);
+        }
+        let Some(day) = row.get::<_,Option<String>>(5)? else { continue; };
+        if day > last.local_date { continue; }
+        let target: i64 = row.get(6)?;
+        let checked: i64 = row.get(7)?;
+        let unit: String = row.get(8)?;
+        let work: i64 = row.get(10)?;
+        let progress = if unit == "seconds" { checked.max(work) } else { checked };
+        habit.days.entry(day).or_default().add(progress >= target)?;
+    }
+    // Real session credit in the selected instant range, not a goal, manual
+    // check-in or lifetime balance. Each original session belongs to one habit.
+    for (session, credit) in history.period_session_rows()? {
+        if session.kind != SessionKind::Work { continue; }
+        if let Some(habit) = session.task_id.and_then(|id| task_to_habit.get(&id)).and_then(|id| habits.get_mut(id)) {
+            checked_aggregate_add(&mut habit.work, credit.observed_seconds)?;
+            checked_aggregate_add(&mut habit.work, credit.unallocated_seconds)?;
+        }
+    }
+    let mut output = Vec::new();
+    for (id, habit) in habits {
+        let mut current = 0u64;
+        let mut longest = 0u64;
+        let mut total = HabitCounts::default();
+        let mut days = Vec::new();
+        let mut weeks = BTreeMap::<String,HabitCounts>::new();
+        let mut months = BTreeMap::<String,HabitCounts>::new();
+        for (day, counts) in habit.days {
+            // Streak is consecutive scheduled days fully completed through
+            // the selected end; unscheduled days do not break it.
+            if counts.completed == counts.scheduled {
+                checked_aggregate_add(&mut current, 1)?;
+                longest = longest.max(current);
+            } else { current = 0; }
+            if day < first.local_date { continue; }
+            let date: NaiveDate = day.parse().map_err(|_| ReportingError::TimezoneConversionFailed(day.clone()))?;
+            let monday = date.checked_sub_signed(chrono::Duration::days(i64::from(date.weekday().num_days_from_monday())))
+                .ok_or(ReportingError::DailySeriesRangeTooLong)?;
+            weeks.entry(monday.to_string()).or_default().merge(&counts)?;
+            months.entry(day.chars().take(7).collect()).or_default().merge(&counts)?;
+            total.merge(&counts)?;
+            days.push(habit_bucket(day, counts));
+        }
+        if habit.retired && total.scheduled == 0 && habit.work == 0 { continue; }
+        output.push(ReportHabitAnalytics {
+            id, name: habit.name, list_title: habit.list_title, retired: habit.retired,
+            completed: total.completed.to_string(), scheduled: total.scheduled.to_string(),
+            consistency_percent: ratio(total.completed, total.scheduled).map(|p| p*100.0),
+            current_streak: current.to_string(), longest_streak: longest.to_string(),
+            recorded_work_seconds: habit.work.to_string(), days,
+            weeks: weeks.into_iter().map(|(key,value)| habit_bucket(key,value)).collect(),
+            months: months.into_iter().map(|(key,value)| habit_bucket(key,value)).collect(),
+        });
+    }
+    output.sort_by(|a,b| a.name.to_lowercase().cmp(&b.name.to_lowercase()).then(a.id.cmp(&b.id)));
+    Ok(output)
+}
+
 pub fn report_overview(
     conn: &Connection,
     range: ReportRange,
@@ -1568,6 +1703,7 @@ pub fn report_overview(
     overview.planned_actual = planned_actual(&tx, &history.range, display_timezone, &overview.daily_series)?;
     let previous = read_report_history(&tx, previous_report_range(&history.range, display_timezone)?)?;
     overview.comparison = Some(compare_periods(&history, &previous)?);
+    overview.habits = habit_analytics(&tx, &history, &overview.daily_series)?;
     tx.commit()?;
     Ok(overview)
 }
@@ -2242,6 +2378,39 @@ mod tests {
         assert_eq!(sessions.rows[0].period_seconds, Some(10));
         assert_eq!(sessions.adjustments.len(), 1);
         assert!(!history.time_basis.sessions.iter().any(|row| row.session.id == zero.id));
+    }
+
+    #[test]
+    fn habit_analytics_uses_original_slots_and_real_time_with_scheduled_day_streaks() {
+        let mut conn = migrated();
+        let list = create_test_list(&mut conn, "Habit report");
+        let task = create_test_task(&mut conn, list, "Timer habit", None);
+        conn.execute("INSERT INTO habits(id,list_id,name,config,deleted,next_day) VALUES('habit',?1,'Read','{}',1,'2026-09-30')", [list.to_string()]).unwrap();
+        for (day,slot,target,checked,unit,task_id) in [
+            ("2026-09-21","",1,1,"count",None),
+            ("2026-09-23","",1,0,"count",None),
+            ("2026-09-25","",1,1,"count",None),
+            ("2026-09-28","09:00",60,0,"seconds",Some(task.to_string())),
+            ("2026-09-28","10:00",1,1,"count",None),
+        ] {
+            conn.execute("INSERT INTO habit_periods(habit_id,day,slot,timezone,name,label,unit,target,timer,in_focus,on_calendar,task_id,checked)
+                VALUES('habit',?1,?2,'UTC','Original','',''||?5,?3,1,0,0,?6,?4)",
+                rusqlite::params![day,slot,target,checked,unit,task_id]).unwrap();
+        }
+        crate::persistence::sessions::create_manual_work_session(&mut conn, task, "2026-09-28T09:00:00Z",
+            "2026-09-28T09:01:00Z",60,T2).unwrap();
+        let report = report_overview(&conn, ReportRange { start_at:"2026-09-25T00:00:00Z".into(),
+            end_at:"2026-09-30T00:00:00Z".into(),list_ids:vec![list] }, "UTC").unwrap();
+        let habit = &report.habits[0];
+        assert_eq!(habit.completed,"3");
+        assert_eq!(habit.scheduled,"3");
+        assert_eq!(habit.consistency_percent,Some(100.0));
+        assert_eq!(habit.current_streak,"2");
+        assert_eq!(habit.longest_streak,"2");
+        assert_eq!(habit.recorded_work_seconds,"60");
+        assert_eq!(habit.weeks.len(),2);
+        assert_eq!(habit.months.len(),1);
+        assert!(habit.retired);
     }
 
     #[test]

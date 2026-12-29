@@ -187,7 +187,15 @@ export type ReportPeriodComparison = {
   meanSessionDeltaSeconds: number | null;
   accuracyDeltaPp: number | null;
 };
+export type ReportHabitBucket = { key: string; completed: string; scheduled: string };
+export type ReportHabitAnalytics = {
+  id: string; name: string; listTitle: string; retired: boolean;
+  completed: string; scheduled: string; consistencyPercent: number | null;
+  currentStreak: string; longestStreak: string; recordedWorkSeconds: string;
+  days: ReportHabitBucket[]; weeks: ReportHabitBucket[]; months: ReportHabitBucket[];
+};
 export type ReportOverview = {
+  habits?: ReportHabitAnalytics[];
   comparison?: ReportPeriodComparison | null;
   plannedActual?: ReportPlannedActualDay[];
   activityCalendar?: ReportActivityCalendar | null;

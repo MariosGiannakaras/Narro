@@ -359,6 +359,7 @@ impl From<crate::reporting::ReportPlannedActualDay> for ReportPlannedActualDayPa
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ReportOverviewPayload {
+    pub habits: Vec<crate::reporting::ReportHabitAnalytics>,
     pub comparison: Option<crate::reporting::ReportPeriodComparison>,
     pub planned_actual: Vec<ReportPlannedActualDayPayload>,
     pub activity_calendar: Option<ReportActivityCalendarPayload>,
@@ -627,6 +628,7 @@ impl From<ReportPunctualitySummary> for ReportPunctualitySummaryPayload {
 impl From<ReportOverview> for ReportOverviewPayload {
     fn from(value: ReportOverview) -> Self {
         Self {
+            habits: value.habits,
             comparison: value.comparison,
             planned_actual: value.planned_actual.into_iter().map(Into::into).collect(),
             activity_calendar: value.activity_calendar.map(Into::into),

@@ -47,6 +47,13 @@ const pdfDayCount = Number(params.get("pdfDays"));
 const canonicalFixture = params.get("period") === "canonical";
 const fixtureCredit = { observedWorkSeconds: "110", unallocatedWorkSeconds: "20",
   adjustmentSeconds: "-15", correctedWorkSeconds: "115", observedBreakSeconds: "30", unallocatedBreakSeconds: "0" };
+const fixtureHabits = [{
+  id: "read", name: "Read", listTitle: "Study", retired: false, completed: "3", scheduled: "4",
+  consistencyPercent: 75, currentStreak: "2", longestStreak: "3", recordedWorkSeconds: "110",
+  days: [{ key: "2026-09-29", completed: "1", scheduled: "2" }, { key: "2026-09-30", completed: "2", scheduled: "2" }],
+  weeks: [{ key: "2026-09-28", completed: "3", scheduled: "4" }],
+  months: [{ key: "2026-09", completed: "3", scheduled: "4" }],
+}];
 const fixtureComparison = {
   previousStartAt: "2026-09-28T00:00:00Z", previousEndAt: "2026-09-30T00:00:00Z",
   current: { correctedWorkSeconds: "115", completedTasks: "2", meanObservedSessionSeconds: 55, observedSessionCount: "2", accuracyPercent: 75, accuracyEligibleCount: "4" },
@@ -513,6 +520,7 @@ flushSync(() => {
         activityCalendar={canonicalFixture || [8, 31, 61, 91].includes(pdfDayCount) ? fixtureActivity : undefined}
         plannedActual={canonicalFixture || [8, 31, 61, 91].includes(pdfDayCount) ? fixturePlannedActual : undefined}
         comparison={canonicalFixture || [8, 31, 61, 91].includes(pdfDayCount) ? fixtureComparison : undefined}
+        habits={canonicalFixture || [8, 31, 61, 91].includes(pdfDayCount) ? fixtureHabits : undefined}
         onOpenActivityDay={date => { document.documentElement.dataset.reportActivitySelectedDay = date; }}
         planningAccuracy={mode === "overview" && new URLSearchParams(location.search).get("accuracy") === "empty"
           ? { earlyCount: "0", withinCount: "0", lateCount: "0", eligibleCount: "0", excludedCount: "2" }
@@ -550,11 +558,18 @@ const markReady = () => {
     const accounting = document.querySelector<HTMLElement>('[data-report-period-credit="true"]');
     requireFixture(accounting?.textContent?.includes("115 s") && accounting.textContent.includes("−15 s")
       && accounting.textContent.includes("20 s"), "Canonical period credit is missing from report.");
+    if (mode.startsWith("sessions-")) {
+      const toggle = document.querySelector('[data-report-show-breaks]');
+      requireFixture(toggle?.getAttribute('aria-pressed') === String(params.get("breaks") !== "hidden"), "Show Breaks positive state mismatch.");
+    }
     if (mode.startsWith("sessions-") && params.get("breaks") === "hidden") {
       requireFixture(!accounting?.textContent?.includes("Observed breaks"), "Hidden Break accounting is visible.");
     }
     const patterns = document.querySelector<HTMLElement>('[data-report-focus-patterns="true"]');
     if (!mode.startsWith("sessions-")) {
+      const habits = document.querySelector('[data-report-habits="true"]');
+      requireFixture(habits?.textContent?.includes("75.0%") && habits.textContent.includes("110 s")
+        && habits.querySelectorAll('[data-report-habit-day]').length === 2, "Habit consistency, time or calendar missing.");
       const compare = document.querySelector<HTMLInputElement>('[data-report-compare-toggle]');
       requireFixture(compare, "Period comparison toggle missing.");
       flushSync(() => compare!.click());

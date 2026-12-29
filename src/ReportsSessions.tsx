@@ -120,7 +120,7 @@ function sessionRowView(
     durationLabel: exact ? formatExactDuration(displayedSeconds) : formatReportDuration(displayedSeconds),
     durationDetail: !exact && row.periodSeconds != null && row.periodSeconds !== session.durationSeconds
       ? `${formatExactDuration(row.periodSeconds)} in period / ${formatExactDuration(session.durationSeconds)} full session`
-      : undefined,
+      : !exact ? formatExactDuration(displayedSeconds) : undefined,
     unallocatedDetail: !exact && row.unallocatedPeriodSeconds && row.unallocatedPeriodSeconds !== "0"
       ? `${formatExactDuration(row.unallocatedPeriodSeconds)} unknown time placement` : undefined,
     updatedAt: session.updatedAt,
