@@ -42,7 +42,7 @@ function harness(snapshot, settled, fixtureMode = false) {
     ...flags, preferences: { snapshot, settled }, task, target: { kind: "all" },
     beginMutation: (kind) => { assert.equal(kind, "done"); log.begins++; return true; },
     finishMutation: (kind) => { assert.equal(kind, "done"); log.finished++; },
-    getListBoardSnapshot: async () => { log.read++; return board; },
+    getFocusBoardSnapshot: async () => { log.read++; return board; },
     snapshotTimerSession: async () => native,
     assertExpectedLiveTask: (payload, id) => assert.equal(payload.runtime.timer.task_id, id),
     nextEligibleTask: () => null,

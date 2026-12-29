@@ -126,11 +126,16 @@ function subtasks({ refresh } = {}) {
   const panel = { loading: false, error: null, pending: false, snapshot: { mutable: true } };
   const ctx = { interactionBoardEnabled: true, subtaskPanel: panel,
     committedSubtaskRefreshBlockedRef: { current: true },
+    subtaskTextMutationRef: { current: false },
     setSubtaskPanel: () => { pendingUpdates++; }, setMutationError: () => {} };
   const h = vm.runInNewContext(actualJs(begin, ["beginSubtaskMutation"]), ctx);
   assert.equal(h.beginSubtaskMutation(), null);
   assert.equal(pendingUpdates, 0);
   ctx.committedSubtaskRefreshBlockedRef.current = false;
+  ctx.subtaskTextMutationRef.current = true;
+  assert.equal(h.beginSubtaskMutation(), null, "shared draft staging excludes a concurrent subtask mutation");
+  assert.equal(pendingUpdates, 0);
+  ctx.subtaskTextMutationRef.current = false;
   assert.equal(h.beginSubtaskMutation(), panel);
   assert.equal(pendingUpdates, 1);
 }
