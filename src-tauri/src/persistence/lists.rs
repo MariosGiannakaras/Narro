@@ -306,7 +306,7 @@ pub(crate) fn duplicate_list_if_current(
     // Whitelist only reusable planning data. New task keys also own their notes.
     let source_tasks = {
         let mut statement = tx.prepare(
-            "SELECT id FROM tasks WHERE list_id = ?1
+            "SELECT id FROM tasks WHERE list_id = ?1 AND NOT EXISTS (SELECT 1 FROM habit_periods hp WHERE hp.task_id = tasks.id)
                AND completed_at IS NULL AND archived_at IS NULL AND recurrence_rule_id IS NULL
              ORDER BY manual_lane, sort_rank, id",
         )?;

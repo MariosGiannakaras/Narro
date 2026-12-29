@@ -243,6 +243,9 @@ fn validate_queue_admission(
     conn: &Connection, task_id: TaskId, excluded: Option<TaskId>,
     started_at: &str, admission: Option<&FocusQueueAdmission>,
 ) -> Result<(), TimerRuntimeStoreError> {
+    if !crate::habit_focus::admits(conn, task_id, admission.is_some(), jiff::Timestamp::now())? {
+        return Err(TimerRuntimeStoreError::QueueAdmission(crate::focus_entry::FocusEntryError::QueueChanged));
+    }
     if let Some(admission) = admission {
         let start = started_at.parse::<jiff::Timestamp>()
             .map_err(|_| SessionStoreError::InvalidMutationTimestamp)?;

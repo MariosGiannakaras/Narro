@@ -94,7 +94,7 @@ fn bucket_ids(
     let mut statement = conn.prepare(
         "SELECT id
          FROM tasks
-         WHERE list_id = ?1
+         WHERE list_id = ?1 AND NOT EXISTS (SELECT 1 FROM habit_periods hp WHERE hp.task_id = tasks.id)
            AND manual_lane = ?2
            AND completed_at IS NULL
            AND archived_at IS NULL
@@ -118,7 +118,7 @@ fn next_bucket_rank(
     let current: Option<i64> = conn.query_row(
         "SELECT MAX(sort_rank)
          FROM tasks
-         WHERE list_id = ?1
+         WHERE list_id = ?1 AND NOT EXISTS (SELECT 1 FROM habit_periods hp WHERE hp.task_id = tasks.id)
            AND manual_lane = ?2
            AND completed_at IS NULL
            AND archived_at IS NULL",
@@ -141,7 +141,7 @@ pub(crate) fn verify_board_order(
     conn: &Connection, list_id: ListId, expected: &OrderVersion,
 ) -> Result<(), TaskIdentityError> {
     let mut statement = conn.prepare(
-        "SELECT id, manual_lane, sort_rank, updated_at FROM tasks WHERE list_id = ?1
+        "SELECT id, manual_lane, sort_rank, updated_at FROM tasks WHERE list_id = ?1 AND NOT EXISTS (SELECT 1 FROM habit_periods hp WHERE hp.task_id = tasks.id)
          AND completed_at IS NULL AND archived_at IS NULL ORDER BY manual_lane, sort_rank, id",
     )?;
     let mut rows = statement.query([list_id.to_string()])?;

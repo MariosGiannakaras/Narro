@@ -12,6 +12,8 @@ import { FocusPanel } from "./FocusPanel";
 import { FocusLiveSubtasks } from "./FocusLiveSubtasks";
 import { FocusLiveMetrics } from "./FocusLiveMetrics";
 import { TaskScheduleDialog } from "./TaskScheduleDialog";
+import { RoutinesPanel } from "./RoutinesPanel";
+import type { TaskRoutine } from "./taskScheduleApi";
 import { ListBoard } from "./ListBoard";
 import { ArchivedListsPanel } from "./ArchivedListsPanel";
 import type { ArchivedListSummary } from "./listSettingsApi";
@@ -153,6 +155,9 @@ export async function runM7IntegrationRegression(container: HTMLElement) {
   const createCalls: Array<Record<string, unknown>> = [];
   const quickClearCalls: Array<Record<string, unknown>> = [];
   const scheduleSaveCalls: Array<Record<string, unknown>> = [];
+  let routines: TaskRoutine[] = [];
+  let routineReadFailure = false;
+  const routineCalls: Array<Record<string, unknown>> = [];
   const ownedSubtasks: BoardSubtask[] = [];
   let subtaskCalls = 0, subtaskFail = false, subtaskRefreshFail = false;
   let releaseSubtask: (() => void) | undefined;
@@ -314,6 +319,27 @@ export async function runM7IntegrationRegression(container: HTMLElement) {
         return;
       }
       if (command === "resolve_list_board_schedule_shortcut") return { kind: "date_only", local_date: "2026-10-06" };
+      if (command === "get_habits") return { today: "2026-10-06", lists, habits: [], periods: [] };
+      if (command === "list_task_routines") {
+        if (routineReadFailure) throw new Error("routine refresh unavailable");
+        return routines;
+      }
+      if (command === "control_task_routine" || command === "remove_list_board_task_recurrence") {
+        routineCalls.push(args);
+        if (command === "control_task_routine") routineReadFailure = true;
+        else routines = [];
+        return;
+      }
+      if (command === "save_list_board_task_recurrence") {
+        const key = JSON.stringify([args.taskId, "schedule", "recurrence"]);
+        const slot = titleDraftSlots.get(key);
+        assert(slot?.revision === args.draftRevision && slot?.draft
+          && JSON.stringify(JSON.parse(slot.draft.text).intent.recurrence) === JSON.stringify(args.recurrence),
+          "D20.1 save bypassed shared repeat intent");
+        titleDraftSlots.set(key, { revision: String(++titleDraftRevision), draft: null });
+        routineCalls.push(args);
+        return { materializationWarning: null };
+      }
       if (command === "get_schedule_draft" || command === "replace_schedule_draft") {
         const task = boardTasks.find(task => task.id === args.taskId && task.listId === args.listId);
         if (!task) throw new Error("stale schedule draft task");
@@ -324,8 +350,9 @@ export async function runM7IntegrationRegression(container: HTMLElement) {
           const schedule = task.scheduledLocalDate ? task.scheduledLocalTime
             ? { kind: "local_datetime", local_date: task.scheduledLocalDate, local_time: task.scheduledLocalTime, timezone: "Europe/Athens" }
             : { kind: "date_only", local_date: task.scheduledLocalDate } : { kind: "none" };
+          const rule = routines.find(row => row.taskId === args.taskId)?.recurrence;
           const base = field === "schedule" ? { schedule, reminders: [], autoMoveDoDate: task.autoMoveDoDate ?? true, deadline: task.deadline ?? { kind: "none" }, parentTaskId: task.recurrenceParentTaskId ?? null }
-            : { ruleId: null, updatedAt: null };
+            : { ruleId: rule?.id ?? null, updatedAt: rule?.updatedAt ?? null };
           return { taskId: task.id, listId: task.listId, scheduleField: field, savedTitle: JSON.stringify(base), slot };
         }
         if (slot.revision !== args.expectedRevision) throw new Error("stale schedule draft revision");
@@ -364,7 +391,8 @@ export async function runM7IntegrationRegression(container: HTMLElement) {
         return { taskId: task.id, listId: task.listId, updatedAt: task.updatedAt,
           autoMoveDoDate: task.autoMoveDoDate ?? true, deadline: task.deadline ?? { kind: "none" },
           schedule: { kind: "date_only", local_date: task.scheduledLocalDate },
-          recurrenceParentTaskId: task.recurrenceParentTaskId ?? null, recurrence: null,
+          recurrenceParentTaskId: task.recurrenceParentTaskId ?? null,
+          recurrence: routines.find(row => row.taskId === args.taskId)?.recurrence ?? null,
           deleteExistingEligibleCount: 0, protectedExistingCount: 0 };
       }
       if (command === "quick_clear_list_board_task_schedule") {
@@ -1308,6 +1336,59 @@ export async function runM7IntegrationRegression(container: HTMLElement) {
     "D09.4 schedule commit erased independent repeat draft");
   titleDraftSlots.delete(dateKey); titleDraftSlots.delete(repeatKey);
   flushSync(() => root.render(<div data-inline-schedule-done="true" />)); await wait();
+  {
+    boardTasks = [scheduledTask];
+    routines = [{ taskId: scheduledTask.id, title: scheduledTask.title, listId: id, listTitle: "Original", nextLocalDate: "2026-10-06",
+      recurrence: { id: "routine", updatedAt: "v1", isActive: true, intervalCount: 30, unit: "day",
+        startsLocalDate: "2026-10-06", localTime: null, timezone: null, weekdayMask: 0, monthDay: null,
+        fromCompletion: true, maxOccurrences: 4, replaceExisting: false } }];
+    let panelClosed = false;
+    flushSync(() => root.render(<RoutinesPanel displayTimezone="Europe/Athens"
+      renderHabits={query => <span data-habit-query={query} />} onClose={() => { panelClosed = true; }} />));
+    const press = async (label: string) => {
+      Array.from(container.querySelectorAll("button")).find(button => button.textContent === label)!.click();
+      await wait(); await wait(); await wait();
+    };
+    await wait(); await wait();
+    await press("Habits");
+    assert(container.querySelector("article")?.closest("[hidden]"), "D20.2 Tasks leaked into Habits");
+    await press("Tasks");
+    assert(container.querySelector("[data-habit-query]")?.closest("[hidden]"), "D20.2 Habits leaked into Tasks");
+    await press("Edit");
+    assert(container.querySelector<HTMLSelectElement>('[data-task-recurrence-control="preset"]')?.value === "completion"
+      && !container.querySelector("[data-task-schedule-shortcut]"), "D20.2 inline rule editor lost completion mode");
+    const count = container.querySelector<HTMLInputElement>('[data-task-recurrence-control="count"]')!;
+    const setCount = async (value: string) => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(count, value);
+      count.dispatchEvent(new Event("input", { bubbles: true }));
+      await wait(); await wait();
+    };
+    await setCount("0"); await press("Save recurrence");
+    assert(!routineCalls.length && container.querySelector('[role="alert"]'), "D20.1 zero count accepted");
+    await setCount("7"); await press("Save recurrence");
+    const saved = routineCalls[0]?.recurrence as Record<string, unknown>;
+    assert(saved.maxOccurrences === 7 && saved.endLocalDate === null && saved.fromCompletion === true
+      && routineCalls[0].expectedRuleUpdatedAt === "v1" && routineCalls[0].expectedRuleId === "routine",
+      "D20.1 recurrence limits or version missing");
+    await press("Delete");
+    container.querySelector('[aria-label="Confirm routine change"]')!
+      .dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "Escape" }));
+    await wait();
+    assert(!panelClosed && routineCalls.length === 1 && !container.querySelector('[aria-label="Confirm routine change"]'),
+      "D20.2 Escape closed the panel or deleted a rule");
+    await press("Skip next"); await press("Confirm");
+    assert(routineCalls.length === 2 && routineCalls[1].action === "skip" && routineCalls[1].expectedNextLocalDate === "2026-10-06"
+      && routineCalls[1].expectedRuleUpdatedAt === "v1" && container.textContent?.includes("Could not refresh"),
+      "D20.2 skip identity or committed reload failure");
+    routineReadFailure = false;
+    await press("Refresh");
+    assert(routineCalls.length === 2, "D20.2 recovery replayed Skip");
+    await press("Delete"); await press("Confirm");
+    assert(routineCalls[2].expectedRuleId === "routine" && routineCalls[2].deleteExistingTasks === false
+      && !container.querySelector("article"), "D20.2 delete should preserve generated tasks");
+    titleDraftSlots.delete(repeatKey);
+    flushSync(() => root.render(<div />));
+  }
   taskLanes.delete(scheduledTask.id);
   boardTasks = [...tasks];
   {

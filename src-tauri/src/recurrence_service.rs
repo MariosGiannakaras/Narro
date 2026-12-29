@@ -313,6 +313,7 @@ fn orchestrate_cycle(
 
 pub fn install_background_orchestration(
     database_path: PathBuf,
+    app: tauri::AppHandle,
 ) -> Result<(), RecurrenceRuntimeStartError> {
     let connection = Connection::open(database_path)?;
     configure_connection(&connection)?;
@@ -323,8 +324,16 @@ pub fn install_background_orchestration(
             let mut connection = connection;
             loop {
                 let now = Utc::now().to_rfc3339_opts(SecondsFormat::Secs, true);
+                let mut changed = match crate::habit_focus::rollover(&mut connection, Timestamp::now()) {
+                    Ok(changed) => changed,
+                    Err(error) => {
+                        eprintln!("Habit rollover will retry: {}", error.message);
+                        false
+                    }
+                };
                 match orchestrate_cycle(&mut connection, &now) {
                     Ok(report) => {
+                        changed |= report.created_child_count > 0;
                         for failure in report.failures {
                             eprintln!(
                                 "Recurrence rule {} orchestration failed and will retry on a later cycle: {}",
@@ -334,6 +343,12 @@ pub fn install_background_orchestration(
                     }
                     Err(error) => {
                         eprintln!("Recurrence orchestration cycle failed and will retry: {error}");
+                    }
+                }
+                if changed {
+                    use tauri::Emitter;
+                    if let Err(error) = app.emit("board-data-invalidated", ()) {
+                        eprintln!("Routine refresh notification failed: {error}");
                     }
                 }
                 std::thread::sleep(RECURRENCE_POLL_INTERVAL);
@@ -407,6 +422,7 @@ mod tests {
                 starts_local_date: starts_local_date.into(),
                 local_time: local_time.map(str::to_owned),
                 timezone: timezone.map(str::to_owned),
+                limits: Default::default(),
                 replace_existing: false,
             },
             T0,

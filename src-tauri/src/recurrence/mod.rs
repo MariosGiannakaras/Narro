@@ -1,7 +1,8 @@
 //! Deterministic recurrence occurrence computation and transactional child materialization.
 //!
-//! Milestone 4 deliberately keeps orchestration (startup/resume/date-change scans), Replace Existing
-//! Tasks and detachment outside this module until those behaviors are implemented as separate slices.
+//! All creation paths share the same transaction and nominal identities.
+mod routine;
+pub use routine::{control_routine, next_local_date, RoutineAction};
 
 use crate::domain::ids::{RecurrenceRuleId, TaskId};
 use crate::domain::model::{PlanningLane, RecurrenceUnit, ScheduleKind};
@@ -55,6 +56,9 @@ pub enum RecurrenceError {
     ParentListArchived,
     ParentRuleLinkMismatch(TaskId),
     InvalidStoredOccurrenceChild,
+    StaleRoutine,
+    ProtectedOccurrence,
+    Replacement(crate::persistence::recurrence_replace::ReplaceExistingError),
 }
 
 impl Display for RecurrenceError {
@@ -102,6 +106,9 @@ impl Display for RecurrenceError {
                 formatter,
                 "recurrence parent task does not link to the materialized recurrence rule: {id}"
             ),
+            Self::StaleRoutine => formatter.write_str("The routine changed. Refresh before trying again."),
+            Self::ProtectedOccurrence => formatter.write_str("This occurrence has edits or history and cannot be skipped."),
+            Self::Replacement(error) => Display::fmt(error, formatter),
             Self::InvalidStoredOccurrenceChild => {
                 formatter.write_str("stored recurrence occurrence child identity is invalid")
             }
@@ -116,6 +123,7 @@ impl std::error::Error for RecurrenceError {
             Self::Store(error) => Some(error),
             Self::Task(error) => Some(error),
             Self::List(error) => Some(error),
+            Self::Replacement(error) => Some(error),
             _ => None,
         }
     }
@@ -255,7 +263,7 @@ pub fn occurrences_for_materialization_week(
     rule: &RecurrenceRuleRecord,
     current_local_date: &str,
 ) -> Result<Vec<RecurrenceOccurrence>, RecurrenceError> {
-    if !rule.is_active {
+    if !rule.is_active || rule.limits.from_completion {
         return Ok(Vec::new());
     }
 
@@ -271,7 +279,7 @@ pub fn occurrences_for_materialization_week(
         let candidate = week_start
             .checked_add_signed(Duration::days(day_offset))
             .ok_or(RecurrenceError::DateArithmeticOverflow)?;
-        if !is_occurrence_date(rule, start, candidate)? {
+        if !routine::within_end(rule, candidate) || !is_occurrence_date(rule, start, candidate)? {
             continue;
         }
         let (_, local_date, local_time, _) = normalized_rule_schedule(rule, candidate)?;
@@ -374,6 +382,7 @@ fn insert_occurrence_child(
     rule: &RecurrenceRuleRecord,
     parent: &TaskRecord,
     occurrence: &RecurrenceOccurrence,
+    completion_source: Option<&str>,
     now: &str,
 ) -> Result<TaskId, RecurrenceError> {
     let occurrence_date = parse_date(
@@ -410,14 +419,14 @@ fn insert_occurrence_child(
     tx.execute(
         "INSERT INTO recurrence_occurrences (
             child_task_id, recurrence_rule_id, occurrence_local_date,
-            occurrence_local_time, created_at
-         ) VALUES (?1, ?2, ?3, ?4, ?5)",
+            occurrence_local_time, created_at, completion_source
+         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
         params![
             child_id.to_string(),
             rule.id.to_string(),
             occurrence.local_date.as_str(),
             occurrence.local_time.as_deref(),
-            now
+            now, completion_source
         ],
     )?;
     Ok(child_id)
@@ -435,7 +444,7 @@ pub fn materialize_recurrence_week(
 
     let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
     let rule = get_recurrence_rule(&tx, rule_id)?;
-    let occurrences = occurrences_for_materialization_week(&rule, &current_text)?;
+    let (occurrences, completion_source) = routine::due(&tx, &rule, current)?;
     let mut report = MaterializationReport {
         recurrence_rule_id: rule_id,
         current_local_date: current_text.clone(),
@@ -473,7 +482,7 @@ pub fn materialize_recurrence_week(
             continue;
         }
         report.created_child_ids.push(insert_occurrence_child(
-            &tx, &rule, &parent, occurrence, now,
+            &tx, &rule, &parent, occurrence, completion_source.as_deref(), now,
         )?);
     }
 
@@ -512,6 +521,7 @@ mod tests {
             starts_local_date: start.into(),
             local_time: None,
             timezone: None,
+            limits: Default::default(),
             replace_existing: false,
             is_active: true,
             last_materialized_local_date: None,

@@ -1,3 +1,7 @@
+import { TodayHabits, HabitRoutines } from "./Habits";
+import { RoutinesPanel } from "./RoutinesPanel";
+import { presentFocusForBlitz } from "./focusEntryApi";
+import { startTimerTask } from "./timerSessionApi";
 import { BoardFilterPicker } from "./BoardFilterPicker";
 import { boardInventory, filterCount, selectBoardTasks, visibleLane, type BoardFilters } from "./boardFilters";
 import type { Tag } from "./tagDraft";
@@ -383,7 +387,17 @@ function InlineCreateEditor({
   );
 }
 
+async function startHabitTimer(taskId: string) {
+  await startTimerTask(taskId, { kind: "count_up" });
+  try {
+    await presentFocusForBlitz(window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  } catch (error) {
+    throw new Error("Timer started, but Focus could not open. " + formatInvokeError(error));
+  }
+}
+
 function BoardLane({
+  habits,
   compactSide,
   protectedTaskId,
   scheduleEditorHost,
@@ -450,6 +464,7 @@ function BoardLane({
   protectedTaskId?: string | null;
   scheduleEditorHost?: HTMLDivElement | null;
   searchFocusTaskId?: string;
+  habits?: React.ReactNode;
   laneKey: LaneKey;
   lane: ListBoardLane;
   unfilteredLane: ListBoardLane;
@@ -637,6 +652,7 @@ function BoardLane({
         <div className="list-board-lane__reserved-action" aria-hidden="true" data-board-add-slot="reserved" />
       )}
 
+      {habits}
       <div
         className="list-board-lane__tasks"
         role="list"
@@ -962,6 +978,8 @@ export function ListBoard({
     });
   }, []);
   const [searchReveal, setSearchReveal] = useState<string | null>(null);
+  const [routinesOpen, setRoutinesOpen] = useState(false);
+  const routinesTrigger = useRef<HTMLButtonElement>(null);
   const [snapshot, setSnapshot] = useState<ListBoardSnapshot | null>(fixtureSnapshot ?? null);
   const [searchFocusOutcome, setSearchFocusOutcome] = useState<{ request: BoardTaskFocusRequest; message: string | null } | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -2526,6 +2544,19 @@ export function ListBoard({
               setSearchReveal(null);
               (onFiltersChange ?? setLocalFilters)(next);
             }} />}
+          {!fixtureSnapshot && <button type="button" className="routines-trigger motion-interactive"
+            ref={routinesTrigger} aria-expanded={routinesOpen} aria-controls={routinesOpen ? "board-routines" : undefined}
+            onClick={() => setRoutinesOpen(open => !open)}>Routines</button>}
+          {!fixtureSnapshot && routinesOpen && (
+            <div className="board-routines" id="board-routines">
+              <RoutinesPanel displayTimezone={snapshot.displayTimezone}
+                renderHabits={query => <HabitRoutines listId={null} displayTimezone={snapshot.displayTimezone} query={query} />}
+                onClose={() => {
+                  setRoutinesOpen(false);
+                  routinesTrigger.current?.focus({ preventScroll: true });
+                }} />
+            </div>
+          )}
         </div>
 
         <div className="list-board__controls">
@@ -2557,6 +2588,9 @@ export function ListBoard({
             protectedTaskId={scheduleEditorTaskId}
             scheduleEditorHost={scheduleEditorHost}
             searchFocusTaskId={searchTask?.id}
+            habits={key === "today" && !fixtureSnapshot
+              ? <TodayHabits listId={snapshot.target.id} displayTimezone={snapshot.displayTimezone} onStart={startHabitTimer} />
+              : undefined}
             laneKey={key}
             lane={filteredLane(key)}
             unfilteredLane={snapshot[key]}

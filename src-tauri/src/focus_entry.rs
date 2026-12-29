@@ -220,8 +220,14 @@ fn select_start_plan_scoped_at(
     let mut seen = HashSet::new();
     let mut candidates = Vec::new();
 
+    let day = scheduling::local_date_at(now, &display_timezone)?.to_string();
     for list in active_lists(conn)? {
         if scope_list_id.is_some_and(|id| id != list.id) { continue; }
+        for id in crate::habit_focus::queue(conn, list.id, &day, false)? {
+            if Some(id) != excluded {
+                candidates.push(RankedTask { list_rank: list.sort_rank, task: get_task(conn,id)? });
+            }
+        }
         for manual_lane in ACTIVE_MANUAL_LANES {
             for task in active_tasks_in_bucket(conn, list.id, manual_lane)? {
                 if !seen.insert(task.id) {
@@ -314,8 +320,9 @@ pub fn start_blitz(
         });
     }
 
-    let connection = app_database(&app_handle)?;
+    let mut connection = app_database(&app_handle)?;
     let now = Timestamp::now();
+    crate::habit_focus::rollover(&mut connection, now)?;
     let Some(plan) =
         select_start_plan_at(&connection, now, &display_timezone).map_err(focus_entry_error)?
     else {

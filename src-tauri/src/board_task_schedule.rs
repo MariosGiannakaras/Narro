@@ -1,7 +1,7 @@
 use crate::domain::ids::{ListId, RecurrenceRuleId, TaskId};
 use crate::domain::model::RecurrenceUnit;
 use crate::domain::recurrence::{
-    NewRecurrenceRuleInput, RecurrenceRuleRecord, UpdateRecurrenceRuleInput,
+    NewRecurrenceRuleInput, RecurrenceRuleRecord, UpdateRecurrenceRuleInput, RecurrenceLimits,
 };
 use crate::domain::tasks::{TaskRecord, TaskSchedule};
 use crate::error::{CommandError, CommandResult};
@@ -26,7 +26,7 @@ use crate::recurrence::materialize_recurrence_week;
 use crate::scheduling::{
     resolve_schedule_shortcut, validate_timezone_identifier, ScheduleShortcut,
 };
-use chrono::{Local, NaiveDate, NaiveDateTime, NaiveTime, Utc};
+use chrono::{Datelike, Local, NaiveDate, NaiveDateTime, NaiveTime, Utc};
 use jiff::{tz::TimeZone, Timestamp};
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
@@ -46,6 +46,8 @@ pub struct BoardRecurrenceRule {
     pub starts_local_date: String,
     pub local_time: Option<String>,
     pub timezone: Option<String>,
+    #[serde(flatten)]
+    pub limits: RecurrenceLimits,
     pub replace_existing: bool,
     pub is_active: bool,
     pub updated_at: String,
@@ -63,6 +65,7 @@ impl From<RecurrenceRuleRecord> for BoardRecurrenceRule {
             starts_local_date: value.starts_local_date,
             local_time: value.local_time,
             timezone: value.timezone,
+            limits: value.limits,
             replace_existing: value.replace_existing,
             is_active: value.is_active,
             updated_at: value.updated_at,
@@ -98,6 +101,8 @@ pub struct BoardRecurrenceDraft {
     pub starts_local_date: String,
     pub local_time: Option<String>,
     pub timezone: Option<String>,
+    #[serde(flatten)]
+    pub limits: RecurrenceLimits,
     pub replace_existing: bool,
 }
 
@@ -113,6 +118,7 @@ impl BoardRecurrenceDraft {
             starts_local_date: self.starts_local_date,
             local_time: self.local_time,
             timezone: self.timezone,
+            limits: self.limits,
             replace_existing: self.replace_existing,
         }
     }
@@ -127,6 +133,7 @@ impl BoardRecurrenceDraft {
             starts_local_date: self.starts_local_date,
             local_time: self.local_time,
             timezone: self.timezone,
+            limits: self.limits,
             replace_existing: self.replace_existing,
         }
     }
@@ -596,6 +603,80 @@ pub async fn quick_clear_list_board_task_schedule(
     })?
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TaskRoutine {
+    list_title: String,
+    task_id: String,
+    list_id: String,
+    title: String,
+    recurrence: BoardRecurrenceRule,
+    next_local_date: Option<String>,
+}
+
+fn routine_error(error: impl std::fmt::Display) -> CommandError {
+    CommandError::new("TASK_RECURRENCE_FAILED", error.to_string())
+}
+
+#[tauri::command]
+pub fn list_task_routines(app_handle: tauri::AppHandle) -> CommandResult<Vec<TaskRoutine>> {
+    let mut conn = app_database(&app_handle)?;
+    let tx = conn.transaction().map_err(routine_error)?;
+    let mut stmt = tx.prepare(
+        "SELECT r.id,t.list_id,t.title,l.title FROM recurrence_rules r
+         JOIN tasks t ON t.id=r.parent_task_id AND t.recurrence_rule_id=r.id
+         JOIN lists l ON l.id=t.list_id
+         WHERE t.archived_at IS NULL AND t.completed_at IS NULL AND l.archived_at IS NULL
+         ORDER BY t.title COLLATE NOCASE,r.id",
+    ).map_err(routine_error)?;
+    let rows = stmt.query_map([], |row| Ok((
+        row.get::<_, String>(0)?, row.get::<_, String>(1)?, row.get::<_, String>(2)?, row.get::<_, String>(3)?,
+    ))).map_err(routine_error)?;
+    let mut result = Vec::new();
+    for row in rows {
+        let (raw, list_id, title, list_title) = row.map_err(routine_error)?;
+        let rule = get_recurrence_rule(&tx, parse_rule_id("ruleId", &raw)?)
+            .map_err(map_recurrence_error)?;
+        let today = current_local_date_for_rule(&rule).map_err(routine_error)?;
+        let next_local_date = crate::recurrence::next_local_date(&tx, &rule, &today)
+            .map_err(routine_error)?;
+        result.push(TaskRoutine {
+            task_id: rule.parent_task_id.to_string(), list_id, title, list_title,
+            recurrence: rule.into(), next_local_date,
+        });
+    }
+    Ok(result)
+}
+
+#[tauri::command(rename_all = "camelCase")]
+pub fn control_task_routine(
+    app_handle: tauri::AppHandle,
+    drafts: tauri::State<'_, ScheduleDraftRegistry>,
+    rule_id: String,
+    expected_rule_updated_at: String,
+    action: crate::recurrence::RoutineAction,
+    expected_next_local_date: Option<String>,
+) -> CommandResult<()> {
+    let id = parse_rule_id("ruleId", &rule_id)?;
+    let mut connection = app_database(&app_handle)?;
+    let rule = get_recurrence_rule(&connection, id).map_err(map_recurrence_error)?;
+    drafts.delete_saved((rule.parent_task_id, ScheduleField::Recurrence), || {
+        let today = current_local_date_for_rule(&rule).map_err(routine_error)?;
+        let updated = crate::recurrence::control_routine(
+            &mut connection, id, &expected_rule_updated_at, action,
+            expected_next_local_date.as_deref(), &today, &Utc::now().to_rfc3339(),
+        ).map_err(routine_error)?;
+        if updated.is_active {
+            if let Some(warning) = materialize_after_commit(&mut connection, &updated) {
+                // The change committed. The background scanner will retry creation.
+                eprintln!("Recurrence {} will retry: {warning}", id);
+            }
+        }
+        let _ = app_handle.emit("task-alerts-changed", ());
+        Ok(())
+    })
+}
+
 #[tauri::command(rename_all = "camelCase")]
 pub fn save_list_board_task_recurrence(
     app_handle: tauri::AppHandle,
@@ -615,6 +696,16 @@ pub fn save_list_board_task_recurrence(
     let intent = json!({ "kind": "recurrence", "recurrence": &recurrence });
     commit_schedule_draft(&drafts, task_id, ScheduleField::Recurrence, draft_revision.as_deref(), &base, &intent, || {
     let task = validate_task_binding(&connection, task_id, list_id)?;
+    let mut recurrence = recurrence;
+    if recurrence.limits.from_completion {
+        let start = NaiveDate::parse_from_str(&recurrence.starts_local_date, "%Y-%m-%d")
+            .map_err(|_| map_recurrence_error(RecurrenceStoreError::InvalidStartDate))?;
+        recurrence.weekday_mask = if recurrence.unit == RecurrenceUnit::Week {
+            1 << start.weekday().num_days_from_monday()
+        } else { 0 };
+        recurrence.month_day = (recurrence.unit == RecurrenceUnit::Month).then_some(start.day() as u8);
+        recurrence.month_weekday_ordinal = None;
+    }
 
     if task.recurrence_parent_task_id.is_some() {
         return Err(CommandError::new(
@@ -824,6 +915,7 @@ mod tests {
             starts_local_date: "2026-09-14".into(),
             local_time: Some("09:00".into()),
             timezone: Some("Europe/Athens".into()),
+            limits: Default::default(),
             replace_existing: false,
         };
         validate_recurrence_timezone(&valid).unwrap();

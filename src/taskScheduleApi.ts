@@ -25,7 +25,13 @@ export type ScheduleShortcut =
 
 export type RecurrenceUnit = "day" | "week" | "month" | "year";
 
-export type BoardRecurrenceRule = {
+type RecurrenceOptions = {
+  endLocalDate?: string | null;
+  maxOccurrences?: number | null;
+  fromCompletion?: boolean;
+};
+
+export type BoardRecurrenceRule = RecurrenceOptions & {
   id: string;
   intervalCount: number;
   unit: RecurrenceUnit;
@@ -54,7 +60,7 @@ export type TaskScheduleEditorSnapshot = {
   protectedExistingCount: number;
 };
 
-export type RecurrenceDraft = {
+export type RecurrenceDraft = RecurrenceOptions & {
   intervalCount: number;
   unit: RecurrenceUnit;
   weekdayMask: number;
@@ -69,6 +75,28 @@ export type RecurrenceDraft = {
 export type RecurrenceMutationResult = {
   materializationWarning: string | null;
 };
+
+export type TaskRoutine = {
+  taskId: string;
+  listId: string;
+  listTitle: string;
+  title: string;
+  recurrence: BoardRecurrenceRule;
+  nextLocalDate: string | null;
+};
+
+export function listTaskRoutines(): Promise<TaskRoutine[]> {
+  return invoke("list_task_routines");
+}
+
+export function controlTaskRoutine(request: {
+  ruleId: string;
+  expectedRuleUpdatedAt: string;
+  action: "pause" | "resume" | "skip";
+  expectedNextLocalDate: string | null;
+}): Promise<void> {
+  return committedScheduleMutation<void>("control_task_routine", request);
+}
 
 export type RecurrenceRemovalResult = {
   removedExistingCount: number;

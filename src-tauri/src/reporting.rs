@@ -574,7 +574,7 @@ fn report_completed_tasks(
          JOIN lists l ON l.id = t.list_id
          LEFT JOIN task_estimate_origin o ON o.task_id = t.id
          LEFT JOIN sessions s ON s.task_id = t.id
-         WHERE t.completed_at IS NOT NULL
+         WHERE t.completed_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM habit_periods hp WHERE hp.task_id = t.id)
          GROUP BY
             t.id, t.list_id, t.title, l.title, t.est_seconds, t.completed_at,
             t.manual_time_adjustment_seconds, t.archived_at, l.archived_at,

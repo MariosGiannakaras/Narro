@@ -33,6 +33,8 @@ pub mod persistence;
 #[cfg(feature = "physical-observability")]
 mod physical_trace;
 pub mod preference_settings;
+mod habit_focus;
+mod habits;
 pub mod recurrence;
 pub mod recurrence_service;
 pub mod reminder_acceptance;
@@ -3435,6 +3437,10 @@ pub fn run() {
                 board_task_schedule::respond_task_alert,
                 board_task_schedule::update_list_board_task_schedule,
                 board_task_schedule::quick_clear_list_board_task_schedule,
+                habits::get_habits,
+                habits::change_habit,
+                board_task_schedule::list_task_routines,
+                board_task_schedule::control_task_routine,
                 board_task_schedule::save_list_board_task_recurrence,
                 board_task_schedule::remove_list_board_task_recurrence,
                 board_task_notes::get_list_board_task_note,
@@ -3601,7 +3607,7 @@ pub fn run() {
                 .map_err(|error| startup_error("recover authoritative timer runtime", error))?;
             app.manage(timer_service.time_taken_invalidator());
             app.manage(timer_service);
-            recurrence_service::install_background_orchestration(background_database_path.clone())
+            recurrence_service::install_background_orchestration(background_database_path.clone(), app.handle().clone())
                 .map_err(|error| startup_error("start recurrence orchestration runtime", error))?;
             reminder_service::install_background_delivery(
                 app.handle().clone(),

@@ -1,4 +1,6 @@
-export type RecurrencePreset = "none" | "daily" | "weekdays" | "weekly" | "monthly" | "custom";
+import type { BoardRecurrenceRule, TaskRoutine } from "./taskScheduleApi";
+
+export type RecurrencePreset = "none" | "daily" | "weekdays" | "weekly" | "monthly" | "custom" | "completion";
 export type RecurrenceUnit = "day" | "week" | "month" | "year";
 export type MonthPattern = "date" | "weekdays" | "ordinal";
 
@@ -53,6 +55,7 @@ export function recurrenceSummary(input: {
   if (preset === "monthly") return date ? `Every month on ${ordinal(date.monthDay)}` : "Choose a start date";
   if (!Number.isInteger(interval) || interval < 1 || interval > 365) return "Choose a valid interval";
   const suffix = interval === 1 ? unit : `${unit}s`;
+  if (preset === "completion") return `${interval} ${suffix} after completion`;
   const every = `Every ${interval === 1 ? "" : `${interval} `}${suffix}`;
   if (unit === "week") {
     const selected = weekdayList(weekdayMask);
@@ -80,4 +83,38 @@ export function recurrenceSummary(input: {
     return selected ? `${every} on each ${selected}` : "Choose at least one weekday";
   }
   return every;
+}
+
+export type RecurrenceEnding = {
+  ends: "never" | "date" | "count";
+  endLocalDate: string;
+  maxOccurrences: number;
+};
+
+export function recurrenceEnding({ ends, endLocalDate, maxOccurrences }: RecurrenceEnding, start: string) {
+  if (ends === "date" && (!dateParts(endLocalDate) || endLocalDate < start)) return null;
+  if (ends === "count" && (!Number.isInteger(maxOccurrences) || maxOccurrences < 1 || maxOccurrences > 0xffffffff)) return null;
+  return {
+    endLocalDate: ends === "date" ? endLocalDate : null,
+    maxOccurrences: ends === "count" ? maxOccurrences : null,
+  };
+}
+
+export function routineFrequency(rule: BoardRecurrenceRule) {
+  return recurrenceSummary({
+    preset: rule.fromCompletion ? "completion" : rule.unit === "week" && rule.intervalCount === 1 && rule.weekdayMask === 31 ? "weekdays" : "custom",
+    startDate: rule.startsLocalDate,
+    interval: rule.intervalCount,
+    unit: rule.unit,
+    weekdayMask: rule.weekdayMask,
+    monthDay: rule.monthDay ?? 1,
+    monthPattern: rule.monthWeekdayOrdinal != null ? "ordinal" : rule.monthDay != null ? "date" : "weekdays",
+    monthWeekdayOrdinal: rule.monthWeekdayOrdinal,
+  });
+}
+
+export function matchingRoutines(rows: TaskRoutine[], query: string) {
+  const search = query.trim().toLocaleLowerCase();
+  return rows.filter(row => [row.title, row.listTitle, routineFrequency(row.recurrence), row.nextLocalDate ?? ""]
+    .some(field => field.toLocaleLowerCase().includes(search)));
 }

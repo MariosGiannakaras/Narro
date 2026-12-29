@@ -284,7 +284,7 @@ pub fn archive_stale_done_tasks_at(
         .query_row(
             "SELECT id
              FROM tasks
-             WHERE completed_at IS NOT NULL
+             WHERE completed_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM habit_periods hp WHERE hp.task_id = tasks.id)
                AND julianday(completed_at) IS NULL
              LIMIT 1",
             [],
@@ -301,7 +301,7 @@ pub fn archive_stale_done_tasks_at(
     let changed = tx.execute(
         "UPDATE tasks
          SET archived_at = ?1, updated_at = ?1
-         WHERE completed_at IS NOT NULL
+         WHERE completed_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM habit_periods hp WHERE hp.task_id = tasks.id)
            AND archived_at IS NULL
            AND julianday(completed_at) < julianday(?2)
            AND EXISTS (
@@ -407,7 +407,7 @@ fn load_archived_list_task_previews(
     let mut statement = connection.prepare(
         "SELECT id, title
          FROM tasks
-         WHERE list_id = ?1
+         WHERE list_id = ?1 AND NOT EXISTS (SELECT 1 FROM habit_periods hp WHERE hp.task_id = tasks.id)
            AND completed_at IS NULL
            AND archived_at IS NULL
          ORDER BY

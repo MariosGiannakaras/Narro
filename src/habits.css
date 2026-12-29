@@ -1,0 +1,36 @@
+.habit-group, .habit-rule, .habit-editor fieldset {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  font-size: var(--font-size-metadata);
+  color: var(--color-text-primary);
+  overflow-wrap: anywhere;
+}
+.habit-group { border-radius: var(--radius-control); background: color-mix(in srgb, currentColor 4%, transparent); }
+.habit-rule { border-top: 1px solid color-mix(in srgb, currentColor 16%, transparent); }
+.habit-row, .habit-editor label { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-1); min-width: 0; }
+.habit-name { flex: 1 1 7rem; min-width: 0; }
+.habit-group button, .habit-group input, .habit-group select {
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: 1px solid color-mix(in srgb, currentColor 30%, transparent);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-control);
+  max-width: 100%;
+  min-width: 0;
+}
+.habit-group button { cursor: pointer; }
+.habit-group button:hover, .habit-group button[aria-pressed="true"], .habit-group button[type="submit"] {
+  border-color: currentColor;
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+.habit-group button[aria-pressed="true"] { font-weight: 700; }
+.habit-group button:disabled { cursor: default; opacity: .65; }
+.habit-group :focus-visible { outline: 2px solid currentColor; outline-offset: 1px; }
+.habit-editor fieldset { border: 1px solid currentColor; border-radius: var(--radius-control); margin: 0; }
+.habit-editor input:not([type="checkbox"]) { flex: 1 1 6rem; }
+.habit-editor input[type="checkbox"] { margin: 0; }
+.habit-editor select option { color: CanvasText; background: Canvas; }
+.habit-group [role="alert"] { color: var(--color-destructive); }

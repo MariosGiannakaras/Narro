@@ -77,6 +77,7 @@ fn recurrence_cadence(rule: &RecurrenceRuleRecord) -> RecurrenceCadence {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ListBoardTask {
+    pub habit_period: bool,
     pub tags: Vec<crate::tags::Tag>,
     pub id: TaskId,
     pub list_id: ListId,
@@ -249,6 +250,7 @@ impl From<rusqlite::Error> for ListBoardError {
 
 #[derive(Debug)]
 struct ProjectedTask {
+    habit_period: bool,
     tags: Vec<crate::tags::Tag>,
     list_rank: u32,
     task: TaskRecord,
@@ -308,6 +310,7 @@ impl LaneAccumulator {
                     .ok_or(ListBoardError::EstimateOverflow)?;
             }
             tasks.push(ListBoardTask {
+                habit_period: projected.habit_period,
                 tags: projected.tags,
                 id: projected.task.id,
                 list_id: projected.task.list_id,
@@ -354,7 +357,7 @@ fn completed_tasks_for_list(
     let mut statement = conn.prepare(
         "SELECT id
          FROM tasks
-         WHERE list_id = ?1
+         WHERE list_id = ?1 AND NOT EXISTS (SELECT 1 FROM habit_periods hp WHERE hp.task_id = tasks.id)
            AND completed_at IS NOT NULL
            AND archived_at IS NULL
          ORDER BY completed_at DESC, id",
@@ -503,6 +506,7 @@ fn project_task(
     let deadline_overdue = active && due.is_some_and(|at| now >= at);
     let next_deadline_ms = due.filter(|at| active && *at > now).map(|at| at.as_millisecond());
     Ok(ProjectedTask {
+        habit_period: false,
         tags: crate::tags::for_task(conn, &task.id.to_string())?,
         deadline_display_date,
         deadline_overdue,
@@ -524,6 +528,16 @@ pub fn load_at(
     list_id: Option<ListId>,
     now: Timestamp,
     fallback_display_timezone: &str,
+) -> Result<ListBoardSnapshot, ListBoardError> {
+    load_projection(conn, list_id, now, fallback_display_timezone, false)
+}
+
+fn load_projection(
+    conn: &Connection,
+    list_id: Option<ListId>,
+    now: Timestamp,
+    fallback_display_timezone: &str,
+    focus: bool,
 ) -> Result<ListBoardSnapshot, ListBoardError> {
     let lists = active_lists(conn)?;
     let selected_lists = match list_id {
@@ -571,6 +585,17 @@ pub fn load_at(
         scheduling::next_day_boundary(now, &display_timezone)?.as_millisecond();
 
     for list in selected_lists {
+        if focus {
+            for id in crate::habit_focus::queue(conn, list.id, &current_display_date, true)? {
+                let mut projected = project_task(conn, list.sort_rank, get_task(conn,id)?,
+                    list.title.clone(), list.color.clone(), now, &display_timezone)?;
+                projected.habit_period = true;
+                if let Some(at) = projected.planning.next_do_transition_ms {
+                    next_planning_transition_ms = next_planning_transition_ms.min(at);
+                }
+                today.push(projected);
+            }
+        }
         for manual_lane in ACTIVE_MANUAL_LANES {
             for task in active_tasks_in_bucket(conn, list.id, manual_lane)? {
                 if list_id.is_some() {
@@ -676,6 +701,7 @@ pub async fn get_list_board_snapshot(
     app_handle: tauri::AppHandle,
     list_id: Option<String>,
     display_timezone: String,
+    focus: Option<bool>,
 ) -> CommandResult<ListBoardSnapshot> {
     crate::blocking_read::read("LIST_BOARD_FAILED", move || {
         let parsed_list_id = list_id
@@ -683,13 +709,12 @@ pub async fn get_list_board_snapshot(
             .map(ListId::parse_str)
             .transpose()
             .map_err(|_| CommandError::invalid_argument("listId", "must be a valid UUID"))?;
-        let connection = app_database(&app_handle)?;
-        load_at(
-            &connection,
-            parsed_list_id,
-            Timestamp::now(),
-            &display_timezone,
-        )
+        let mut connection = app_database(&app_handle)?;
+        let now = Timestamp::now();
+        if focus.unwrap_or(false) {
+            crate::habit_focus::rollover(&mut connection, now)?;
+        }
+        load_projection(&connection, parsed_list_id, now, &display_timezone, focus.unwrap_or(false))
         .map_err(|error| CommandError::new("LIST_BOARD_FAILED", error.to_string()))
     })
     .await
@@ -801,6 +826,7 @@ mod tests {
                 starts_local_date: "2026-09-07".into(),
                 local_time: None,
                 timezone: None,
+                limits: Default::default(),
                 replace_existing: false,
             },
             T0,

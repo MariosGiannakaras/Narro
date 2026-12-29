@@ -1,0 +1,72 @@
+.routines-panel {
+  box-sizing: border-box;
+  width: min(26rem, 100%);
+  max-height: 100%;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  color: var(--color-text-primary);
+  background: var(--color-surface-raised);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-control);
+  box-shadow: var(--elevation-overlay);
+  padding-inline: var(--space-3);
+  padding-bottom: var(--space-3);
+  scroll-padding-top: 9rem;
+}
+
+.routines-panel__header {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--color-surface-raised);
+  padding-block: var(--space-3);
+  display: grid;
+  gap: var(--space-2);
+}
+.routines-panel__header h2 { margin: 0 auto 0 0; }
+.routines-panel__header p,
+.routines-panel__row > p { margin: 0; }
+.routines-panel__header [role="alert"] { color: var(--color-warning); }
+.routines-panel__row:not([hidden]) {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-1);
+  padding-block: var(--space-3);
+  border-top: 1px solid var(--color-border-subtle);
+}
+.routines-panel__row > p { color: var(--color-text-secondary); }
+.routines-panel__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  align-items: center;
+}
+.routines-panel__row > .routines-panel__actions { margin-top: var(--space-2); }
+.routines-panel__actions button, .routines-panel__header input {
+  box-sizing: border-box;
+  min-width: 0;
+  color: inherit;
+  background: transparent;
+  padding: var(--space-2);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-control);
+}
+.routines-panel__actions [aria-pressed] { flex: 1; }
+.routines-panel__actions button { display: grid; place-items: center; cursor: pointer; }
+.routines-panel__actions button:disabled { opacity: .6; cursor: default; }
+.routines-panel__actions button:enabled:hover { border-color: currentColor; }
+.routines-panel__actions :is([aria-pressed="true"], [aria-expanded="true"]) {
+  border-color: var(--color-accent-solid);
+  background: color-mix(in srgb, var(--color-accent-solid) 15%, transparent);
+  font-weight: var(--font-weight-semibold);
+}
+.routines-panel__actions button:focus-visible, .routines-panel__header input:focus-visible {
+  outline: 2px solid var(--color-accent-solid);
+  outline-offset: 1px;
+}
+@media (max-height: 34rem) {
+  .routines-panel__header { position: static; }
+  .routines-panel { scroll-padding-top: var(--space-2); }
+}

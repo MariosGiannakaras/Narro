@@ -26,7 +26,7 @@ import {
   completeListBoardTask,
   createListBoardTask,
   duplicateListBoardTask,
-  getListBoardSnapshot,
+  getFocusBoardSnapshot,
   permanentlyDeleteListBoardTask,
   reorderListBoardTask,
   type ListBoardRequestTarget,
@@ -324,7 +324,7 @@ function FocusTaskRow({
                   <ActionIcon name="notes" />
                 </button>
               </Tooltip>
-              <Tooltip content="More task actions" boundarySelector=".focus-panel__task-row">
+              {!task.habitPeriod && <Tooltip content="More task actions" boundarySelector=".focus-panel__task-row">
                 <button
                   type="button"
                   className="focus-panel__row-action motion-interactive"
@@ -336,7 +336,7 @@ function FocusTaskRow({
                 >
                   <ActionIcon name="more" />
                 </button>
-              </Tooltip>
+              </Tooltip>}
             </div>
             {moreOpen && !suspended ? (
               <div className="focus-panel__row-menu" role="menu" aria-label={`Actions for ${task.title}`}>
@@ -609,7 +609,7 @@ export function FocusPanel({
       setBoard(null);
       setBoardReadyTargetKey(null);
     }
-    void getListBoardSnapshot(target)
+    void getFocusBoardSnapshot(target)
       .then((snapshot) => {
         if (stillLatest()) {
           setBoard(snapshot);
@@ -642,7 +642,7 @@ export function FocusPanel({
       const readRevision = ++boardReadRevisionRef.current;
       const refreshTarget = target;
       const expectedTargetKey = targetKey(refreshTarget);
-      void getListBoardSnapshot(refreshTarget)
+      void getFocusBoardSnapshot(refreshTarget)
         .then((snapshot) => {
           if (
             !disposed
@@ -750,7 +750,7 @@ export function FocusPanel({
             && latest.runtime.open_session_id === expectedSessionId;
         };
 
-        void getListBoardSnapshot(refreshTarget)
+        void getFocusBoardSnapshot(refreshTarget)
           .then((snapshot) => {
             if (refreshStillCurrent()) {
               setBoard(snapshot);
@@ -781,7 +781,7 @@ export function FocusPanel({
           const readRevision = ++boardReadRevisionRef.current;
           const stillCurrent = () => !disposed && readRevision === boardReadRevisionRef.current
             && currentTargetKeyRef.current === expectedTargetKey;
-          void getListBoardSnapshot(refreshTarget)
+          void getFocusBoardSnapshot(refreshTarget)
             .then((snapshot) => {
               if (stillCurrent()) {
                 setBoard(snapshot);
@@ -848,12 +848,13 @@ export function FocusPanel({
       setBoardReadyTargetKey(currentTargetKey);
       setBoardReadyRefreshKey(currentRefreshKeyRef.current);
     },
+    true,
   );
 
   const refreshBoard = async (): Promise<ListBoardSnapshot> => {
     const readRevision = ++boardReadRevisionRef.current;
     const expectedTargetKey = currentTargetKey;
-    const refreshed = await getListBoardSnapshot(target);
+    const refreshed = await getFocusBoardSnapshot(target);
     if (readRevision === boardReadRevisionRef.current
       && currentTargetKeyRef.current === expectedTargetKey) {
       setBoard(refreshed);
@@ -1199,7 +1200,7 @@ export function FocusPanel({
   const scheduledIds = new Set(scheduledTasks.map((task) => task.id));
   const remainingTasks = remainingCandidates.filter((task) => !scheduledIds.has(task.id));
   const reorderableTasks = target.kind === "list"
-    ? remainingTasks.filter((task) => task.id !== breakView.suspendedTaskId
+    ? remainingTasks.filter((task) => !task.habitPeriod && task.id !== breakView.suspendedTaskId
       && (task.scheduledLocalDate === null || task.autoMoveDoDate === false) && task.listId === target.id)
     : [];
   const reorderIndex = new Map(reorderableTasks.map((task, index) => [task.id, index]));

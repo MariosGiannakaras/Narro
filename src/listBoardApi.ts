@@ -12,6 +12,7 @@ export type ListBoardTarget = {
 };
 
 export type ListBoardTask = {
+  habitPeriod?: boolean;
   tags?: import("./tagDraft").Tag[];
   id: string;
   listId: string;
@@ -264,11 +265,17 @@ export function systemDisplayTimezone(): string {
   return timezone;
 }
 
+export function getFocusBoardSnapshot(target: ListBoardRequestTarget) {
+  return getListBoardSnapshot(target, true);
+}
+
 export async function getListBoardSnapshot(
   target: ListBoardRequestTarget,
+  focus = false,
 ): Promise<ListBoardSnapshot> {
   await getArchiveSnapshot();
   return invoke<ListBoardSnapshot>("get_list_board_snapshot", {
+    focus,
     listId: target.kind === "list" ? target.id : null,
     displayTimezone: systemDisplayTimezone(),
   });

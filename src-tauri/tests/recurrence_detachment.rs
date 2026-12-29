@@ -57,6 +57,7 @@ fn fixture() -> (
             starts_local_date: "2026-09-07".into(),
             local_time: None,
             timezone: None,
+            limits: Default::default(),
             replace_existing: false,
         },
         T0,

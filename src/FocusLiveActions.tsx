@@ -8,7 +8,7 @@ import { createFocusActionGate, type FocusMutationAction } from "./focusActionGa
 import { FocusLiveMetrics, type FocusMetricKind } from "./FocusLiveMetrics";
 import { FocusLiveSubtasks } from "./FocusLiveSubtasks";
 import {
-  getListBoardSnapshot,
+  getFocusBoardSnapshot,
   type ListBoardRequestTarget,
   type ListBoardSnapshot,
   type ListBoardTask,
@@ -328,7 +328,7 @@ export function FocusLiveActions({
     if (!beginMutation("skip")) return;
     try {
       const [freshBoard, authoritative] = await Promise.all([
-        getListBoardSnapshot(target),
+        getFocusBoardSnapshot(target),
         snapshotTimerSession(),
       ]);
       assertExpectedLiveTask(authoritative, task.id);
@@ -359,7 +359,7 @@ export function FocusLiveActions({
     let ownsCompletionIntent = false;
     try {
       const [freshBoard, authoritative] = await Promise.all([
-        getListBoardSnapshot(target),
+        getFocusBoardSnapshot(target),
         snapshotTimerSession(),
       ]);
       assertExpectedLiveTask(authoritative, task.id);
@@ -395,7 +395,7 @@ export function FocusLiveActions({
       // an explicit choice. A failed board read must not offer a stale Next.
       let postCompletionBoard: ListBoardSnapshot | null = null;
       try {
-        postCompletionBoard = await getListBoardSnapshot(target);
+        postCompletionBoard = await getFocusBoardSnapshot(target);
       } catch {
         // Completion is committed; keep the success gate if the secondary board read fails.
       }

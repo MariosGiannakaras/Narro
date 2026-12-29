@@ -9,7 +9,7 @@ import { FocusLiveSubtasks } from "./FocusLiveSubtasks";
 import { focusTimerPresentation } from "./focusTimerPresentation";
 import { captureCompactTimerFrame, setFloatingTimerExpanded } from "./focusSurfaceModeApi";
 import {
-  getListBoardSnapshot,
+  getFocusBoardSnapshot,
   type BoardSubtaskSnapshot,
   type ListBoardRequestTarget,
   type ListBoardSnapshot,
@@ -224,7 +224,7 @@ export function FloatingTimerFoundation({
       setBoardTaskId(null);
     }
     setBoardError(null);
-    void getListBoardSnapshot({ kind: "all" })
+    void getFocusBoardSnapshot({ kind: "all" })
       .then((snapshot) => {
         if (!disposed) {
           setBoard(snapshot);

@@ -8,7 +8,7 @@ import {
   useState,
 } from "react";
 import { formatVisibleDate, formatVisibleDateTime } from "./dateTimeFormat";
-import { recurrencePresetLabels, recurrenceSummary } from "./recurrenceSummary";
+import { recurrenceEnding, recurrencePresetLabels, recurrenceSummary, type RecurrenceEnding, type RecurrencePreset } from "./recurrenceSummary";
 import { ScheduleCalendarStep } from "./ScheduleCalendarStep";
 import { validCalendarDate } from "./scheduleCalendar";
 import { clockTime12, clockTime24 } from "./scheduleTime12";
@@ -43,7 +43,6 @@ const WEEKDAYS = [
 
 const WEEKDAY_MASK = 31;
 
-type RecurrencePreset = "none" | "daily" | "weekdays" | "weekly" | "monthly" | "custom";
 type MonthPattern = "date" | "weekdays" | "ordinal";
 
 type Props = {
@@ -52,6 +51,7 @@ type Props = {
   taskTitle: string;
   displayTimezone: string;
   presentation?: "modal" | "inline";
+  routineRuleId?: string;
   onClose: () => void;
   onCommitted: (taskId: string, message: string, warning?: string | null) => Promise<void>;
 };
@@ -71,6 +71,11 @@ function dateMonthDay(localDate: string): number | null {
   return value >= 1 && value <= 31 ? value : null;
 }
 
+export function recurrenceDateLabel(date: string): string {
+  try { return formatVisibleDate(date); }
+  catch { return date; }
+}
+
 function scheduleDraft(schedule: TaskSchedule) {
   if (schedule.kind === "none") {
     return { localDate: "", useTime: false, localTime: "", timezone: "" };
@@ -87,6 +92,7 @@ function scheduleDraft(schedule: TaskSchedule) {
 }
 
 function inferPreset(rule: BoardRecurrenceRule): RecurrencePreset {
+  if (rule.fromCompletion) return "completion";
   if (rule.intervalCount === 1 && rule.unit === "day" && rule.weekdayMask === 0 && rule.monthDay === null) {
     return "daily";
   }
@@ -96,12 +102,11 @@ function inferPreset(rule: BoardRecurrenceRule): RecurrencePreset {
   if (
     rule.intervalCount === 1
     && rule.unit === "week"
-    && rule.weekdayMask > 0
-    && (rule.weekdayMask & (rule.weekdayMask - 1)) === 0
+    && rule.weekdayMask === dateWeekdayBit(rule.startsLocalDate)
   ) {
     return "weekly";
   }
-  if (rule.intervalCount === 1 && rule.unit === "month" && rule.monthDay !== null) {
+  if (rule.intervalCount === 1 && rule.unit === "month" && rule.monthDay === dateMonthDay(rule.startsLocalDate)) {
     return "monthly";
   }
   return "custom";
@@ -113,7 +118,7 @@ type ScheduleForm = {
   deadlineDate: string; deadlineTime: string; deadlineZone: string;
   localDate: string; useTime: boolean; localTime: string; timezone: string;
 };
-type RepeatForm = {
+type RepeatForm = RecurrenceEnding & {
   preset: RecurrencePreset; startsLocalDate: string; useTime: boolean; localTime: string; timezone: string;
   interval: number; unit: RecurrenceUnit; weekdayMask: number; monthPattern: MonthPattern;
   monthDay: number; monthWeekdayOrdinal: number; ordinalWeekdayBit: number;
@@ -129,7 +134,9 @@ function isScheduleForm(value: unknown): value is ScheduleForm {
 function isRepeatForm(value: unknown): value is RepeatForm {
   if (!value || typeof value !== "object") return false;
   const form = value as Partial<RepeatForm>;
-  return ["none", "daily", "weekdays", "weekly", "monthly", "custom"].includes(form.preset ?? "")
+  return ["none", "daily", "weekdays", "weekly", "monthly", "custom", "completion"].includes(form.preset ?? "")
+    && ["never", "date", "count"].includes(form.ends ?? "") && typeof form.endLocalDate === "string"
+    && typeof form.maxOccurrences === "number" && Number.isFinite(form.maxOccurrences)
     && typeof form.startsLocalDate === "string" && typeof form.useTime === "boolean"
     && typeof form.localTime === "string" && typeof form.timezone === "string"
     && ["day", "week", "month", "year"].includes(form.unit ?? "")
@@ -141,6 +148,9 @@ function isRepeatForm(value: unknown): value is RepeatForm {
 function repeatDefaults(rule: BoardRecurrenceRule | null, date: string, timezone: string): RepeatForm {
   return {
     preset: rule ? inferPreset(rule) : "weekly",
+    ends: rule?.endLocalDate ? "date" : rule?.maxOccurrences != null ? "count" : "never",
+    endLocalDate: rule?.endLocalDate ?? "",
+    maxOccurrences: rule?.maxOccurrences ?? 1,
     startsLocalDate: rule?.startsLocalDate ?? date,
     useTime: rule?.localTime != null,
     localTime: rule?.localTime ?? "",
@@ -189,10 +199,14 @@ export function TaskScheduleDialog({
   taskTitle,
   displayTimezone,
   presentation = "modal",
+  routineRuleId,
   onClose,
   onCommitted,
 }: Props) {
   const inline = presentation === "inline";
+  const routineOnly = Boolean(routineRuleId);
+  const titleId = routineOnly ? "routine-editor-title" : "task-schedule-dialog-title";
+  const repeatId = routineOnly ? "routine-repeat-title" : "task-recurrence-section-title";
   const dialogRef = useRef<HTMLElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const openerRef = useRef<HTMLElement | null>(null);
@@ -208,7 +222,7 @@ export function TaskScheduleDialog({
   const [returnToDetails, setReturnToDetails] = useState(false);
   const calendarButton = useRef<HTMLButtonElement>(null);
   const repeatButton = useRef<HTMLButtonElement>(null);
-  const [repeatOpen, setRepeatOpen] = useState(!inline);
+  const [repeatOpen, setRepeatOpen] = useState(!inline || routineOnly);
   const [todayLocalDate, setTodayLocalDate] = useState<string | null>(null);
   // Destructive intent is deliberately local and must be reconfirmed after
   // navigation or reload. It is not part of either shared draft form.
@@ -224,7 +238,7 @@ export function TaskScheduleDialog({
       autoMoveDoDate: snapshot.autoMoveDoDate ?? true, deadline: snapshot.deadline ?? { kind: "none" },
     }) } : null,
     { ...scheduleInitial, reminders: snapshot?.reminders ?? [], deadlineDate: deadlineInitial.localDate, deadlineTime: deadlineInitial.localTime,
-      deadlineZone: deadlineInitial.timezone || displayTimezone, autoMoveDoDate: snapshot?.autoMoveDoDate ?? true, timezone: scheduleInitial.timezone || displayTimezone }, isScheduleForm, !inline,
+      deadlineZone: deadlineInitial.timezone || displayTimezone, autoMoveDoDate: snapshot?.autoMoveDoDate ?? true, timezone: scheduleInitial.timezone || displayTimezone }, isScheduleForm, !inline || routineOnly,
   );
   const { localDate: scheduleLocalDate, useTime: scheduleUseTime, localTime: scheduleLocalTime, timezone: scheduleTimezone } = scheduleForm.form;
   const { deadlineDate, deadlineTime, deadlineZone } = scheduleForm.form;
@@ -236,7 +250,7 @@ export function TaskScheduleDialog({
     deadlineDate, deadlineTime, deadlineZone, displayTimezone]);
   const [preview, setPreview] = useState<{ input: typeof dates; warning: boolean; error?: string } | null>(null);
   const [previewAttempt, setPreviewAttempt] = useState(0);
-  const checkDeadline = dates.deadline !== null && dates.deadline.kind !== "none" && dates.schedule !== null;
+  const checkDeadline = !routineOnly && dates.deadline !== null && dates.deadline.kind !== "none" && dates.schedule !== null;
   useEffect(() => {
     if (!checkDeadline || !dates.schedule || !dates.deadline) return;
     let disposed = false;
@@ -255,6 +269,7 @@ export function TaskScheduleDialog({
     repeatDefaults(existingRule, scheduleLocalDate, displayTimezone), isRepeatForm, !inline,
   );
   const { preset, startsLocalDate, useTime: recurrenceUseTime, localTime: recurrenceLocalTime,
+    ends, endLocalDate, maxOccurrences,
     timezone: recurrenceTimezone, interval: customInterval, unit: customUnit, weekdayMask: customWeekdayMask,
     monthPattern: customMonthPattern, monthDay: customMonthDay, monthWeekdayOrdinal: customMonthWeekdayOrdinal,
     ordinalWeekdayBit: customOrdinalWeekdayBit } = repeatForm.form;
@@ -299,13 +314,13 @@ export function TaskScheduleDialog({
     void getTaskScheduleEditor(taskId, listId)
       .then((value) => {
         if (disposed) return;
-        if (value.taskId !== taskId || value.listId !== listId) {
+        if (value.taskId !== taskId || value.listId !== listId || (routineRuleId && value.recurrence?.id !== routineRuleId)) {
           setLoadError("Schedule details no longer match this task.");
           return;
         }
         setSnapshot(value);
         setCalendarStep(!inline && value.schedule.kind === "none" && value.recurrence === null ? "date" : "details");
-        setRepeatOpen(!inline);
+        setRepeatOpen(!inline || routineOnly);
         setReturnToDetails(false);
         scheduleForm.resetLocal();
         repeatForm.resetLocal();
@@ -318,7 +333,7 @@ export function TaskScheduleDialog({
     return () => {
       disposed = true;
     };
-  }, [displayTimezone, listId, taskId, loadAttempt, inline]);
+  }, [displayTimezone, listId, taskId, loadAttempt, inline, routineRuleId]);
 
   useEffect(() => {
     if (!inline || !snapshot) return;
@@ -332,7 +347,7 @@ export function TaskScheduleDialog({
       setDeleteExisting(false);
       void getTaskScheduleEditor(taskId, listId).then(next => {
         if (disposed || request !== generation || operationRef.current || committedRef.current) return;
-        if (next.taskId !== taskId || next.listId !== listId) {
+        if (next.taskId !== taskId || next.listId !== listId || (routineRuleId && next.recurrence?.id !== routineRuleId)) {
           setMutationError("Schedule details no longer match this task.");
           return;
         }
@@ -354,7 +369,7 @@ export function TaskScheduleDialog({
       window.removeEventListener("focus", refresh);
       unlisten?.();
     };
-  }, [inline, taskId, listId, Boolean(snapshot)]);
+  }, [inline, taskId, listId, Boolean(snapshot), routineRuleId]);
 
   const recurrenceEnabled = !generatedOccurrence;
   const dateLabels = recurrencePresetLabels(startsLocalDate || scheduleLocalDate);
@@ -472,7 +487,7 @@ export function TaskScheduleDialog({
 
   const recurrenceDraft = (startDate: string): RecurrenceDraft | null => {
     if (preset === "none") return null;
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(startDate)) return null;
+    if (!validCalendarDate(startDate)) return null;
     const timed = recurrenceUseTime;
     if (timed && !/^([01]\d|2[0-3]):[0-5]\d$/.test(recurrenceLocalTime)) return null;
     const timeFields = timed
@@ -498,6 +513,14 @@ export function TaskScheduleDialog({
 
     if (!Number.isInteger(customInterval) || customInterval < 1 || customInterval > 365) return null;
     const intervalCount = customInterval;
+    if (preset === "completion") {
+      return {
+        intervalCount, unit: customUnit, startsLocalDate: startDate,
+        weekdayMask: customUnit === "week" ? dateWeekdayBit(startDate) : 0,
+        monthDay: customUnit === "month" ? dateMonthDay(startDate) : null,
+        replaceExisting: Boolean(existingRule && replaceExisting), ...timeFields,
+      };
+    }
     if (customUnit === "week") {
       if (customWeekdayMask < 1 || customWeekdayMask > 127) return null;
       return { intervalCount, unit: "week", weekdayMask: customWeekdayMask, monthDay: null, startsLocalDate: startDate, replaceExisting: existingRule ? replaceExisting : false, ...timeFields };
@@ -572,7 +595,12 @@ export function TaskScheduleDialog({
       return;
     }
     try {
-      const submitted = { ...recurrence, monthWeekdayOrdinal: recurrence.monthWeekdayOrdinal ?? null };
+      const ending = recurrenceEnding(repeatForm.form, startDate);
+      if (!ending) {
+        setMutationError(ends === "date" ? "Choose an end date on or after the start." : "Choose a positive whole number of occurrences.");
+        return;
+      }
+      const submitted = { ...recurrence, ...ending, fromCompletion: preset === "completion", monthWeekdayOrdinal: recurrence.monthWeekdayOrdinal ?? null };
       const staged = await repeatForm.prepare({ kind: "recurrence", recurrence: submitted }, { startsLocalDate: startDate });
       if (!staged) return;
       const result = await saveTaskRecurrence({
@@ -634,7 +662,7 @@ export function TaskScheduleDialog({
           setReturnToDetails(false);
           setCalendarStep("details");
           calendarButton.current?.focus();
-        } else if (inline && repeatOpen) {
+        } else if (inline && repeatOpen && !routineOnly) {
           setRepeatOpen(false);
           repeatButton.current?.focus();
         } else closePreservingDrafts();
@@ -672,14 +700,14 @@ export function TaskScheduleDialog({
         className={inline ? "task-schedule-dialog task-schedule-dialog--inline" : "task-schedule-dialog motion-overlay"}
         role={inline ? "region" : "dialog"}
         aria-modal={inline ? undefined : true}
-        aria-labelledby="task-schedule-dialog-title"
+        aria-labelledby={titleId}
         data-task-schedule-state={snapshot ? "ready" : loadError ? "error" : "loading"}
         onKeyDown={handleDialogKeyDown}
       >
         <header className="task-schedule-dialog__header">
           <div>
-            <p className="type-metadata">Schedule / Repeat</p>
-            <h2 id="task-schedule-dialog-title" className="type-section-title">{taskTitle}</h2>
+            <p className="type-metadata">{routineOnly ? "Edit routine" : "Schedule / Repeat"}</p>
+            <h2 id={titleId} className="type-section-title">{taskTitle}</h2>
           </div>
           <button
             ref={closeButtonRef}
@@ -725,7 +753,7 @@ export function TaskScheduleDialog({
           <div className="task-schedule-dialog__content">
             {mutationError ? <div className="task-schedule-dialog__error type-metadata" role="alert">{mutationError}</div> : null}
 
-            {(inline || calendarStep === "date") && (
+            {!routineOnly && (inline || calendarStep === "date") && (
               <section className="task-schedule-dialog__calendar-step" aria-label="Pick a schedule date">
                 <div className="task-schedule-dialog__shortcuts" aria-label="Schedule shortcuts">
                 {([
@@ -779,7 +807,7 @@ export function TaskScheduleDialog({
                   disabled={pending}
                   onClick={() => { setReturnToDetails(true); setCalendarStep("date"); }}
                 ><ActionIcon name="chevron-left" /> PICK DATE</button>}
-            <section className="task-schedule-dialog__section" aria-labelledby="task-schedule-section-title">
+            {!routineOnly && <section className="task-schedule-dialog__section" aria-labelledby="task-schedule-section-title">
               <div className="task-schedule-dialog__section-heading">
                 <div>
                   <h3 id="task-schedule-section-title">Do Date</h3>
@@ -927,12 +955,12 @@ export function TaskScheduleDialog({
                   Save schedule
                 </button>
               </div>
-            </section>
+            </section>}
 
-            <section className="task-schedule-dialog__section" aria-labelledby="task-recurrence-section-title">
+            <section className="task-schedule-dialog__section" aria-labelledby={repeatId}>
               <div className="task-schedule-dialog__section-heading">
                 <div>
-                  <h3 id="task-recurrence-section-title">{inline ? (
+                  <h3 id={repeatId}>{inline && !routineOnly ? (
                     <button type="button" ref={repeatButton} aria-expanded={repeatOpen}
                       className="task-schedule-dialog__text-action motion-interactive"
                       data-task-recurrence-control="expand" disabled={pending}
@@ -944,7 +972,7 @@ export function TaskScheduleDialog({
                     {generatedOccurrence
                       ? "This date is part of a repeating task. You can reschedule this occurrence without changing the repeat rule."
                       : existingRule
-                        ? "Update how this task repeats. Previously edited tasks and tasks with recorded history are kept."
+                        ? "Changes apply to future occurrences. Edited tasks and tasks with recorded history are kept."
                         : "Choose how often to repeat this task. Upcoming copies will be added as their dates approach."}
                   </p>}
                 </div>
@@ -970,6 +998,7 @@ export function TaskScheduleDialog({
                       <option value="weekly">{dateLabels.weekly}</option>
                       <option value="monthly">{dateLabels.monthly}</option>
                       <option value="custom">Custom</option>
+                      <option value="completion">After completion</option>
                     </select>
                   </label>
                   {preset !== "none" ? (
@@ -985,10 +1014,10 @@ export function TaskScheduleDialog({
                     </label>
                   ) : null}
 
-                  {preset === "custom" ? (
+                  {preset === "custom" || preset === "completion" ? (
                     <div className="task-schedule-dialog__custom-rule">
                       <label>
-                        <span className="type-metadata">Every</span>
+                        <span className="type-metadata">{preset === "completion" ? "Wait after Done" : "Every"}</span>
                         <input
                           type="number"
                           min="1"
@@ -1014,7 +1043,7 @@ export function TaskScheduleDialog({
                         </select>
                       </label>
 
-                      {customUnit === "month" ? (
+                      {preset === "custom" && customUnit === "month" ? (
                         <label>
                           <span className="type-metadata">Monthly selector</span>
                           <select
@@ -1030,7 +1059,7 @@ export function TaskScheduleDialog({
                         </label>
                       ) : null}
 
-                      {customUnit === "month" && customMonthPattern === "date" ? (
+                      {preset === "custom" && customUnit === "month" && customMonthPattern === "date" ? (
                         <label>
                           <span className="type-metadata">Day of month</span>
                           <input
@@ -1045,7 +1074,7 @@ export function TaskScheduleDialog({
                         </label>
                       ) : null}
 
-                      {customUnit === "month" && customMonthPattern === "ordinal" ? (
+                      {preset === "custom" && customUnit === "month" && customMonthPattern === "ordinal" ? (
                         <>
                           <label>
                             <span className="type-metadata">Week of month</span>
@@ -1078,7 +1107,7 @@ export function TaskScheduleDialog({
                         </>
                       ) : null}
 
-                      {(customUnit === "week" || (customUnit === "month" && customMonthPattern === "weekdays")) ? (
+                      {preset === "custom" && (customUnit === "week" || (customUnit === "month" && customMonthPattern === "weekdays")) ? (
                         <fieldset className="task-schedule-dialog__weekdays">
                           <legend className="type-metadata">Weekdays</legend>
                           {WEEKDAYS.map((weekday) => (
@@ -1104,6 +1133,25 @@ export function TaskScheduleDialog({
 
                   {preset !== "none" ? (
                     <>
+                      <label>
+                        <span className="type-metadata">Ends</span>
+                        <select value={ends} data-task-recurrence-control="ends" disabled={pending}
+                          onChange={event => repeatForm.set("ends", event.target.value as RecurrenceEnding["ends"])}>
+                          <option value="never">Never</option>
+                          <option value="date">On date (inclusive)</option>
+                          <option value="count">After a number of occurrences</option>
+                        </select>
+                      </label>
+                      {ends === "date" && <label>
+                        <span className="type-metadata">Last date</span>
+                        <input type="date" disabled={pending} min={startsLocalDate} value={endLocalDate}
+                          data-task-recurrence-control="end-date" onChange={event => repeatForm.set("endLocalDate", event.target.value)} />
+                      </label>}
+                      {ends === "count" && <label>
+                        <span className="type-metadata">Occurrences</span>
+                        <input type="number" disabled={pending} min={1} max={0xffffffff} step={1} value={maxOccurrences || ""}
+                          data-task-recurrence-control="count" onChange={event => repeatForm.set("maxOccurrences", Number(event.target.value))} />
+                      </label>}
                       <label className="task-schedule-dialog__check">
                         <input
                           type="checkbox"
@@ -1144,6 +1192,9 @@ export function TaskScheduleDialog({
                     {preset === "custom" && customUnit === "month" && customMonthPattern === "weekdays"
                       ? " (every selected weekday in each eligible month)"
                       : null}
+                    {preset !== "none" && ends === "date" && endLocalDate && ` · through ${recurrenceDateLabel(endLocalDate)}`}
+                    {preset !== "none" && ends === "count" && ` · ${maxOccurrences} occurrence${maxOccurrences === 1 ? "" : "s"}`}
+                    {existingRule && !existingRule.isActive && preset !== "none" && " · Paused"}
                   </p>
 
                   {existingRule && preset !== "none" ? (
@@ -1188,7 +1239,7 @@ export function TaskScheduleDialog({
                       disabled={pending || committed || draftsBusy || repeatConflict || Boolean(repeatForm.error)}
                       onClick={() => void saveRecurrence()}
                     >
-                      {preset === "none" ? "Schedule" : existingRule ? "Save recurrence" : "Create recurrence"}
+                      {preset === "none" ? (routineOnly ? "Remove recurrence" : "Schedule") : existingRule ? "Save recurrence" : "Create recurrence"}
                     </button>
                   </div>
                 </div>
@@ -1206,7 +1257,7 @@ export function TaskScheduleDialog({
             disabled={pending || draftsBusy}
             onClick={() => void discardAndClose()}
           >
-            {inline ? "Cancel and discard drafts" : "Cancel"}
+            {routineOnly ? "Discard repeat draft" : inline ? "Cancel and discard drafts" : "Cancel"}
           </button>
           {!inline && snapshot && draftReady && calendarStep === "date" ? (
             <button

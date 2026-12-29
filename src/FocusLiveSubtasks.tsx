@@ -4,7 +4,7 @@ import { formatInvokeError } from "./diagnosticApi";
 import {
   createListBoardSubtask,
   deleteListBoardSubtask,
-  getListBoardSnapshot,
+  getFocusBoardSnapshot,
   reorderListBoardSubtasks,
   setListBoardSubtaskCompletion,
   updateListBoardSubtaskTitle,
@@ -187,7 +187,7 @@ export function FocusLiveSubtasks({
   const refreshSubtasksAndBoard = async () => {
     const [subtasksPayload, boardPayload] = await Promise.all([
       subtaskProjection.refresh(),
-      getListBoardSnapshot(target),
+      getFocusBoardSnapshot(target),
     ]);
     if (!subtasksPayload || !subtaskProjection.isCurrent(subtasksPayload)) return; // Newer event/owner owns this read.
     if (subtasksPayload.taskId !== task.id || subtasksPayload.listId !== task.listId) {

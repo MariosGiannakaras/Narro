@@ -411,6 +411,7 @@ fn linked_child_retains_occurrence_identity_and_repeated_materialization_cannot_
             starts_local_date: "2026-09-03".into(),
             local_time: None,
             timezone: None,
+            limits: Default::default(),
             replace_existing: false,
         },
         CREATED_AT,

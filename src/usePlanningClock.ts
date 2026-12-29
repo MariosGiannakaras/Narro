@@ -10,6 +10,7 @@ export function usePlanningClock(
   revision: { current: number },
   paused: boolean,
   accept: (fresh: ListBoardSnapshot) => void,
+  focus = false,
 ) {
   const publish = useRef(accept);
   useLayoutEffect(() => { publish.current = accept; });
@@ -23,7 +24,7 @@ export function usePlanningClock(
     const stop = watchPlanningClock(at, async () => {
       const current = ++revision.current;
       try {
-        const fresh = await getListBoardSnapshot(listId === null ? { kind: "all" } : { kind: "list", id: listId });
+        const fresh = await getListBoardSnapshot(listId === null ? { kind: "all" } : { kind: "list", id: listId }, focus);
         if (disposed || revision.current !== current) return false;
         setFailure(null);
         publish.current(fresh);
@@ -34,6 +35,6 @@ export function usePlanningClock(
       }
     });
     return () => { disposed = true; stop(); };
-  }, [snapshot, listId, revision, paused]);
+  }, [snapshot, listId, revision, paused, focus]);
   return failure && failure === snapshot ? "Schedule refresh failed. Refocus this window to retry." : null;
 }

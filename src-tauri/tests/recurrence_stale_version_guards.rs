@@ -28,6 +28,7 @@ fn replacement() -> UpdateRecurrenceRuleInput {
         starts_local_date: "2026-09-07".into(),
         local_time: None,
         timezone: None,
+        limits: Default::default(),
         replace_existing: true,
     }
 }
@@ -69,6 +70,7 @@ fn stale_replace_existing_rejects_before_child_mutation() {
             starts_local_date: "2026-09-07".into(),
             local_time: None,
             timezone: None,
+            limits: Default::default(),
             replace_existing: false,
         },
         T0,

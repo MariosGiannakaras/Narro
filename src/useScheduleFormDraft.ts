@@ -17,7 +17,7 @@ function sameBase(left: string, right: string) {
   catch { return false; }
 }
 
-export function useScheduleFormDraft<T extends Record<string, string | boolean | number>>(
+export function useScheduleFormDraft<T extends Record<string, unknown>>(
   binding: Binding | null, defaults: T, isForm: (value: unknown) => value is T, localMode: boolean,
 ) {
   const shared = useSharedTitleDraft(binding && !localMode ? {

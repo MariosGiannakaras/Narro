@@ -5,7 +5,7 @@ import { formatInvokeError } from "./diagnosticApi";
 import { parseMetricDuration, metricBaseSeconds } from "./metricDurationInput";
 import { useSharedTitleDraft } from "./useSharedTitleDraft";
 import {
-  getListBoardSnapshot,
+  getFocusBoardSnapshot,
   type ListBoardRequestTarget,
   type ListBoardTask,
 } from "./listBoardApi";
@@ -178,7 +178,7 @@ export function FocusLiveMetrics({
     metric: FocusMetricKind,
     savedSeconds: number | null,
   ) => {
-    const board = await getListBoardSnapshot(target);
+    const board = await getFocusBoardSnapshot(target);
     if (!mountedRef.current || ownerRef.current !== ownerKey) return;
     const refreshed = board.today.tasks.find((candidate) => candidate.id === task.id);
     if (!refreshed || refreshed.listId !== task.listId) {

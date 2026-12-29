@@ -1608,3 +1608,25 @@
 .board-filters label:hover { background: var(--color-border-subtle); }
 .board-filters input { accent-color: var(--color-accent-solid); scroll-margin-top: 4rem; }
 .board-filters small, .board-filters label span:last-child { color: var(--color-text-secondary); }
+
+.routines-trigger {
+  flex: none;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-control);
+  border: 1px solid var(--color-border-subtle);
+  background: var(--color-surface-raised);
+  color: var(--color-text-primary);
+  cursor: pointer;
+}
+.routines-trigger[aria-expanded="true"] { border-color: var(--color-accent-solid); }
+.board-routines {
+  position: fixed;
+  inset: 3.5rem var(--space-3) var(--space-3) auto;
+  width: min(26rem, calc(100vw - 2rem));
+  z-index: 20;
+  pointer-events: none;
+}
+.board-routines > aside { pointer-events: auto; }
+.list-board-lane[data-board-lane="Today"]:has(> .habit-group) {
+  grid-template-rows: auto minmax(2rem, auto) auto minmax(8rem, auto) minmax(.5rem, auto);
+}

@@ -9,7 +9,7 @@ import { FocusCompletionSuccess, type FocusCompletionSuccessState } from "./Focu
 import { FocusPanel } from "./FocusPanel";
 import { SearchPalette } from "./SearchPalette";
 import { formatInvokeError, isCommandErrorPayload } from "./diagnosticApi";
-import { getListBoardSnapshot, type ListBoardRequestTarget } from "./listBoardApi";
+import { getFocusBoardSnapshot, type ListBoardRequestTarget } from "./listBoardApi";
 import { focusModeForTask, nextEligibleTask } from "./FocusLiveActions";
 import {
   FOCUS_PRESENTATION_CHANGED_EVENT,
@@ -780,7 +780,7 @@ export function FocusSurfaceCoordinator() {
       if (authoritative.runtime.timer.state !== "idle" || authoritative.runtime.timer.task_id !== null) {
         throw new Error("Another Focus task is already active. Close this success screen to continue.");
       }
-      const board = await getListBoardSnapshot(focusTarget);
+      const board = await getFocusBoardSnapshot(focusTarget);
       const next = nextEligibleTask(board, success.completedTaskId);
       if (!next || next.id !== success.nextTask.id || next.title !== success.nextTask.title) {
         setCompletionSuccess({
@@ -802,7 +802,7 @@ export function FocusSurfaceCoordinator() {
         // The native guard rejected after the renderer's last read. A new
         // proposal is never an instruction to start a replacement task.
         try {
-          const fresh = await getListBoardSnapshot(focusTarget);
+          const fresh = await getFocusBoardSnapshot(focusTarget);
           const next = nextEligibleTask(fresh, success.completedTaskId);
           setCompletionSuccess({ ...success, nextTask: next
             ? { id: next.id, title: next.title, mode: focusModeForTask(success.nextTask.mode, next) } : null });

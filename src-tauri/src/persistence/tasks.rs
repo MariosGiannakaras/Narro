@@ -258,7 +258,7 @@ fn bucket_ids(
     let mut statement = conn.prepare(
         "SELECT id
          FROM tasks
-         WHERE list_id = ?1
+         WHERE list_id = ?1 AND NOT EXISTS (SELECT 1 FROM habit_periods hp WHERE hp.task_id = tasks.id)
            AND manual_lane = ?2
            AND completed_at IS NULL
            AND archived_at IS NULL
@@ -284,7 +284,7 @@ pub(super) fn next_bucket_rank(
     let current: Option<i64> = conn.query_row(
         "SELECT MAX(sort_rank)
          FROM tasks
-         WHERE list_id = ?1
+         WHERE list_id = ?1 AND NOT EXISTS (SELECT 1 FROM habit_periods hp WHERE hp.task_id = tasks.id)
            AND manual_lane = ?2
            AND completed_at IS NULL
            AND archived_at IS NULL",
@@ -342,7 +342,7 @@ pub fn active_tasks_in_bucket(
     let sql = format!(
         "SELECT {TASK_COLUMNS}
          FROM tasks
-         WHERE list_id = ?1
+         WHERE list_id = ?1 AND NOT EXISTS (SELECT 1 FROM habit_periods hp WHERE hp.task_id = tasks.id)
            AND manual_lane = ?2
            AND completed_at IS NULL
            AND archived_at IS NULL
@@ -428,7 +428,7 @@ pub(crate) fn create_task_at_top_with_tags(
     let max_rank: Option<i64> = tx.query_row(
         "SELECT MAX(sort_rank)
          FROM tasks
-         WHERE list_id = ?1
+         WHERE list_id = ?1 AND NOT EXISTS (SELECT 1 FROM habit_periods hp WHERE hp.task_id = tasks.id)
            AND manual_lane = ?2
            AND completed_at IS NULL
            AND archived_at IS NULL",
@@ -442,7 +442,7 @@ pub(crate) fn create_task_at_top_with_tags(
     tx.execute(
         "UPDATE tasks
          SET sort_rank = sort_rank + 1, updated_at = ?1
-         WHERE list_id = ?2
+         WHERE list_id = ?2 AND NOT EXISTS (SELECT 1 FROM habit_periods hp WHERE hp.task_id = tasks.id)
            AND manual_lane = ?3
            AND completed_at IS NULL
            AND archived_at IS NULL",
@@ -573,7 +573,13 @@ pub(crate) fn complete_task_in_transaction(
     if changed != 1 {
         return Err(TaskStoreError::NotFound(id));
     }
-    compact_bucket_ranks(tx, current.list_id, current.manual_lane, now)?;
+    let habit = tx.execute(
+        "UPDATE habit_periods SET checked = target, revision = revision + 1 WHERE task_id = ?1",
+        [id.to_string()],
+    )?;
+    if habit == 0 {
+        compact_bucket_ranks(tx, current.list_id, current.manual_lane, now)?;
+    }
     let completed = get_raw_task(tx, id)?.ok_or(TaskStoreError::NotFound(id))?;
     decode_task(completed)
 }

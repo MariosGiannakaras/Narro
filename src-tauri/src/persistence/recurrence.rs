@@ -1,7 +1,7 @@
 use crate::domain::ids::{ListId, RecurrenceRuleId, TaskId};
 use crate::domain::model::{DomainValueError, RecurrenceUnit};
 use crate::domain::recurrence::{
-    NewRecurrenceRuleInput, RecurrenceRuleRecord, UpdateRecurrenceRuleInput,
+    NewRecurrenceRuleInput, RecurrenceRuleRecord, UpdateRecurrenceRuleInput, RecurrenceLimits,
 };
 use crate::domain::tasks::TaskRecord;
 use crate::persistence::lists::{get_list, ListStoreError};
@@ -158,6 +158,7 @@ struct RawRecurrenceRule {
     starts_local_date: String,
     local_time: Option<String>,
     timezone: Option<String>,
+    limits: RecurrenceLimits,
     replace_existing: i64,
     is_active: i64,
     last_materialized_local_date: Option<String>,
@@ -180,7 +181,7 @@ struct NormalizedRuleInput {
 
 const RULE_COLUMNS: &str = "id, parent_task_id, interval_count, unit, weekday_mask, month_day, \
 starts_local_date, local_time, timezone, replace_existing, is_active, \
-last_materialized_local_date, created_at, updated_at, month_weekday_ordinal";
+last_materialized_local_date, created_at, updated_at, month_weekday_ordinal, end_local_date, max_occurrences, from_completion";
 
 fn raw_rule_from_row(row: &Row<'_>) -> rusqlite::Result<RawRecurrenceRule> {
     Ok(RawRecurrenceRule {
@@ -194,6 +195,11 @@ fn raw_rule_from_row(row: &Row<'_>) -> rusqlite::Result<RawRecurrenceRule> {
         starts_local_date: row.get(6)?,
         local_time: row.get(7)?,
         timezone: row.get(8)?,
+        limits: RecurrenceLimits {
+            end_local_date: row.get(15)?,
+            max_occurrences: row.get(16)?,
+            from_completion: row.get(17)?,
+        },
         replace_existing: row.get(9)?,
         is_active: row.get(10)?,
         last_materialized_local_date: row.get(11)?,
@@ -397,6 +403,7 @@ fn decode_rule(raw: RawRecurrenceRule) -> Result<RecurrenceRuleRecord, Recurrenc
         starts_local_date,
         local_time,
         timezone,
+        limits: raw.limits,
         replace_existing: decode_bool("replace_existing", raw.replace_existing)?,
         is_active: decode_bool("is_active", raw.is_active)?,
         last_materialized_local_date,
@@ -480,6 +487,28 @@ pub fn recurrence_rule_for_parent(
     Ok(Some(rule))
 }
 
+pub(super) fn write_limits(
+    conn: &Connection,
+    id: RecurrenceRuleId,
+    start: &str,
+    limits: &RecurrenceLimits,
+) -> Result<(), RecurrenceStoreError> {
+    if limits.max_occurrences == Some(0) ||
+        (limits.max_occurrences.is_some() && limits.end_local_date.is_some()) {
+        return Err(RecurrenceStoreError::InvalidPattern);
+    }
+    if let Some(end) = &limits.end_local_date {
+        if normalize_local_date(end)? != *end || end.as_str() < start {
+            return Err(RecurrenceStoreError::InvalidStartDate);
+        }
+    }
+    conn.execute(
+        "UPDATE recurrence_rules SET end_local_date=?2, max_occurrences=?3, from_completion=?4 WHERE id=?1",
+        params![id.to_string(), limits.end_local_date, limits.max_occurrences, limits.from_completion],
+    )?;
+    Ok(())
+}
+
 pub fn create_recurrence_rule(
     conn: &mut Connection,
     input: NewRecurrenceRuleInput,
@@ -544,6 +573,7 @@ pub fn create_recurrence_rule(
         ));
     }
 
+    write_limits(&tx, id, &normalized.starts_local_date, &input.limits)?;
     let created = get_recurrence_rule(&tx, id)?;
     validate_parent_link(&tx, &created, false)?;
     tx.commit()?;
@@ -616,6 +646,7 @@ fn update_recurrence_rule_inner(
         params![now, current.parent_task_id.to_string()],
     )?;
 
+    write_limits(&tx, id, &normalized.starts_local_date, &input.limits)?;
     let updated = get_recurrence_rule(&tx, id)?;
     tx.commit()?;
     Ok(updated)
@@ -791,6 +822,7 @@ mod tests {
             starts_local_date: "2026-09-07".into(),
             local_time: Some("09:30".into()),
             timezone: Some("Europe/Athens".into()),
+            limits: Default::default(),
             replace_existing: false,
         }
     }
@@ -805,6 +837,7 @@ mod tests {
             starts_local_date: "2026-09-15".into(),
             local_time: None,
             timezone: None,
+            limits: Default::default(),
             replace_existing,
         }
     }

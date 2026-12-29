@@ -4,6 +4,14 @@ use super::ids::{RecurrenceRuleId, TaskId};
 use super::model::RecurrenceUnit;
 use serde::{Deserialize, Serialize};
 
+#[derive(Default, Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct RecurrenceLimits {
+    pub end_local_date: Option<String>,
+    pub max_occurrences: Option<u32>,
+    pub from_completion: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RecurrenceRuleRecord {
     pub id: RecurrenceRuleId,
@@ -17,6 +25,8 @@ pub struct RecurrenceRuleRecord {
     pub starts_local_date: String,
     pub local_time: Option<String>,
     pub timezone: Option<String>,
+    #[serde(flatten)]
+    pub limits: RecurrenceLimits,
     pub replace_existing: bool,
     pub is_active: bool,
     pub last_materialized_local_date: Option<String>,
@@ -36,6 +46,8 @@ pub struct NewRecurrenceRuleInput {
     pub starts_local_date: String,
     pub local_time: Option<String>,
     pub timezone: Option<String>,
+    #[serde(flatten)]
+    pub limits: RecurrenceLimits,
     pub replace_existing: bool,
 }
 
@@ -50,6 +62,8 @@ pub struct UpdateRecurrenceRuleInput {
     pub starts_local_date: String,
     pub local_time: Option<String>,
     pub timezone: Option<String>,
+    #[serde(flatten)]
+    pub limits: RecurrenceLimits,
     pub replace_existing: bool,
 }
 
@@ -69,6 +83,7 @@ mod tests {
             starts_local_date: "2026-09-07".into(),
             local_time: Some("09:30".into()),
             timezone: Some("Europe/Athens".into()),
+            limits: Default::default(),
             replace_existing: false,
         };
 
