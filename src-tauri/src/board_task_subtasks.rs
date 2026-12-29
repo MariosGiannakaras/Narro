@@ -276,6 +276,8 @@ pub fn create_list_board_subtask(
     )
 }
 
+// Tauri IPC contract preserves parent identity, expected title and shared draft revision.
+#[allow(clippy::too_many_arguments)]
 #[tauri::command(rename_all = "camelCase")]
 pub fn update_list_board_subtask_title(
     app_handle: tauri::AppHandle,

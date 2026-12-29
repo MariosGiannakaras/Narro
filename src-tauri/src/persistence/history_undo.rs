@@ -500,6 +500,8 @@ pub fn create_with_undo(
     Ok((session, receipt))
 }
 
+// Guarded history edit and receipt capture share one transaction and explicit uncertainty choice.
+#[allow(clippy::too_many_arguments)]
 pub fn edit_with_undo(
     conn: &mut Connection,
     id: SessionId,

@@ -51,6 +51,8 @@ fn parse_pending_lane(argument: &str, raw: &str) -> CommandResult<PlanningLane> 
     })
 }
 
+// Keep explicit creation inputs and reuse the transactional task creation paths.
+#[allow(clippy::too_many_arguments)]
 fn create_board_task(
     conn: &mut Connection,
     list_id: ListId,

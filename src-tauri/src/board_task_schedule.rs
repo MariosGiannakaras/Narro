@@ -627,6 +627,8 @@ pub fn preview_board_task_dates(
         .map_err(|error| CommandError::invalid_argument("deadline", error.to_string()))
 }
 
+// Tauri IPC contract preserves independent expected schedule and shared draft revision.
+#[allow(clippy::too_many_arguments)]
 #[tauri::command(rename_all = "camelCase")]
 pub fn update_list_board_task_schedule(
     app_handle: tauri::AppHandle,
@@ -786,6 +788,8 @@ pub fn control_task_routine(
     })
 }
 
+// Tauri IPC contract preserves expected recurrence identity, version and draft revision.
+#[allow(clippy::too_many_arguments)]
 #[tauri::command(rename_all = "camelCase")]
 pub fn save_list_board_task_recurrence(
     app_handle: tauri::AppHandle,
@@ -910,6 +914,8 @@ pub fn save_list_board_task_recurrence(
     )
 }
 
+// Tauri IPC contract preserves recurrence identity, version and explicit deletion choice.
+#[allow(clippy::too_many_arguments)]
 #[tauri::command(rename_all = "camelCase")]
 pub fn remove_list_board_task_recurrence(
     app_handle: tauri::AppHandle,

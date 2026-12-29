@@ -493,6 +493,8 @@ fn subtask_counts(conn: &Connection, task_id: TaskId) -> Result<(u64, u64), List
     Ok((total, completed))
 }
 
+// Keep the projection inputs explicit, including local week and timezone context.
+#[allow(clippy::too_many_arguments)]
 fn project_task(
     starts_on: u8,
     conn: &Connection,

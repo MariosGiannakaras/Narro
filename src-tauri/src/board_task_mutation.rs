@@ -191,6 +191,8 @@ fn reorder_unscheduled_task_before(
     Ok(rows)
 }
 
+// Preserve expected owner, source lane and order version as explicit CAS inputs.
+#[allow(clippy::too_many_arguments)]
 fn move_unscheduled_task_to_lane(
     conn: &mut Connection,
     id: TaskId,

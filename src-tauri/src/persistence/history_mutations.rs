@@ -237,6 +237,8 @@ pub(super) fn create_history_session_in_transaction(
     )?)
 }
 
+// Explicit historical CAS, interval bounds and uncertainty acknowledgement are required.
+#[allow(clippy::too_many_arguments)]
 pub fn edit_history_session(
     conn: &mut Connection,
     id: SessionId,
@@ -262,6 +264,8 @@ pub fn edit_history_session(
     Ok(updated)
 }
 
+// Same guarded history edit contract inside the caller-owned transaction.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn edit_history_session_in_transaction(
     conn: &Connection,
     id: SessionId,
