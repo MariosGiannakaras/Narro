@@ -497,7 +497,7 @@
   font-size: var(--font-size-task-title);
 }
 
-.reports-overview__accuracy {
+.reports-overview__panel.reports-overview__accuracy {
   min-height: 0;
   margin-top: 14px;
 }
