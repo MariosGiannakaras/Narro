@@ -644,3 +644,53 @@
 }
 .task-schedule-dialog__deadline input { width: 100%; min-width: 0; box-sizing: border-box; }
 .task-schedule-dialog__warning { color: var(--color-warning); margin: 0; }
+
+.task-alert-editor, .task-alert-editor fieldset, .task-alert-row, .task-alert-inbox, .task-alert-inbox article {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-2);
+}
+.task-alert-editor fieldset { padding: 0; margin: 0; border: 0; }
+.task-alert-row {
+  border-top: 1px solid var(--color-border-subtle);
+  padding-block: var(--space-2);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  align-items: end;
+}
+.task-alert-row :is(input, select), .task-alert-inbox select {
+  max-width: 100%;
+  min-width: 0;
+  color: var(--color-text-primary);
+  background: var(--color-surface-raised);
+  padding: var(--space-1);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-control);
+}
+.task-alert-row input { width: 100%; }
+.task-alert-editor button, .task-alert-inbox button {
+  color: var(--color-text-primary);
+  padding: var(--space-2);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-control);
+  background: var(--color-surface-raised);
+  cursor: pointer;
+}
+.task-alert-editor button:hover, .task-alert-inbox button:hover { border-color: currentColor; }
+.task-alert-inbox {
+  position: fixed;
+  inset-inline-end: var(--space-3);
+  inset-block-start: max(4rem, 10vh);
+  z-index: 1800;
+  max-height: 33vh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  width: min(22rem, calc(100vw - 2 * var(--space-3)));
+  background: var(--color-surface-raised);
+  color: var(--color-text-primary);
+  border: 1px solid var(--color-border-subtle);
+  box-shadow: var(--elevation-overlay);
+  padding: var(--space-3);
+  border-radius: var(--radius-control);
+}
+.task-alert-inbox form { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.task-alert-inbox article + article { border-top: 1px solid var(--color-border-subtle); padding-top: var(--space-2); }

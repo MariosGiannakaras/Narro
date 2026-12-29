@@ -188,7 +188,7 @@ fn active_task_title(
 }
 
 fn acknowledge_fired(
-    conn: &mut Connection,
+    conn: &Connection,
     reminder_id: ReminderId,
     now: &str,
 ) -> Result<(), ReminderStoreError> {
@@ -196,14 +196,14 @@ fn acknowledge_fired(
 }
 
 fn dispatch_due_with<Submit, Acknowledge>(
-    conn: &mut Connection,
+    conn: &Connection,
     now: &str,
     mut submit: Submit,
     mut acknowledge: Acknowledge,
 ) -> Result<ReminderDispatchReport, ReminderDispatchError>
 where
     Submit: FnMut(&ReminderRecord, &str) -> bool,
-    Acknowledge: FnMut(&mut Connection, ReminderId, &str) -> Result<(), ReminderStoreError>,
+    Acknowledge: FnMut(&Connection, ReminderId, &str) -> Result<(), ReminderStoreError>,
 {
     let due = pending_due_reminders(conn, now).map_err(ReminderDispatchError::Query)?;
     let mut report = ReminderDispatchReport {
@@ -237,6 +237,7 @@ fn open_delivery_connection(
     Ok(connection)
 }
 
+#[cfg(test)]
 fn dispatch_due_from_path_with<Submit, Acknowledge>(
     database_path: &Path,
     now: &str,
@@ -245,37 +246,15 @@ fn dispatch_due_from_path_with<Submit, Acknowledge>(
 ) -> Result<ReminderDispatchReport, ReminderDeliveryCycleError>
 where
     Submit: FnMut(&ReminderRecord, &str) -> bool,
-    Acknowledge: FnMut(&mut Connection, ReminderId, &str) -> Result<(), ReminderStoreError>,
+    Acknowledge: FnMut(&Connection, ReminderId, &str) -> Result<(), ReminderStoreError>,
 {
     let mut connection = open_delivery_connection(database_path)?;
     dispatch_due_with(&mut connection, now, submit, acknowledge)
         .map_err(ReminderDeliveryCycleError::Dispatch)
 }
 
-fn dispatch_due_from_path(
-    database_path: &Path,
-    app_handle: &tauri::AppHandle,
-    now: &str,
-) -> Result<ReminderDispatchReport, ReminderDeliveryCycleError> {
-    dispatch_due_from_path_with(
-        database_path,
-        now,
-        |reminder, task_title| match notifications::send_task_reminder(app_handle, task_title) {
-            Ok(()) => true,
-            Err(error) => {
-                eprintln!(
-                    "Reminder {} is due, but Windows notification submission failed; it remains pending for retry: {error}",
-                    reminder.id
-                );
-                false
-            }
-        },
-        acknowledge_fired,
-    )
-}
-
 fn dispatch_schedule_preference_due_with<Submit>(
-    conn: &mut Connection,
+    conn: &Connection,
     now: &str,
     mut submit: Submit,
 ) -> Result<SchedulePreferenceReminderDispatchReport, ReminderDeliveryCycleError>
@@ -310,24 +289,88 @@ where
     Ok(report)
 }
 
-fn dispatch_schedule_preference_due_from_path(
-    database_path: &Path,
-    app_handle: &tauri::AppHandle,
+// Reserve durable in-app alerts and acknowledge all contributing sources
+// together. A failed reservation rolls the entire source transaction back.
+fn reserve_alerts(conn: &mut Connection, now: &str) -> Result<(), Box<dyn std::error::Error>> {
+    use crate::task_alerts::{collect, enqueue, instant};
+    let now_ms = chrono::DateTime::parse_from_rfc3339(now)?.timestamp_millis();
+    let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+    let prefs = get_preferences(&tx)?
+        .map(|record| record.payload)
+        .unwrap_or_default();
+    let system = jiff::tz::TimeZone::system();
+    let zone = prefs
+        .general
+        .timezone
+        .as_deref()
+        .filter(|s| !s.trim().is_empty())
+        .or_else(|| system.iana_name())
+        .unwrap_or("UTC");
+    collect(&tx, now_ms, zone)?;
+    let legacy = dispatch_due_with(
+        &tx,
+        now,
+        |r, _| {
+            let Ok(at) = instant(&r.remind_local_date, &r.remind_local_time, &r.timezone) else {
+                return false;
+            };
+            enqueue(
+                &tx,
+                &r.task_id.to_string(),
+                at,
+                &r.id.to_string(),
+                "absolute",
+            )
+            .is_ok()
+        },
+        acknowledge_fired,
+    )?;
+    let preferences = dispatch_schedule_preference_due_with(&tx, now, |r| {
+        let Ok(at) = instant(
+            &r.scheduled_local_date,
+            &r.scheduled_local_time,
+            &r.timezone,
+        ) else {
+            return false;
+        };
+        enqueue(
+            &tx,
+            &r.task_id.to_string(),
+            at - i64::from(r.reminder_lead_seconds) * 1000,
+            "preference",
+            "do_date",
+        )
+        .is_ok()
+    })?;
+    if legacy.submission_failed_count + preferences.submission_failed_count > 0 {
+        return Err("could not reserve a task alert".into());
+    }
+    tx.commit()?;
+    Ok(())
+}
+
+fn poll_alerts(
+    path: &Path,
+    app: &tauri::AppHandle,
     now: &str,
-) -> Result<SchedulePreferenceReminderDispatchReport, ReminderDeliveryCycleError> {
-    let mut connection = open_delivery_connection(database_path)?;
-    dispatch_schedule_preference_due_with(&mut connection, now, |candidate| {
-        match notifications::send_task_reminder(app_handle, &candidate.task_title) {
+) -> Result<(), Box<dyn std::error::Error>> {
+    use tauri::Emitter;
+    let mut conn = open_delivery_connection(path)?;
+    reserve_alerts(&mut conn, now)?;
+    let changed = conn.changes() > 0;
+    let submitted = crate::task_alerts::submit_pending(&mut conn, |title| {
+        match notifications::send_task_reminder(app, title) {
             Ok(()) => true,
             Err(error) => {
-                eprintln!(
-                    "Preference-generated schedule reminder for task {} is due, but Windows notification submission failed; it remains eligible for retry: {error}",
-                    candidate.task_id
-                );
+                eprintln!("Task alert toast will retry: {error}");
                 false
             }
         }
-    })
+    })?;
+    if changed || submitted > 0 || !crate::task_alerts::notices(&conn, false)?.is_empty() {
+        let _ = app.emit("task-alerts-changed", ());
+    }
+    Ok(())
 }
 
 pub fn install_background_delivery(
@@ -343,29 +386,8 @@ pub fn install_background_delivery(
         .name("narro-reminder-delivery".to_owned())
         .spawn(move || loop {
             let now = Utc::now().to_rfc3339_opts(SecondsFormat::Secs, true);
-            match dispatch_due_from_path(&database_path, &app_handle, &now) {
-                Ok(report) if report.submission_failed_count > 0 => {
-                    eprintln!(
-                        "Reminder delivery cycle completed with {} submission failure(s); pending rows will retry",
-                        report.submission_failed_count
-                    );
-                }
-                Ok(_) => {}
-                Err(error) => {
-                    eprintln!("Reminder delivery cycle failed; pending rows remain durable: {error}");
-                }
-            }
-            match dispatch_schedule_preference_due_from_path(&database_path, &app_handle, &now) {
-                Ok(report) if report.submission_failed_count > 0 => {
-                    eprintln!(
-                        "Schedule-preference reminder cycle completed with {} submission failure(s); effects remain eligible for retry",
-                        report.submission_failed_count
-                    );
-                }
-                Ok(_) => {}
-                Err(error) => {
-                    eprintln!("Schedule-preference reminder cycle failed; no effect is acknowledged on failure: {error}");
-                }
+            if let Err(error) = poll_alerts(&database_path, &app_handle, &now) {
+                eprintln!("Task reminder delivery cycle failed: {error}");
             }
             std::thread::sleep(REMINDER_POLL_INTERVAL);
         })
@@ -724,5 +746,89 @@ mod tests {
 
         drop(verification);
         std::fs::remove_file(&database_path).expect("remove file-backed reminder database");
+    }
+
+    #[test]
+    fn one_inbox_and_toast_per_instant_across_three_sources_and_snooze() {
+        use crate::task_alerts::*;
+        let mut conn = fixture();
+        let task = create_task_fixture(&mut conn, "Coalesced");
+        schedule_task(&conn, task.id, "2026-09-05", "15:00", "Europe/Athens");
+        set_schedule_reminder_preferences(&mut conn, true, 600);
+        create_due_reminder(&mut conn, task.id, "2026-09-05", "14:50", "Europe/Athens");
+        replace(&conn, task.id, &[], &[AlertRule::DoDate { minutes: 10 }]).unwrap();
+        reserve_alerts(&mut conn, T1).unwrap();
+        assert_eq!(notices(&conn, false).unwrap().len(), 1);
+        assert_eq!(
+            conn.query_row("SELECT COUNT(*) FROM task_alert_owners", [], |row| row
+                .get::<_, i64>(0))
+                .unwrap(),
+            3
+        );
+        assert_eq!(submit_pending(&mut conn, |_| false).unwrap(), 0);
+        assert_eq!(submit_pending(&mut conn, |_| true).unwrap(), 1);
+        reserve_alerts(&mut conn, T1).unwrap();
+        assert_eq!(submit_pending(&mut conn, |_| panic!("replay")).unwrap(), 0);
+        let token = &notices(&conn, false).unwrap()[0].token;
+        let now = instant("2026-09-05", "12:00", "UTC").unwrap();
+        assert!(respond(&conn, token, Some(5), now).unwrap());
+        assert!(!respond(&conn, token, None, now).unwrap());
+        collect(&conn, now + 299_999, "UTC").unwrap();
+        assert!(notices(&conn, false).unwrap().is_empty());
+        collect(&conn, now + 300_000, "UTC").unwrap();
+        assert_eq!(submit_pending(&mut conn, |_| true).unwrap(), 1);
+        let again = notices(&conn, false).unwrap();
+        assert_eq!(again.len(), 1);
+        assert!(respond(&conn, &again[0].token, None, now + 300_000).unwrap());
+        reserve_alerts(&mut conn, "2026-09-05T12:06:00Z").unwrap();
+        assert!(notices(&conn, false).unwrap().is_empty());
+    }
+
+    #[test]
+    fn anchor_clear_invalidates_only_its_own_snooze_and_completion_only_its_occurrence() {
+        use crate::task_alerts::*;
+        let mut conn = fixture();
+        let task = create_task_fixture(&mut conn, "First");
+        let other = create_task_fixture(&mut conn, "Second");
+        let now = instant("2026-09-05", "12:00", "UTC").unwrap();
+        schedule_task(&conn, task.id, "2026-09-05", "11:00", "UTC");
+        conn.execute(
+            "UPDATE tasks SET deadline_local_date='2026-09-04' WHERE id=?1",
+            [task.id.to_string()],
+        )
+        .unwrap();
+        let rules = [
+            AlertRule::DoDate { minutes: 0 },
+            AlertRule::Deadline { minutes: 10 },
+            AlertRule::Absolute {
+                date: "2026-09-05".into(),
+                time: "11:45".into(),
+                timezone: "UTC".into(),
+            },
+        ];
+        replace(&conn, task.id, &[], &rules).unwrap();
+        replace(&conn, other.id, &[], &rules[2..]).unwrap();
+        collect(&conn, now, "UTC").unwrap();
+        let due = notices(&conn, false).unwrap();
+        assert_eq!(due.len(), 4);
+        for n in &due {
+            assert!(respond(&conn, &n.token, Some(5), now).unwrap());
+        }
+        conn.execute("UPDATE tasks SET schedule_kind='none',scheduled_local_date=NULL,scheduled_local_time=NULL,
+            schedule_timezone=NULL WHERE id=?1",[task.id.to_string()]).unwrap();
+        collect(&conn, now + 300_000, "UTC").unwrap();
+        assert_eq!(notices(&conn, false).unwrap().len(), 2);
+        let stale = notices(&conn, false)
+            .unwrap()
+            .into_iter()
+            .find(|n| n.title == "First")
+            .unwrap();
+        schedule_task(&conn, task.id, "2026-09-05", "12:06", "UTC");
+        collect(&conn, now + 360_000, "UTC").unwrap();
+        assert_eq!(notices(&conn, false).unwrap().len(), 3);
+        complete_task(&mut conn, task.id, T1).unwrap();
+        assert!(!respond(&conn, &stale.token, Some(5), now).unwrap());
+        assert_eq!(notices(&conn, false).unwrap()[0].title, "Second");
+        assert_eq!(notices(&conn, false).unwrap().len(), 1);
     }
 }

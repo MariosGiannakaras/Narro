@@ -135,6 +135,8 @@ pub fn pending_schedule_preference_reminders(
            AND t.scheduled_local_time IS NOT NULL
            AND t.schedule_timezone IS NOT NULL
            AND t.completed_at IS NULL
+           AND t.recurrence_rule_id IS NULL
+           AND NOT EXISTS (SELECT 1 FROM task_alert_cancelled_preference c WHERE c.task_id=t.id)
            AND t.archived_at IS NULL
            AND l.archived_at IS NULL
            AND NOT EXISTS (

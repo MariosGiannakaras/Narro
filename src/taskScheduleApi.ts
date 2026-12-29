@@ -2,6 +2,10 @@ import { invoke } from "@tauri-apps/api/core";
 import { emitBoardInvalidated } from "./boardInvalidation";
 import { systemDisplayTimezone, type SharedTitleDraft, type SharedTitleDraftSlot, type SharedTitleDraftSnapshot } from "./listBoardApi";
 
+export type AlertRule =
+  | { basis: "absolute"; date: string; time: string; timezone: string }
+  | { basis: "do_date" | "deadline"; minutes: number };
+
 export type TaskSchedule =
   | { kind: "none" }
   | { kind: "date_only"; local_date: string }
@@ -42,6 +46,7 @@ export type TaskScheduleEditorSnapshot = {
   schedule: TaskSchedule;
   autoMoveDoDate?: boolean;
   deadline?: TaskSchedule;
+  reminders?: AlertRule[];
   updatedAt: string;
   recurrenceParentTaskId: string | null;
   recurrence: BoardRecurrenceRule | null;
@@ -115,6 +120,8 @@ export function updateTaskSchedule(request: {
     movement: { expected: boolean; enabled: boolean };
     expectedDeadline: TaskSchedule;
     deadline: TaskSchedule;
+    expectedReminders: AlertRule[];
+    reminders: AlertRule[];
   };
   schedule: TaskSchedule;
 }): Promise<void> {

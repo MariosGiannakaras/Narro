@@ -28,6 +28,7 @@ pub enum TaskScheduleEditError {
     RecurrenceParent(TaskId),
     Preferences(PreferenceStoreError),
     Scheduling(SchedulingError),
+    InvalidAlert,
     InvalidScheduleDate,
     InvalidScheduleTime,
     InvalidScheduleTimezone,
@@ -57,6 +58,7 @@ impl Display for TaskScheduleEditError {
             Self::RecurrenceParent(id) => write!(formatter, "recurring parent cannot use quick schedule removal: {id}"),
             Self::Preferences(error) => Display::fmt(error, formatter),
             Self::Scheduling(error) => Display::fmt(error, formatter),
+            Self::InvalidAlert => formatter.write_str("Use unique reminders and valid local times."),
             Self::InvalidScheduleDate => formatter.write_str("scheduled local date must use YYYY-MM-DD"),
             Self::InvalidScheduleTime => formatter.write_str("scheduled local time must use 24-hour HH:MM"),
             Self::InvalidScheduleTimezone => formatter.write_str("scheduled timezone must be a known IANA timezone identifier"),
@@ -277,6 +279,8 @@ pub struct ScheduleDetails {
     pub movement: DoDateMovement,
     pub expected_deadline: TaskSchedule,
     pub deadline: TaskSchedule,
+    pub expected_reminders: Vec<crate::task_alerts::AlertRule>,
+    pub reminders: Vec<crate::task_alerts::AlertRule>,
 }
 
 pub fn update_task_schedule_if_expected(
@@ -312,6 +316,9 @@ pub fn update_task_schedule_with_movement(
         return Err(TaskScheduleEditError::ExpectedScheduleMismatch(task_id));
     }
 
+    if let Some(edit) = &details {
+        crate::task_alerts::replace(&tx,task_id,&edit.expected_reminders,&edit.reminders)?;
+    }
     let deadline = normalize_schedule(details.map_or_else(|| current.deadline.clone(), |edit| edit.deadline))?;
     let changed = tx.execute(
         "UPDATE tasks
@@ -457,6 +464,7 @@ mod tests {
         ScheduleDetails {
             movement: DoDateMovement { expected: true, enabled },
             expected_deadline: TaskSchedule::None,
+            expected_reminders: vec![], reminders: vec![],
             deadline: TaskSchedule::None,
         }
     }
@@ -509,6 +517,27 @@ mod tests {
         let cleared = update_task_schedule_if_expected(&mut conn, id, list, date, TaskSchedule::None, T1).unwrap();
         assert_eq!(cleared.manual_lane, original.manual_lane);
         assert!(!cleared.auto_move_do_date);
+    }
+
+    #[test]
+    fn reminder_only_edit_is_atomic_and_rejects_stale_or_invalid_rules() {
+        use crate::task_alerts::{rules,AlertRule};
+        let (mut conn,list,id)=fixture();
+        let rule=AlertRule::Absolute{date:"2026-09-10".into(),time:"10:00".into(),timezone:"Europe/Athens".into()};
+        let mut save=|next:Vec<AlertRule>,expected:Vec<AlertRule>|{
+            update_task_schedule_with_movement(&mut conn,id,list,TaskSchedule::None,TaskSchedule::None,
+                Some(ScheduleDetails{reminders:next,expected_reminders:expected,..options(true)}),T1)
+        };
+        let row=save(vec![rule.clone()],vec![]).unwrap();
+        assert_eq!(row.manual_lane,PlanningLane::Backlog);
+        assert_eq!(row.schedule_kind,ScheduleKind::None);
+        assert!(save(vec![],vec![]).is_err());
+        assert!(save(vec![rule.clone(),rule.clone()],vec![rule.clone()]).is_err());
+        for date in ["2026-03-29","2026-10-25"]{
+            let invalid=AlertRule::Absolute{date:date.into(),time:"03:30".into(),timezone:"Europe/Athens".into()};
+            assert!(save(vec![AlertRule::Deadline{minutes:5},invalid],vec![rule.clone()]).is_err());
+        }
+        assert_eq!(rules(&conn,id).unwrap(),vec![rule]);
     }
 
     #[test]

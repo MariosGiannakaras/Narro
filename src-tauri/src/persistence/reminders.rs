@@ -315,7 +315,7 @@ pub fn pending_due_reminders(
 }
 
 pub fn mark_reminder_fired(
-    conn: &mut Connection,
+    conn: &Connection,
     reminder_id: ReminderId,
     now: &str,
 ) -> Result<ReminderRecord, ReminderStoreError> {

@@ -1,3 +1,4 @@
+import { TaskAlertsEditor, isReminderList, reminderError } from "./TaskAlerts";
 import { ActionIcon } from "./ActionIcon";
 import {
   type KeyboardEvent as ReactKeyboardEvent,
@@ -25,6 +26,7 @@ import {
   type RecurrenceDraft,
   type RecurrenceUnit,
   type ScheduleShortcut,
+  type AlertRule,
   type TaskSchedule,
   type TaskScheduleEditorSnapshot,
 } from "./taskScheduleApi";
@@ -106,6 +108,7 @@ function inferPreset(rule: BoardRecurrenceRule): RecurrencePreset {
 }
 
 type ScheduleForm = {
+  reminders: AlertRule[];
   autoMoveDoDate: boolean;
   deadlineDate: string; deadlineTime: string; deadlineZone: string;
   localDate: string; useTime: boolean; localTime: string; timezone: string;
@@ -119,7 +122,7 @@ type RepeatForm = {
 function isScheduleForm(value: unknown): value is ScheduleForm {
   if (!value || typeof value !== "object") return false;
   const form = value as Partial<ScheduleForm>;
-  return typeof form.deadlineDate === "string" && typeof form.deadlineTime === "string"
+  return isReminderList(form.reminders) && typeof form.deadlineDate === "string" && typeof form.deadlineTime === "string"
     && typeof form.deadlineZone === "string" && typeof form.autoMoveDoDate === "boolean" && typeof form.localDate === "string" && typeof form.useTime === "boolean"
     && typeof form.localTime === "string" && typeof form.timezone === "string";
 }
@@ -217,10 +220,10 @@ export function TaskScheduleDialog({
   const scheduleInitial = scheduleDraft(snapshot?.schedule ?? { kind: "none" });
   const scheduleForm = useScheduleFormDraft<ScheduleForm>(
     snapshot ? { taskId, listId, field: "schedule", base: JSON.stringify({
-      schedule: snapshot.schedule, parentTaskId: snapshot.recurrenceParentTaskId,
+      schedule: snapshot.schedule, reminders: snapshot.reminders ?? [], parentTaskId: snapshot.recurrenceParentTaskId,
       autoMoveDoDate: snapshot.autoMoveDoDate ?? true, deadline: snapshot.deadline ?? { kind: "none" },
     }) } : null,
-    { ...scheduleInitial, deadlineDate: deadlineInitial.localDate, deadlineTime: deadlineInitial.localTime,
+    { ...scheduleInitial, reminders: snapshot?.reminders ?? [], deadlineDate: deadlineInitial.localDate, deadlineTime: deadlineInitial.localTime,
       deadlineZone: deadlineInitial.timezone || displayTimezone, autoMoveDoDate: snapshot?.autoMoveDoDate ?? true, timezone: scheduleInitial.timezone || displayTimezone }, isScheduleForm, !inline,
   );
   const { localDate: scheduleLocalDate, useTime: scheduleUseTime, localTime: scheduleLocalTime, timezone: scheduleTimezone } = scheduleForm.form;
@@ -421,7 +424,7 @@ export function TaskScheduleDialog({
     if (!snapshot || !scheduleForm.ready || scheduleForm.conflict || scheduleForm.error
       || pending || operationRef.current || committedRef.current) return;
     const { schedule, deadline } = dates;
-    if (!previewReady) return;
+    if (!previewReady || reminderError(scheduleForm.form.reminders)) return;
     if (!schedule || !deadline) {
       setMutationError("Choose a valid local date and optional 24-hour local time.");
       return;
@@ -431,7 +434,8 @@ export function TaskScheduleDialog({
     setMutationError(null);
     try {
       const movement = { expected: snapshot.autoMoveDoDate ?? true, enabled: scheduleForm.form.autoMoveDoDate };
-      const details = { movement, expectedDeadline: snapshot.deadline ?? { kind: "none" as const }, deadline };
+      const details = { movement, expectedReminders: snapshot.reminders ?? [], reminders: scheduleForm.form.reminders,
+        expectedDeadline: snapshot.deadline ?? { kind: "none" as const }, deadline };
       const staged = await scheduleForm.prepare({ kind: "schedule", schedule, details });
       if (!staged) return;
       await updateTaskSchedule({
@@ -443,7 +447,7 @@ export function TaskScheduleDialog({
         draftRevision: staged.revision,
       });
       staged.committed();
-      await finishCommitted(schedule.kind === "none" && deadline.kind === "none" ? "Task schedule cleared." : "Task schedule saved.");
+      await finishCommitted(schedule.kind === "none" && deadline.kind === "none" && !details.reminders.length ? "Task schedule cleared." : "Task schedule saved.");
     } catch (failure: unknown) {
       setMutationError(formatInvokeError(failure));
       scheduleForm.refresh();
@@ -898,6 +902,10 @@ export function TaskScheduleDialog({
                   }}>Remove deadline</button>
                 </>}
               </fieldset>
+              <TaskAlertsEditor key={taskId} rows={scheduleForm.form.reminders} zone={displayTimezone}
+                doDate={scheduleLocalDate} deadline={deadlineDate}
+                disabled={pending || committed || draftsBusy || scheduleConflict}
+                onChange={rows => scheduleForm.set("reminders", rows)} />
               {checkDeadline && preview?.input === dates && (preview.error
                 ? <p className="task-schedule-dialog__error type-metadata" role="alert">
                     {preview.error} <button type="button" onClick={() => {
@@ -913,7 +921,7 @@ export function TaskScheduleDialog({
                   type="button"
                   className="task-schedule-dialog__primary motion-interactive"
                   data-task-schedule-control="save-schedule"
-                  disabled={pending || !previewReady || committed || draftsBusy || scheduleConflict || Boolean(scheduleForm.error)}
+                  disabled={pending || !previewReady || Boolean(reminderError(scheduleForm.form.reminders)) || committed || draftsBusy || scheduleConflict || Boolean(scheduleForm.error)}
                   onClick={() => void saveSchedule()}
                 >
                   Save schedule

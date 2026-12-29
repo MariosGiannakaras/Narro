@@ -31,7 +31,7 @@ use jiff::{tz::TimeZone, Timestamp};
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
-use tauri::Manager;
+use tauri::{Emitter, Manager};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -78,6 +78,7 @@ pub struct BoardTaskScheduleEditorSnapshot {
     pub schedule: TaskSchedule,
     pub auto_move_do_date: bool,
     pub deadline: TaskSchedule,
+    pub reminders: Vec<crate::task_alerts::AlertRule>,
     pub updated_at: String,
     pub recurrence_parent_task_id: Option<String>,
     pub recurrence: Option<BoardRecurrenceRule>,
@@ -419,7 +420,8 @@ fn saved_schedule_base(connection: &Connection, task_id: TaskId, list_id: ListId
     let parent = task.recurrence_parent_task_id.map(|id| id.to_string());
     let base = match field {
         ScheduleField::Schedule => json!({ "schedule": task_schedule(&task)?, "parentTaskId": parent,
-            "autoMoveDoDate": task.auto_move_do_date, "deadline": &task.deadline }),
+            "autoMoveDoDate": task.auto_move_do_date, "deadline": &task.deadline,
+            "reminders": crate::task_alerts::rules(connection,task_id).map_err(map_schedule_error)? }),
         ScheduleField::Recurrence => {
             if parent.is_some() {
                 return Err(CommandError::new("TASK_RECURRENCE_NOT_ALLOWED", "Generated occurrences cannot own repeat rules."));
@@ -505,6 +507,7 @@ pub fn get_list_board_task_schedule_editor(
         schedule: task_schedule(&task)?,
         auto_move_do_date: task.auto_move_do_date,
         deadline: task.deadline.clone(),
+        reminders: crate::task_alerts::rules(&connection,task.id).map_err(map_schedule_error)?,
         updated_at: task.updated_at.clone(),
         recurrence_parent_task_id: task.recurrence_parent_task_id.map(|id| id.to_string()),
         recurrence,
@@ -521,6 +524,20 @@ pub fn resolve_list_board_schedule_shortcut(
     let now_local = local_now(&timezone)?;
     resolve_schedule_shortcut(shortcut, now_local, &timezone)
         .map_err(|error| CommandError::invalid_argument("shortcut", error.to_string()))
+}
+
+#[tauri::command(rename_all = "camelCase")]
+pub fn get_task_alerts(app_handle:tauri::AppHandle)->CommandResult<Vec<crate::task_alerts::AlertNotice>>{
+    crate::task_alerts::notices(&app_database(&app_handle)?,false)
+        .map_err(|error|CommandError::new("TASK_ALERT_READ",error.to_string()))
+}
+
+#[tauri::command(rename_all = "camelCase")]
+pub fn respond_task_alert(app_handle:tauri::AppHandle,token:String,minutes:Option<u32>)->CommandResult<bool>{
+    let changed=crate::task_alerts::respond(&app_database(&app_handle)?,&token,minutes,Utc::now().timestamp_millis())
+        .map_err(|error|CommandError::new("TASK_ALERT_SAVE",error.to_string()))?;
+    if changed { let _=app_handle.emit("task-alerts-changed",()); }
+    Ok(changed)
 }
 
 #[tauri::command(rename_all = "camelCase")]

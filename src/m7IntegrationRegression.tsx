@@ -322,7 +322,7 @@ export async function runM7IntegrationRegression(container: HTMLElement) {
           const schedule = task.scheduledLocalDate ? task.scheduledLocalTime
             ? { kind: "local_datetime", local_date: task.scheduledLocalDate, local_time: task.scheduledLocalTime, timezone: "Europe/Athens" }
             : { kind: "date_only", local_date: task.scheduledLocalDate } : { kind: "none" };
-          const base = field === "schedule" ? { schedule, autoMoveDoDate: task.autoMoveDoDate ?? true, deadline: task.deadline ?? { kind: "none" }, parentTaskId: task.recurrenceParentTaskId ?? null }
+          const base = field === "schedule" ? { schedule, reminders: [], autoMoveDoDate: task.autoMoveDoDate ?? true, deadline: task.deadline ?? { kind: "none" }, parentTaskId: task.recurrenceParentTaskId ?? null }
             : { ruleId: null, updatedAt: null };
           return { taskId: task.id, listId: task.listId, scheduleField: field, savedTitle: JSON.stringify(base), slot };
         }
@@ -1236,6 +1236,13 @@ export async function runM7IntegrationRegression(container: HTMLElement) {
     owner.querySelector<HTMLButtonElement>('[data-task-recurrence-control="expand"]')!.click();
     await wait();
   };
+  inlineSchedule.querySelector<HTMLButtonElement>('[data-reminder="toggle"]')!.click(); await wait();
+  inlineSchedule.querySelector<HTMLButtonElement>('[data-reminder="add"]')!.click(); await wait(); await wait();
+  assert(inlineSchedule.querySelector<HTMLButtonElement>('[data-task-schedule-control="save-schedule"]')!.disabled,
+    "D19 incomplete absolute reminder was saveable");
+  const reminderBasis = inlineSchedule.querySelector<HTMLSelectElement>('[data-reminder="basis"]')!;
+  reminderBasis.value = "deadline"; reminderBasis.dispatchEvent(new Event("change", { bubbles: true }));
+  await wait(); await wait();
   await expandRepeat(inlineSchedule);
   const selectPreset = (root: HTMLElement, value: string) => {
     const input = root.querySelector<HTMLSelectElement>('[data-task-recurrence-control="preset"]')!;
@@ -1251,6 +1258,7 @@ export async function runM7IntegrationRegression(container: HTMLElement) {
     taskTitle={scheduledTask.title} displayTimezone="Europe/Athens" presentation="inline"
     onClose={() => {}} onCommitted={async () => { throw new Error("handoff must not save"); }} />));
   await wait(); await wait(); await wait();
+  assert(container.textContent?.includes("Reminders (1)"), "D19 reminder draft did not transfer to Focus");
   await expandRepeat(container);
   assert(container.querySelector('[data-task-schedule-control="time"]')
     && container.querySelector<HTMLSelectElement>('[data-task-recurrence-control="preset"]')?.value === "monthly"
@@ -1275,6 +1283,9 @@ export async function runM7IntegrationRegression(container: HTMLElement) {
   await wait(); await wait(); await wait();
   assert(scheduleSaveCalls.length === 1 && boardTasks[0].autoMoveDoDate === false && boardTasks[0].scheduledLocalDate === null && boardTasks[1].id === tasks[1].id,
     "D09.2 schedule mutation was repeated or applied to another task");
+  const savedRules = (scheduleSaveCalls[0].details as { reminders: { basis: string; minutes: number }[] }).reminders;
+  assert(savedRules.length === 1 && savedRules[0].basis === "deadline" && savedRules[0].minutes === 0,
+    "D19 clear Do Date dropped a deadline reminder");
   const keptDeadline = boardTasks[0].deadline;
   assert(keptDeadline?.kind === "date_only" && keptDeadline.local_date === "2026-10-05",
     "D19.3 clearing Do Date discarded the independent deadline");

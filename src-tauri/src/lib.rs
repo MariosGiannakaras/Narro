@@ -36,6 +36,7 @@ pub mod recurrence;
 pub mod recurrence_service;
 pub mod reminder_acceptance;
 pub mod reminder_service;
+pub mod task_alerts;
 pub mod report_commands;
 mod report_pdf;
 pub mod reporting;
@@ -3424,6 +3425,8 @@ pub fn run() {
                 board_task_schedule::replace_schedule_draft,
                 board_task_schedule::resolve_list_board_schedule_shortcut,
                 board_task_schedule::preview_board_task_dates,
+                board_task_schedule::get_task_alerts,
+                board_task_schedule::respond_task_alert,
                 board_task_schedule::update_list_board_task_schedule,
                 board_task_schedule::quick_clear_list_board_task_schedule,
                 board_task_schedule::save_list_board_task_recurrence,

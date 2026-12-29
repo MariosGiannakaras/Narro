@@ -221,7 +221,7 @@ pub(crate) fn next_day_boundary(now: Timestamp, timezone: &str) -> Result<Timest
     day_start(tomorrow, timezone)
 }
 
-fn day_start(day: NaiveDate, timezone: &str) -> Result<Timestamp, SchedulingError> {
+pub(crate) fn day_start(day: NaiveDate, timezone: &str) -> Result<Timestamp, SchedulingError> {
     let midnight = jiff_local_datetime(day, NaiveTime::MIN)?;
     resolve_timezone(timezone)?
         .to_ambiguous_timestamp(midnight)
