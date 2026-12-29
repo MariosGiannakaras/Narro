@@ -602,8 +602,8 @@ mod tests {
         assert_eq!(failed.submission_failed_count, 1);
         assert!(get_reminder(&conn, reminder.id).unwrap().fired_at.is_none());
 
-        let retried = dispatch_due_with(&conn, T1, |_, _| true, acknowledge_fired)
-            .expect("retry delivery");
+        let retried =
+            dispatch_due_with(&conn, T1, |_, _| true, acknowledge_fired).expect("retry delivery");
         assert_eq!(retried.submitted_count, 1);
         assert_eq!(
             get_reminder(&conn, reminder.id)

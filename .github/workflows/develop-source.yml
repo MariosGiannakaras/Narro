@@ -21,6 +21,8 @@ jobs:
   fast-source:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    outputs:
+      frontend_ready: ${{ steps.dist.outcome == 'success' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -41,12 +43,16 @@ jobs:
       - name: TypeScript compile
         run: npx --no-install tsc --noEmit
       - name: Frontend and contract suite
+        id: frontend
         if: success()
         run: node scripts/run-develop-frontend-verification.mjs
       - name: Rust formatting
         if: always()
         run: npm run check:rust:fmt
       - name: Upload validated frontend
+        id: dist
+        # Formatting is still mandatory, but cannot invalidate an independently green frontend.
+        if: ${{ !cancelled() && steps.frontend.outcome == 'success' }}
         uses: actions/upload-artifact@v4
         with:
           name: develop-source-dist
@@ -56,8 +62,11 @@ jobs:
 
   native-source:
     needs: fast-source
+    # Collect native evidence even if the independent formatting step failed.
+    # The overall workflow still fails whenever any required job fails.
+    if: ${{ !cancelled() && needs.fast-source.outputs.frontend_ready == 'true' }}
     runs-on: windows-latest
-    timeout-minutes: 35
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
         with:
@@ -84,13 +93,27 @@ jobs:
         with:
           name: develop-source-dist
           path: dist
-      - run: npm run prepare:icons
-      - run: npm run check:rust
-      - run: npm run check:rust:clippy
-      - run: npm run test:rust
-      - run: cargo test --manifest-path src-tauri/Cargo.toml --locked --features physical-observability physical_trace::tests
-      - run: npm run test:performance-harness
-      - run: npm run test:visual-regression:windows
+      - name: Prepare icons
+        id: prepared
+        run: npm run prepare:icons
+      - name: Rust compile
+        id: rust_check
+        run: npm run check:rust
+      - name: Rust Clippy (all targets and features)
+        if: ${{ !cancelled() && steps.prepared.outcome == 'success' }}
+        run: npm run check:rust:clippy
+      - name: Rust tests (all test binaries)
+        if: ${{ !cancelled() && steps.rust_check.outcome == 'success' }}
+        run: npm run test:rust -- --no-fail-fast
+      - name: Observer tests
+        if: ${{ !cancelled() && steps.rust_check.outcome == 'success' }}
+        run: cargo test --manifest-path src-tauri/Cargo.toml --locked --no-fail-fast --features physical-observability physical_trace::tests
+      - name: Performance harness self-tests
+        if: ${{ !cancelled() && steps.prepared.outcome == 'success' }}
+        run: npm run test:performance-harness
+      - name: Automated visual fixtures
+        if: ${{ !cancelled() && steps.prepared.outcome == 'success' }}
+        run: npm run test:visual-regression:windows
       - name: Retain automated visual fixture results
         if: always()
         uses: actions/upload-artifact@v4

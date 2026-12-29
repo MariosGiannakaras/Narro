@@ -96,6 +96,9 @@ This is an **admission checklist, not an extra CI gate**. The Windows candidate 
 
 ### CI failure-learning obligation
 
+For develop-source verification, fix the root family in the affected call sites and direct consumers, not only the first reported line. Review compiler-suggested reference, lifetime and import changes for follow-on unused bindings and rustfmt changes. Run the narrowest affected formatting, compilation and regression checks locally when available. Otherwise record NOT RUN and collect independent remote diagnostics in one exact-head workflow. Keep frontend artifact admission explicit; formatting and Clippy failures must remain failures, but must not suppress independent native tests, observer tests or browser fixture checks with their own prerequisites satisfied. Use Cargo `--no-fail-fast` for diagnostic runs across test binaries. Never use blanket lint suppression, `continue-on-error` on required gates, skipped tests or a green diagnostic subset as full acceptance. Keep the main/PR candidate workflow unchanged.
+
+
 The lightweight CI recurrence scanner (see `.github/workflows/ci-learning.yml` and `scripts/ci-learning.mjs`) reports **candidate patterns**, not proven causal equivalence. A repeated job/step or a green rerun alone must not be called the same defect or “flaky”.
 
 After a material failure or a recurrence-triage issue, the responsible agent must:
