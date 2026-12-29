@@ -1,13 +1,15 @@
 import { ActionIcon } from "./ActionIcon";
 import {
   type ChangeEvent, type CSSProperties, type FormEvent,
-  type KeyboardEvent as ReactKeyboardEvent, useEffect, useId, useRef, useState,
+  type KeyboardEvent as ReactKeyboardEvent, useEffect, useId, useLayoutEffect, useRef, useState,
 } from "react";
+import { createPortal } from "react-dom";
+import { restoreAvailableFocus } from "./focusReturn";
 import type { HomeListCardSnapshot } from "./HomeDashboard";
 import type { ListEditorRequest } from "./listEditorApi";
 import { BuiltinListIcon, isBuiltinListIconId } from "./BuiltinListIcon";
 import { ListIcon } from "./ListIcon";
-import { BuiltinIconPalette, SpectrumColorPopover } from "./ListEditorPopovers";
+import { BuiltinIconPalette, EmojiPalette, ListAppearancePicker, type PickerTab, SpectrumColorPopover, useListEditorPosition } from "./ListEditorPopovers";
 import { listIconContrast } from "./listSpectrumColor";
 import "./listEditorModal.css";
 
@@ -20,7 +22,9 @@ const COLOR_SWATCHES = [
 export type ListEditorMode = "create" | "edit";
 type ListEditorModalProps = {
   mode: ListEditorMode;
-  initialList?: HomeListCardSnapshot;
+  entity?: "list" | "folder";
+  anchor?: HTMLElement | null;
+  initialList?: Pick<HomeListCardSnapshot, "id" | "title" | "color" | "iconAsset" | "iconId">;
   onRequestClose: () => void;
   onSave: (request: ListEditorRequest) => Promise<void>;
 };
@@ -76,26 +80,17 @@ async function validateIconFile(file: File): Promise<string | null> {
   return null;
 }
 
-function focusableElements(container: HTMLElement): HTMLElement[] {
-  return Array.from(
-    container.querySelectorAll<HTMLElement>(
-      'button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])',
-    ),
-  ).filter((element) => !element.hasAttribute("hidden"));
-}
-
-
-export function ListEditorModal({ mode, initialList, onRequestClose, onSave }: ListEditorModalProps) {
-  const titleId = useId();
-  const descriptionId = useId();
-  const customColorId = useId();
-  const iconPaletteId = useId();
+export function ListEditorModal({
+  mode, initialList, entity = "list", anchor, onRequestClose, onSave,
+}: ListEditorModalProps) {
+  const panelId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
   const titleInputRef = useRef<HTMLInputElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const customColorButtonRef = useRef<HTMLButtonElement>(null);
-  const iconPaletteButtonRef = useRef<HTMLButtonElement>(null);
+  const iconButtonRef = useRef<HTMLButtonElement>(null);
+  const pickerTriggerRef = useRef<HTMLButtonElement | null>(null);
   const openerRef = useRef<HTMLElement | null>(null);
+  const restoreOpener = useRef(true);
   const colorAtOpen = useRef(initialList?.color ?? COLOR_SWATCHES[0]);
   const savingRef = useRef(false);
   const iconRequestRef = useRef(0);
@@ -104,8 +99,7 @@ export function ListEditorModal({ mode, initialList, onRequestClose, onSave }: L
   const mountedRef = useRef(true);
   const [title, setTitle] = useState(initialList?.title ?? "");
   const [color, setColor] = useState(initialList?.color ?? COLOR_SWATCHES[0]);
-  const [customColorOpen, setCustomColorOpen] = useState(false);
-  const [iconPaletteOpen, setIconPaletteOpen] = useState(false);
+  const [tab, setTab] = useState<PickerTab | null>(null);
   const [iconDraft, setIconDraft] = useState<IconDraft>(
     mode === "edit" ? { kind: "keep" } : { kind: "letter" },
   );
@@ -114,31 +108,37 @@ export function ListEditorModal({ mode, initialList, onRequestClose, onSave }: L
   const [iconValidationError, setIconValidationError] = useState(false);
   const iconDraftRef = useRef<IconDraft>(iconDraft);
   const [saving, setSaving] = useState(false);
-  const heading = mode === "create" ? "Create a new list" : "Edit list";
+  const heading = (mode === "create" ? "Create a new " : "Edit ") + entity;
   const submitLabel = mode === "create" ? "Create" : "Save changes";
-  const initial = Array.from(title.trim())[0]?.toLocaleUpperCase() || "L";
+  const initial = Array.from(title.trim())[0]?.toLocaleUpperCase() || (entity === "folder" ? "F" : "L");
   const retainedIcon = mode === "edit" && Boolean(initialList?.iconAsset) && iconDraft.kind === "keep";
   const builtinIconId = iconDraft.kind === "builtin" ? iconDraft.id
     : iconDraft.kind === "keep" && initialList?.iconId && isBuiltinListIconId(initialList.iconId)
       ? initialList.iconId : null;
   const iconLabel = iconDraft.kind === "upload" ? iconDraft.file.name
-    : retainedIcon ? "Current local icon retained" : "UPLOAD AN ICON";
+    : retainedIcon ? "Current local icon retained" : "Choose an image";
   const normalizedTitle = title.trim();
   const canSubmit = normalizedTitle.length > 0 && !saving
     && !iconValidationPending && !iconValidationError;
   const isPresetColor = COLOR_SWATCHES.some((preset) => preset === color.toLowerCase());
   const previewColor = HEX_COLOR.test(color) ? color : COLOR_SWATCHES[0];
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     mountedRef.current = true;
-    openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    titleInputRef.current?.focus();
+    const active = document.activeElement;
+    openerRef.current = anchor ?? (active instanceof HTMLElement && active !== document.body ? active : null);
+    titleInputRef.current?.focus({ preventScroll: true });
+    const owner = dialogRef.current;
     return () => {
       mountedRef.current = false;
       iconRequestRef.current += 1;
-      openerRef.current?.focus();
+      if (restoreOpener.current && (owner?.contains(document.activeElement) || document.activeElement === document.body)) {
+        restoreAvailableFocus(openerRef.current, document.getElementById("main-content"));
+      }
     };
-  }, []);
+  }, [anchor]);
+
+  useListEditorPosition(dialogRef, openerRef);
 
   // A new icon choice invalidates all outstanding file readers synchronously.
   // React state alone cannot guard Save in the same browser event turn.
@@ -162,93 +162,60 @@ export function ListEditorModal({ mode, initialList, onRequestClose, onSave }: L
     if (iconDraft.kind === "upload") URL.revokeObjectURL(iconDraft.previewUrl);
   }, [iconDraft]);
 
-  // A body-portaled popup is still part of the one modal focus owner.
-  useEffect(() => {
-    if (!customColorOpen && !iconPaletteOpen) return;
-    const closePopover = (revert: boolean) => {
-      if (customColorOpen) {
-        if (revert) setColor(colorAtOpen.current);
-        setCustomColorOpen(false);
-        customColorButtonRef.current?.focus({ preventScroll: true });
-      } else {
-        setIconPaletteOpen(false);
-        iconPaletteButtonRef.current?.focus({ preventScroll: true });
-      }
-    };
-    const outside = (event: PointerEvent) => {
-      const anchor = customColorOpen ? customColorButtonRef.current : iconPaletteButtonRef.current;
-      const panel = document.getElementById(customColorOpen ? customColorId : iconPaletteId);
-      if (!anchor?.contains(event.target as Node) && !panel?.contains(event.target as Node)) {
-        if (customColorOpen) setCustomColorOpen(false);
-        else setIconPaletteOpen(false);
-      }
-    };
-    const onKey = (event: globalThis.KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        event.stopPropagation();
-        if (!saving) closePopover(customColorOpen);
-        return;
-      }
-      if (event.key !== "Tab" || !dialogRef.current) return;
-      const panel = document.getElementById(customColorOpen ? customColorId : iconPaletteId);
-      const elements = [
-        ...focusableElements(dialogRef.current),
-        ...(panel ? focusableElements(panel) : []),
-      ].filter((item) => item.getClientRects().length > 0);
-      if (!elements.length) return;
-      const index = elements.indexOf(document.activeElement as HTMLElement);
-      if (index < 0) {
-        event.preventDefault();
-        elements[event.shiftKey ? elements.length - 1 : 0]?.focus();
-      } else if (event.shiftKey && index === 0) {
-        event.preventDefault();
-        elements[elements.length - 1]?.focus();
-      } else if (!event.shiftKey && index === elements.length - 1) {
-        event.preventDefault();
-        elements[0]?.focus();
-      }
-    };
-    document.addEventListener("pointerdown", outside, true);
-    document.addEventListener("keydown", onKey, true);
-    return () => {
-      document.removeEventListener("pointerdown", outside, true);
-      document.removeEventListener("keydown", onKey, true);
-    };
-  }, [customColorOpen, iconPaletteOpen, customColorId, iconPaletteId, saving]);
-
   function requestClose() {
     if (savingRef.current) return;
     cancelIconValidation();
     onRequestClose();
   }
-  function closeColorPicker() {
-    setCustomColorOpen(false);
-    customColorButtonRef.current?.focus({ preventScroll: true });
-  }
-  function openColorPicker() {
+
+  useEffect(() => {
+    const outside = (event: PointerEvent) => {
+      if (savingRef.current || !(event.target instanceof Node)) return;
+      if (!dialogRef.current?.contains(event.target)) {
+        // Do not steal focus from the destination of a pointer action.
+        restoreOpener.current = false;
+        requestClose();
+      } else if (tab && !document.getElementById(panelId)?.contains(event.target)
+        && !pickerTriggerRef.current?.contains(event.target)) {
+        setTab(null);
+      }
+    };
+    document.addEventListener("pointerdown", outside, true);
+    return () => document.removeEventListener("pointerdown", outside, true);
+  }, [onRequestClose, tab, panelId]);
+
+  function openPicker(next: PickerTab, trigger: HTMLButtonElement) {
     if (savingRef.current) return;
-    setIconPaletteOpen(false);
-    colorAtOpen.current = color;
-    setCustomColorOpen(true);
-  }
-  function handleDialogKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
-    // Popover-owning Escape/Tab are intercepted above in native capture.
-    if (customColorOpen || iconPaletteOpen) return;
-    if (event.key === "Escape") {
-      event.preventDefault();
-      requestClose();
+    if (tab && pickerTriggerRef.current === trigger) {
+      closePicker();
       return;
     }
-    if (event.key !== "Tab" || !dialogRef.current) return;
-    const elements = focusableElements(dialogRef.current);
-    if (!elements.length) return;
-    if (event.shiftKey && document.activeElement === elements[0]) {
+    pickerTriggerRef.current = trigger;
+    colorAtOpen.current = color;
+    setTab(next);
+  }
+  function closePicker() {
+    setTab(null);
+    restoreAvailableFocus(pickerTriggerRef.current, iconButtonRef.current);
+  }
+  function applyIcon(id: string | null) {
+    selectIconDraft(id ? { kind: "builtin", id } : { kind: "letter" });
+    closePicker();
+  }
+  function handleDialogKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
+    if (event.nativeEvent.isComposing || event.defaultPrevented) return;
+    if (event.key === "Escape") {
       event.preventDefault();
-      elements[elements.length - 1]?.focus();
-    } else if (!event.shiftKey && document.activeElement === elements[elements.length - 1]) {
+      event.stopPropagation();
+      if (tab) {
+        setColor(colorAtOpen.current);
+        closePicker();
+      } else {
+        requestClose();
+      }
+    } else if (event.key === "Enter" && event.target === titleInputRef.current) {
       event.preventDefault();
-      elements[0]?.focus();
+      if (canSubmit) titleInputRef.current?.form?.requestSubmit();
     }
   }
   async function handleIconChange(event: ChangeEvent<HTMLInputElement>) {
@@ -273,7 +240,7 @@ export function ListEditorModal({ mode, initialList, onRequestClose, onSave }: L
       const draft: IconDraft = { kind: "upload", file, previewUrl: URL.createObjectURL(file) };
       iconDraftRef.current = draft;
       setIconDraft(draft);
-      setIconPaletteOpen(false);
+      if (document.getElementById(panelId)?.contains(document.activeElement)) closePicker();
       setError(null);
     } catch (failure) {
       if (!mountedRef.current || request !== iconRequestRef.current) return;
@@ -293,8 +260,7 @@ export function ListEditorModal({ mode, initialList, onRequestClose, onSave }: L
       || iconValidationErrorRef.current) return;
     savingRef.current = true;
     setSaving(true);
-    setCustomColorOpen(false);
-    setIconPaletteOpen(false);
+    setTab(null);
     setError(null);
     try {
       const selectedIcon = iconDraftRef.current;
@@ -315,126 +281,98 @@ export function ListEditorModal({ mode, initialList, onRequestClose, onSave }: L
     }
   }
 
-  return (
-    <div className="list-editor-backdrop motion-modal" data-list-editor-backdrop="true"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) requestClose();
-      }}>
-      <div ref={dialogRef} className="list-editor-modal motion-modal" role="dialog"
-        aria-modal="true" aria-labelledby={titleId} aria-describedby={descriptionId}
-        data-list-editor-mode={mode} onKeyDown={handleDialogKeyDown}>
-        <button type="button" className="list-editor-modal__close motion-interactive"
-          aria-label="Close list editor" onClick={requestClose} disabled={saving}><ActionIcon name="close" /></button>
-        <header className="list-editor-modal__header">
-          <p className="list-editor-modal__eyebrow type-metadata">Lists</p>
-          <h2 id={titleId} className="list-editor-modal__title type-page-title">{heading}</h2>
-          <p id={descriptionId} className="list-editor-modal__description">
-            Choose a local icon, color, and title. Changes are saved only after local persistence succeeds.
-          </p>
-        </header>
-        <form className="list-editor-modal__form" onSubmit={handleSubmit}>
-          <div className="list-editor-modal__upload">
-            <input ref={fileInputRef} className="list-editor-modal__file-input"
-              type="file" tabIndex={-1}
-              accept=".jpg,.jpeg,.png,.svg,image/jpeg,image/png,image/svg+xml"
-              aria-label="Choose a list icon"
-              onChange={(event) => void handleIconChange(event)} disabled={saving} />
-            <button type="button" className="list-editor-modal__upload-circle motion-interactive"
-              aria-label="Upload a list icon" disabled={saving}
-              style={{
-                "--selected-list-color": previewColor,
-                "--list-preview-contrast": listIconContrast(previewColor),
-              } as CSSProperties}
-              onClick={() => fileInputRef.current?.click()}>
-              {iconDraft.kind === "upload" ? <img src={iconDraft.previewUrl} alt="" />
-                : builtinIconId ? <BuiltinListIcon id={builtinIconId} />
-                  : retainedIcon && initialList
-                    ? <ListIcon listId={initialList.id} iconAsset={initialList.iconAsset}
-                        fallback={initial} imageClassName="list-editor-modal__upload-image" />
-                    : <span>{initial}</span>}
-            </button>
-            <span className="list-editor-modal__upload-label">{iconLabel}</span>
-            <span className="list-editor-modal__upload-formats type-metadata">
-              (jpg, png, svg · max 1 MiB)
-            </span>
-          </div>
-          <fieldset className="list-editor-modal__colors">
-            <legend className="type-metadata">Pick a list color</legend>
-            <div className="list-editor-modal__color-options">
-              <button ref={customColorButtonRef} type="button"
-                className="list-editor-modal__swatch list-editor-modal__swatch--custom motion-interactive"
-                aria-label="Pick a custom list color" aria-controls={customColorId}
-                aria-expanded={customColorOpen} data-custom-color-trigger="true"
-                data-selected={!isPresetColor ? "true" : "false"}
-                onClick={() => customColorOpen ? closeColorPicker() : openColorPicker()}
-                disabled={saving}>
-                <span aria-hidden="true">{!isPresetColor ? "✓" : "+"}</span>
-              </button>
-              <div className="list-editor-modal__swatches" role="radiogroup" aria-label="Preset list colors">
-                {COLOR_SWATCHES.map((swatch) => {
-                  const selected = color.toLowerCase() === swatch;
-                  return (
-                    <label key={swatch} className="list-editor-modal__swatch"
-                      style={{ "--list-editor-swatch": swatch } as CSSProperties}
-                      data-selected={selected ? "true" : "false"} aria-label={`Color ${swatch}`}>
-                      <input type="radio" name="list-color" value={swatch} checked={selected}
-                        disabled={saving} onChange={() => { setColor(swatch); setCustomColorOpen(false); }} />
-                      <span aria-hidden="true">{selected ? "✓" : ""}</span>
-                    </label>
-                  );
-                })}
-              </div>
-              <button ref={iconPaletteButtonRef} type="button"
-                className="list-editor-modal__swatch list-editor-modal__swatch--icons motion-interactive"
-                aria-label="Choose a built-in list icon" aria-controls={iconPaletteId}
-                aria-expanded={iconPaletteOpen} data-selected={builtinIconId ? "true" : "false"}
-                onClick={() => {
-                  if (savingRef.current) return;
-                  setCustomColorOpen(false);
-                  setIconPaletteOpen((value) => !value);
-                }}
-                disabled={saving}>
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                  strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <rect x="3" y="3" width="7" height="7" rx="1.5" />
-                  <rect x="14" y="3" width="7" height="7" rx="1.5" />
-                  <rect x="3" y="14" width="7" height="7" rx="1.5" />
-                  <rect x="14" y="14" width="7" height="7" rx="1.5" />
-                </svg>
-              </button>
-            </div>
-          </fieldset>
-          {customColorOpen && !saving ? (
-            <SpectrumColorPopover color={color} onChange={setColor}
-              anchorRef={customColorButtonRef} dialogRef={dialogRef}
-              panelId={customColorId} onClose={closeColorPicker} saving={saving} />
-          ) : null}
-          {iconPaletteOpen && !saving ? (
-            <BuiltinIconPalette selectedId={builtinIconId} initial={initial}
-              onSelect={(id) => {
-                selectIconDraft(id ? { kind: "builtin", id } : { kind: "letter" });
-                setIconPaletteOpen(false);
-                iconPaletteButtonRef.current?.focus({ preventScroll: true });
-              }}
-              anchorRef={iconPaletteButtonRef} dialogRef={dialogRef}
-              panelId={iconPaletteId} saving={saving} />
-          ) : null}
+  return createPortal(
+    <div ref={dialogRef} className="list-editor-modal" role="dialog" aria-modal="false"
+      aria-label={heading} data-list-editor-mode={mode} data-list-editor-entity={entity}
+      onKeyDown={handleDialogKeyDown}>
+      <form className="list-editor-modal__form" onSubmit={handleSubmit}>
+        <input ref={fileInputRef} className="list-editor-modal__file-input"
+          type="file" tabIndex={-1}
+          accept=".jpg,.jpeg,.png,.svg,image/jpeg,image/png,image/svg+xml"
+          aria-label={"Choose a " + entity + " icon"}
+          onChange={(event) => void handleIconChange(event)} disabled={saving} />
+        <div className="list-editor-modal__name">
+          <button type="button" ref={iconButtonRef} className="list-editor-modal__upload-circle motion-interactive"
+            aria-label={"Choose " + entity + " appearance"} aria-controls={tab ? panelId : undefined}
+            aria-expanded={tab !== null} disabled={saving}
+            title={iconLabel}
+            style={{
+              "--selected-list-color": previewColor,
+              "--list-preview-contrast": listIconContrast(previewColor),
+            } as CSSProperties}
+            onClick={(event) => openPicker("Icons", event.currentTarget)}>
+            {iconDraft.kind === "upload" ? <img src={iconDraft.previewUrl} alt="" />
+              : builtinIconId ? <BuiltinListIcon id={builtinIconId} />
+                : retainedIcon && initialList
+                  ? <ListIcon listId={initialList.id} iconAsset={initialList.iconAsset}
+                      fallback={initial} imageClassName="list-editor-modal__upload-image" />
+                  : <span aria-hidden="true">{initial}</span>}
+          </button>
           <label className="list-editor-modal__field">
-            <span className="type-metadata">Title</span>
             <input ref={titleInputRef} type="text" value={title}
+              aria-label={entity === "list" ? "List name" : "Folder name"}
               onChange={(event) => setTitle(event.target.value)} autoComplete="off"
-              placeholder="Enter your list title" spellCheck required disabled={saving}
+              placeholder={entity === "list" ? "Enter your list title" : "Enter your folder title"}
+              spellCheck required disabled={saving}
               aria-invalid={normalizedTitle.length === 0 && title.length > 0 ? "true" : undefined} />
           </label>
-          {error ? <div className="list-editor-modal__error" role="alert">{error}</div> : null}
-          <footer className="list-editor-modal__footer">
-            <button type="button" className="list-editor-modal__cancel motion-interactive"
-              onClick={requestClose} disabled={saving}>Cancel</button>
-            <button type="submit" className="list-editor-modal__submit motion-interactive"
-              disabled={!canSubmit}>{saving ? "Saving…" : submitLabel}</button>
-          </footer>
-        </form>
-      </div>
-    </div>
+          <button type="button" className="list-editor-modal__close motion-interactive"
+            aria-label={"Close " + entity + " editor"} onClick={requestClose} disabled={saving}><ActionIcon name="close" /></button>
+        </div>
+        <div className="list-editor-modal__color-options">
+          <button type="button"
+            className="list-editor-modal__swatch list-editor-modal__swatch--custom motion-interactive"
+            aria-label={"Pick a custom " + entity + " color"} aria-controls={tab ? panelId : undefined}
+            aria-expanded={tab === "Color"} data-custom-color-trigger="true"
+            data-selected={!isPresetColor ? "true" : "false"}
+            onClick={(event) => openPicker("Color", event.currentTarget)} disabled={saving}>
+            <span aria-hidden="true">{!isPresetColor ? "✓" : "+"}</span>
+          </button>
+          <div className="list-editor-modal__swatches" role="radiogroup" aria-label={"Preset " + entity + " colors"}>
+            {COLOR_SWATCHES.map((swatch) => {
+              const selected = color.toLowerCase() === swatch;
+              return (
+                <label key={swatch} className="list-editor-modal__swatch"
+                  style={{ "--list-editor-swatch": swatch } as CSSProperties}
+                  data-selected={selected ? "true" : "false"}>
+                  <input type="radio" name="list-color" value={swatch} checked={selected}
+                    aria-label={"Color " + swatch}
+                    disabled={saving} onChange={() => { setColor(swatch); setTab(null); }} />
+                  <span aria-hidden="true">{selected ? "✓" : ""}</span>
+                </label>
+              );
+            })}
+          </div>
+        </div>
+        {iconValidationPending && <span role="status">Checking image…</span>}
+        {error ? <div className="list-editor-modal__error" role="alert">{error}</div> : null}
+        <footer className="list-editor-modal__footer">
+          <button type="button" className="list-editor-modal__cancel motion-interactive"
+            onClick={requestClose} disabled={saving}>Cancel</button>
+          <button type="submit" className="list-editor-modal__submit motion-interactive"
+            disabled={!canSubmit}>{saving ? "Saving…" : submitLabel}</button>
+        </footer>
+      </form>
+      {tab && !saving && (
+        <ListAppearancePicker tab={tab} onChange={setTab} dialogRef={dialogRef} panelId={panelId}>
+          {tab === "Color" && (
+            <SpectrumColorPopover color={color} onChange={setColor} onClose={closePicker} saving={saving} />
+          )}
+          {tab === "Icons" && (
+            <BuiltinIconPalette selectedId={builtinIconId} initial={initial} onSelect={applyIcon} saving={saving} />
+          )}
+          {tab === "Emoji" && <EmojiPalette selectedId={builtinIconId} onSelect={applyIcon} />}
+          {tab === "Image" && (
+            <div className="list-appearance__image">
+              <span className="list-editor-modal__upload-label">{iconLabel}</span>
+              <span className="type-metadata">JPG, PNG or SVG · up to 1 MiB</span>
+              <button type="button" onClick={() => fileInputRef.current?.click()}>Choose file</button>
+              <button type="button" onClick={() => applyIcon(null)}>Use initial letter</button>
+            </div>
+          )}
+        </ListAppearancePicker>
+      )}
+    </div>,
+    document.body,
   );
 }

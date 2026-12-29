@@ -19,6 +19,7 @@ mod focus_motion_v4_raster;
 pub mod focus_preferences;
 pub mod focus_webview;
 pub mod home_snapshot;
+pub mod folders;
 pub mod list_board;
 pub mod list_builtin_icons;
 pub mod list_editor;
@@ -3410,6 +3411,7 @@ pub fn run() {
             let handler: fn(tauri::ipc::Invoke<tauri::Wry>) -> bool = tauri::generate_handler![
                 get_state,
                 get_home_snapshot,
+                folders::mutate_home_folder,
                 focus_entry::start_blitz,
                 focus_preferences::get_focus_scrolling_title_preference,
                 list_board::get_list_board_snapshot,

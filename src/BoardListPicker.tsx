@@ -40,7 +40,7 @@ function ListBadge({ option, focus }: { option: BoardListOption; focus: boolean 
       aria-hidden="true"
     >
       <ListIcon listId={option.id} iconAsset={option.iconAsset ?? null}
-        iconId={option.iconId} fallback={option.title.trim().slice(0, 1).toUpperCase() || "•"}
+        iconId={option.iconId} fallback={Array.from(option.title.trim())[0]?.toLocaleUpperCase() || "•"}
         imageClassName="board-list-picker__badge-icon" />
     </span>
   );

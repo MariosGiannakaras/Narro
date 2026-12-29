@@ -30,3 +30,12 @@ if (!source.includes("CC BY 4.0") || source.includes("fetch(")
   throw new Error("Offline attribution or no-network contract missing");
 }
 console.log("218 local whitelisted list icon geometries match Rust IDs.");
+
+const emoji = JSON.parse(read("../src/listEmojiCatalog.json"));
+if (emoji.length === 0 || new Set(emoji.map(item => item.id)).size !== emoji.length
+  || emoji.some(item => !/^emoji-[a-z0-9-]+$/.test(item.id) || !item.name.trim() || !item.glyph || ids.includes(item.id))) {
+  throw new Error("Unsearchable, duplicate or untrusted emoji identity");
+}
+if (!rust.includes('include_str!("../../src/listEmojiCatalog.json")') || !component.includes('from "./listEmojiCatalog.json"')) {
+  throw new Error("Renderer and native code must use the same offline emoji allowlist");
+}

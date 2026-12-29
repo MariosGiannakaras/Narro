@@ -1,6 +1,8 @@
 import { ActionIcon } from "./ActionIcon";
 import { invoke } from "@tauri-apps/api/core";
-import { type CSSProperties, useEffect, useMemo, useState } from "react";
+import { type CSSProperties, type DragEvent, useEffect, useMemo, useRef, useState } from "react";
+import { ListEditorModal } from "./ListEditorModal";
+import type { ListEditorRequest } from "./listEditorApi";
 import { formatInvokeError } from "./diagnosticApi";
 import { ListIcon } from "./ListIcon";
 import { listIconContrast } from "./listSpectrumColor";
@@ -24,7 +26,35 @@ export type HomeListCardSnapshot = {
   aggregateEstSeconds: number;
 };
 
+type FolderRef = { id: string; revision: string };
+export type HomeFolder = FolderRef & Pick<HomeListCardSnapshot, "title" | "color" | "iconAsset" | "iconId"> & {
+  collapsed: boolean;
+  listIds: string[];
+  pendingCount: number;
+};
+
+type FolderTarget = { kind: "root" } | { kind: "folder"; folder: FolderRef };
+type FolderChange =
+  | { kind: "create"; request: ListEditorRequest }
+  | { kind: "edit"; folder: FolderRef; request: ListEditorRequest }
+  | { kind: "collapse"; folder: FolderRef; collapsed: boolean }
+  | { kind: "delete"; folder: FolderRef }
+  | { kind: "move"; list: string; from: FolderTarget; to: FolderTarget };
+
+const folderRef = ({ id, revision }: HomeFolder): FolderRef => ({ id, revision });
+const targetOf = (folder?: HomeFolder): FolderTarget =>
+  folder ? { kind: "folder", folder: folderRef(folder) } : { kind: "root" };
+
+type Placement = {
+  folders: HomeFolder[];
+  parent?: HomeFolder;
+  onMove: (to?: HomeFolder) => void;
+  onDragStart: (event: DragEvent<HTMLElement>) => void;
+  onDragEnd: () => void;
+};
+
 export type HomeSnapshot = {
+  folders?: HomeFolder[];
   startupListId?: string;
   lists: HomeListCardSnapshot[];
   pendingCount: number;
@@ -95,14 +125,25 @@ function safeAccent(color: string | null): CSSProperties | undefined {
 function ListCard({
   card,
   actions,
+  placement,
   fixtureHovered = false,
 }: {
   card: DisplayCard;
   actions?: HomeListCardActions;
+  placement?: Placement;
   fixtureHovered?: boolean;
 }) {
-  const initial = card.aggregate ? "A" : card.title.trim().charAt(0).toUpperCase() || "L";
-  const hasMenu = Boolean(actions?.onEdit || actions?.onDuplicate || actions?.onArchive);
+  const initial = card.aggregate ? "A" : Array.from(card.title.trim())[0]?.toLocaleUpperCase() || "L";
+  const hasMenu = Boolean(placement || actions?.onEdit || actions?.onDuplicate || actions?.onArchive);
+  const [choosing, setChoosing] = useState(false);
+  const menuSlot = useRef<HTMLSpanElement>(null);
+
+  function chooseFolder(open: boolean) {
+    setChoosing(open);
+    window.requestAnimationFrame(() => menuSlot.current?.querySelector<HTMLButtonElement>(
+      open ? '[data-folder-options] [role="menuitem"]' : '[data-move-folder] [role="menuitem"]',
+    )?.focus());
+  }
 
   return (
     <article
@@ -111,6 +152,9 @@ function ListCard({
       data-list-id={card.id}
       data-fixture-hovered={fixtureHovered ? "true" : "false"}
       style={safeAccent(card.color)}
+      draggable={Boolean(placement)}
+      onDragStart={placement?.onDragStart}
+      onDragEnd={placement?.onDragEnd}
     >
       <header className="home-list-card__header">
         <span className="home-list-card__icon" aria-hidden="true">
@@ -123,21 +167,41 @@ function ListCard({
           />
         </span>
         <h3 className="home-list-card__title">{card.title}</h3>
-        <span className="home-list-card__action-slot">
+        <span className="home-list-card__action-slot" ref={menuSlot}>
           {hasMenu ? (
             <Menu
               triggerLabel={`More actions for ${card.title}`}
               trigger={<ActionIcon name="more" />}
               align="end"
+              onDismiss={() => setChoosing(false)}
             >
+              {placement && choosing ? (
+                <div data-folder-options="true" role="group" aria-label="Move to folder"
+                  onKeyDown={event => {
+                    if (event.key === "Escape" || event.key === "ArrowLeft") {
+                      event.stopPropagation();
+                      event.preventDefault();
+                      chooseFolder(false);
+                    }
+                  }}>
+                  <MenuItem closeOnSelect={false} onSelect={() => chooseFolder(false)}>Back</MenuItem>
+                  {placement.parent && <MenuItem onSelect={() => placement.onMove()}>Move out of folder</MenuItem>}
+                  {placement.folders.filter(folder => folder.id !== placement.parent?.id).map(folder =>
+                    <MenuItem key={folder.id} onSelect={() => placement.onMove(folder)}>{folder.title}</MenuItem>)}
+                </div>
+              ) : <>
               {actions?.onEdit ? <MenuItem onSelect={actions.onEdit}>Edit List</MenuItem> : null}
               {actions?.onDuplicate ? <MenuItem onSelect={actions.onDuplicate}>Duplicate</MenuItem> : null}
+              {placement && <div data-move-folder="true" role="none">
+                <MenuItem closeOnSelect={false} onSelect={() => chooseFolder(true)}>Move to folder</MenuItem>
+              </div>}
               {actions?.onArchive ? (
                 <>
                   <div role="separator" className="home-list-card__menu-separator" />
                   <MenuItem destructive onSelect={actions.onArchive}>Archive List</MenuItem>
                 </>
               ) : null}
+              </>}
             </Menu>
           ) : null}
         </span>
@@ -207,6 +271,103 @@ export function HomeDashboard({
   const [snapshot, setSnapshot] = useState<HomeSnapshot | null>(fixtureSnapshot ?? null);
   const [error, setError] = useState<string | null>(null);
   const [retryKey, setRetryKey] = useState(0);
+  const [editor, setEditor] = useState<{ anchor: HTMLElement; folder?: HomeFolder } | null>(null);
+  const [confirm, setConfirm] = useState<HomeFolder | null>(null);
+  const [folderError, setFolderError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const writing = useRef(false);
+  const drag = useRef<{ list: string; parent?: HomeFolder } | null>(null);
+  const [over, setOver] = useState<string | null>(null);
+  const newFolderButton = useRef<HTMLButtonElement>(null);
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+
+  const folders = snapshot?.folders ?? [];
+  const byId = new Map(snapshot?.lists.map(list => [list.id, list] as const));
+  const grouped = new Set(folders.flatMap(folder => folder.listIds));
+  const ungrouped = snapshot?.lists.filter(list => !grouped.has(list.id)) ?? [];
+
+  async function mutate(change: FolderChange) {
+    if (fixtureSnapshot || writing.current) return;
+    writing.current = true;
+    setBusy(true);
+    setFolderError(null);
+    const saving = change.kind === "edit" || change.kind === "create";
+    try {
+      await invoke<void>("mutate_home_folder", { change });
+      if (!mounted.current) return;
+      if (saving) {
+        setEditor(null);
+        editor?.anchor.focus({ preventScroll: true });
+      }
+      if (change.kind === "delete") {
+        setConfirm(null);
+        newFolderButton.current?.focus({ preventScroll: true });
+      }
+      setRetryKey(value => value + 1);
+    } catch (failure) {
+      if (!mounted.current) return;
+      const message = formatInvokeError(failure);
+      if (saving) throw new Error(message);
+      setFolderError(message);
+      setConfirm(null);
+      setRetryKey(value => value + 1);
+    } finally {
+      writing.current = false;
+      if (mounted.current) setBusy(false);
+    }
+  }
+
+  function endDrag() {
+    drag.current = null;
+    setOver(null);
+  }
+
+  function dropZone(folder?: HomeFolder) {
+    const key = folder?.id ?? "root";
+    return {
+      "data-home-drop": key,
+      "data-drag-over": over === key,
+      onDragOver(event: DragEvent<HTMLElement>) {
+        if (!drag.current || busy || drag.current.parent?.id === folder?.id) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = "move";
+        setOver(key);
+      },
+      onDragLeave(event: DragEvent<HTMLElement>) {
+        if (!(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget))) {
+          setOver(value => value === key ? null : value);
+        }
+      },
+      onDrop(event: DragEvent<HTMLElement>) {
+        const moving = drag.current;
+        if (!moving) return;
+        event.preventDefault();
+        endDrag();
+        if (moving.parent?.id === folder?.id || busy) return;
+        void mutate({ kind: "move", list: moving.list, from: targetOf(moving.parent), to: targetOf(folder) });
+      },
+    };
+  }
+
+  function renderList(list: HomeListCardSnapshot, parent?: HomeFolder) {
+    return <ListCard key={list.id} card={list} actions={getListCardActions?.(list)}
+      fixtureHovered={fixtureHoverListId === list.id}
+      placement={folders.length && !fixtureSnapshot && !editor && !busy ? {
+        parent, folders,
+        onMove: to => void mutate({ kind: "move", list: list.id, from: targetOf(parent), to: targetOf(to) }),
+        onDragStart(event) {
+          if (event.target !== event.currentTarget) { event.preventDefault(); return; }
+          drag.current = { list: list.id, parent };
+          event.dataTransfer.effectAllowed = "move";
+          event.dataTransfer.setData("application/x-narro-list", list.id);
+        },
+        onDragEnd: endDrag,
+      } : undefined} />;
+  }
 
   useEffect(() => {
     if (fixtureSnapshot) return;
@@ -262,7 +423,25 @@ export function HomeDashboard({
         <div className="home-dashboard__section-heading">
           <h2 id="home-lists-title" className="type-section-title">Your Lists</h2>
           <p>Lists with your upcoming tasks</p>
+          {snapshot && !fixtureSnapshot && <button type="button" ref={newFolderButton}
+            className="home-folder__action motion-interactive" data-create-folder="true"
+            onClick={event => {
+              if (busy || editor) return;
+              setConfirm(null);
+              setEditor({ anchor: event.currentTarget });
+            }}><ActionIcon name="plus" /> New folder</button>}
         </div>
+
+        {folderError && <p role="alert" className="home-dashboard__error">{folderError}</p>}
+        {editor && <ListEditorModal mode={editor.folder ? "edit" : "create"} entity="folder"
+          initialList={editor.folder} anchor={editor.anchor}
+          onRequestClose={() => {
+            setEditor(null);
+            editor.anchor.focus({ preventScroll: true });
+          }}
+          onSave={request => mutate(editor.folder
+            ? { kind: "edit", folder: folderRef(editor.folder), request }
+            : { kind: "create", request })} />}
 
         {actionError ? (
           <div className="home-dashboard__error" role="alert">
@@ -283,7 +462,7 @@ export function HomeDashboard({
           </div>
         ) : snapshot === null ? (
           <div className="home-dashboard__loading" role="status">Loading your local lists…</div>
-        ) : snapshot.lists.length === 0 ? (
+        ) : snapshot.lists.length === 0 && !folders.length ? (
           <div className="home-dashboard__empty">
             <strong>No lists yet</strong>
             <span>Your local lists will appear here after you create one.</span>
@@ -294,22 +473,84 @@ export function HomeDashboard({
             ) : null}
           </div>
         ) : (
-          <div className="home-dashboard__grid" data-home-list-count={snapshot.lists.length}>
-            {aggregateCard ? (
-              <ListCard
-                card={aggregateCard}
-                actions={onOpenAllLists ? { onOpen: onOpenAllLists } : undefined}
-              />
-            ) : null}
-            {snapshot.lists.map((list) => (
-              <ListCard
-                key={list.id}
-                card={list}
-                actions={getListCardActions?.(list)}
-                fixtureHovered={fixtureHoverListId === list.id}
-              />
-            ))}
-            {onCreateList ? <CreateListTile onCreate={onCreateList} /> : null}
+          <div className="home-folders" aria-busy={busy}>
+            <div className="home-dashboard__grid" data-home-list-count={snapshot.lists.length} {...dropZone()}>
+              {aggregateCard ? (
+                <ListCard
+                  card={aggregateCard}
+                  actions={onOpenAllLists ? { onOpen: onOpenAllLists } : undefined}
+                />
+              ) : null}
+              {ungrouped.map(list => renderList(list))}
+              {onCreateList ? <CreateListTile onCreate={onCreateList} /> : null}
+              {folders.length > 0 && <span className="home-folders__hint type-metadata">
+                Drag a list here to move it out of a folder.
+              </span>}
+            </div>
+            {folders.map(folder => {
+              const panelId = "home-folder-" + folder.id;
+              return (
+                <section key={folder.id} className="home-folder" {...dropZone(folder)}
+                  style={safeAccent(folder.color)} aria-label={folder.title}>
+                  <header className="home-folder__header">
+                    <button className="home-folder__toggle motion-interactive" type="button"
+                      aria-expanded={!folder.collapsed} aria-controls={panelId}
+                      onClick={() => void mutate({ kind: "collapse", folder: folderRef(folder), collapsed: !folder.collapsed })}>
+                      <ActionIcon name={folder.collapsed ? "chevron-right" : "chevron-down"} />
+                      <span className="home-list-card__icon" aria-hidden="true">
+                        <ListIcon listId={folder.id} iconId={folder.iconId} iconAsset={folder.iconAsset}
+                          fallback={Array.from(folder.title.trim())[0]?.toLocaleUpperCase() || "F"}
+                          imageClassName="home-list-card__icon-image" />
+                      </span>
+                      <span className="home-folder__title">{folder.title}</span>
+                      <span className="type-metadata">{pendingLabel(folder.pendingCount)}</span>
+                    </button>
+                    <button className="home-folder__action motion-interactive" type="button"
+                      aria-label={`Edit folder ${folder.title}`}
+                      onClick={event => {
+                        if (busy || editor) return;
+                        setConfirm(null);
+                        setEditor({ folder, anchor: event.currentTarget });
+                      }}>Edit</button>
+                    <button className="home-folder__action motion-interactive" type="button"
+                      aria-label={`Delete folder ${folder.title}`} aria-expanded={confirm?.id === folder.id}
+                      data-folder-delete={folder.id}
+                      onClick={() => {
+                        if (busy || editor) return;
+                        setConfirm(confirm?.id === folder.id ? null : folder);
+                      }}><ActionIcon name="trash" /></button>
+                  </header>
+                  {confirm?.id === folder.id && <div role="group" className="home-folder__confirm"
+                    aria-label="Confirm folder removal"
+                    onKeyDown={event => {
+                      if (event.key === "Escape" && !busy) {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        setConfirm(null);
+                        event.currentTarget.parentElement?.querySelector<HTMLButtonElement>("[data-folder-delete]")?.focus();
+                      }
+                    }}>
+                    <span>Delete this folder? All lists and tasks will be kept.</span>
+                    <button type="button" disabled={busy} autoFocus onClick={event => {
+                      setConfirm(null);
+                      event.currentTarget.closest("section")?.querySelector<HTMLButtonElement>("[data-folder-delete]")?.focus();
+                    }}>Cancel</button>
+                    <button type="button" disabled={busy}
+                      onClick={() => void mutate({ kind: "delete", folder: folderRef(confirm) })}>Delete folder</button>
+                  </div>}
+                  <div id={panelId} hidden={folder.collapsed}>
+                    {!folder.collapsed && (folder.listIds.length ? (
+                      <div className="home-dashboard__grid">
+                        {folder.listIds.map(id => {
+                          const list = byId.get(id);
+                          return list ? renderList(list, folder) : null;
+                        })}
+                      </div>
+                    ) : <p className="home-folders__hint type-metadata">Drag a list here or choose Move to folder on its card.</p>)}
+                  </div>
+                </section>
+              );
+            })}
           </div>
         )}
       </section>

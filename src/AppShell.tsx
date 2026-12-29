@@ -56,8 +56,8 @@ type DestinationCopy = {
 };
 
 type ListEditorState =
-  | { mode: "create" }
-  | { mode: "edit"; list: HomeListCardSnapshot };
+  | { mode: "create"; anchor: HTMLElement | null }
+  | { mode: "edit"; list: HomeListCardSnapshot; anchor: HTMLElement | null };
 
 const destinationCopy: Record<AppDestination, DestinationCopy> = {
   home: {
@@ -170,7 +170,7 @@ export function AppShell({ children, fixtureMode = false, homeContent }: AppShel
     let stop: (() => void) | undefined;
     void listen<{ taskId: string }>(TASK_HISTORY_REPORT_EVENT, event => {
       if (disposed || typeof event.payload?.taskId !== "string" || !event.payload.taskId) return;
-      if (editorState || archivePendingId || duplicatePendingId || hasActiveModalShortcutBoundary()) {
+      if (editorState || archivePendingId || duplicatePendingId || hasActiveModalShortcutBoundary() || document.querySelector("[data-list-editor-entity]")) {
         setShortcutFeedback("Finish the current operation before opening history in Reports.");
         return;
       }
@@ -221,7 +221,7 @@ export function AppShell({ children, fixtureMode = false, homeContent }: AppShel
     const onKeyDown = (event: KeyboardEvent) => {
       const shortcut = resolveInAppShortcut(event);
       if (!shortcut || event.defaultPrevented) return;
-      if (editorState || archivePendingId || duplicatePendingId || hasActiveModalShortcutBoundary()) {
+      if (editorState || archivePendingId || duplicatePendingId || hasActiveModalShortcutBoundary() || document.querySelector("[data-list-editor-entity]")) {
         // The modal owns recognized shortcuts, including WebView2's native Find default.
         event.preventDefault();
         return;
@@ -266,13 +266,21 @@ export function AppShell({ children, fixtureMode = false, homeContent }: AppShel
   }, [shortcutFeedback]);
 
   function openCreateList() {
+    if (homeListMutationInFlightRef.current) return;
+    const active = document.activeElement;
+    const anchor = active instanceof HTMLButtonElement && !active.closest('[role="dialog"], [data-search-palette]')
+      ? active : document.querySelector<HTMLElement>('[data-app-destination="create-list"]');
     setSearchOpen(false);
-    setEditorState({ mode: "create" });
+    setEditorState({ mode: "create", anchor });
   }
 
   function openEditList(list: HomeListCardSnapshot) {
     setSearchOpen(false);
-    setEditorState({ mode: "edit", list });
+    if (homeListMutationInFlightRef.current) return;
+    const anchor = document.querySelector<HTMLElement>(
+      '[data-home-card="list"][data-list-id="' + CSS.escape(list.id) + '"] button[aria-haspopup="menu"]',
+    );
+    setEditorState({ mode: "edit", list, anchor });
   }
 
   async function archiveList(list: HomeListCardSnapshot) {
@@ -363,7 +371,10 @@ export function AppShell({ children, fixtureMode = false, homeContent }: AppShel
   }
 
   async function saveList(request: ListEditorRequest) {
-    if (!editorState) return;
+    if (!editorState || homeListMutationInFlightRef.current) {
+      throw new Error("Wait for the current list change to finish.");
+    }
+    homeListMutationInFlightRef.current = true;
     try {
       if (editorState.mode === "create") {
         await createListFromEditor(request);
@@ -372,6 +383,8 @@ export function AppShell({ children, fixtureMode = false, homeContent }: AppShel
       }
     } catch (failure) {
       throw new Error(formatInvokeError(failure));
+    } finally {
+      homeListMutationInFlightRef.current = false;
     }
 
     setEditorState(null);
@@ -510,7 +523,9 @@ export function AppShell({ children, fixtureMode = false, homeContent }: AppShel
 
       {editorState ? (
         <ListEditorModal
+          key={editorState.mode === "edit" ? editorState.list.id : "create"}
           mode={editorState.mode}
+          anchor={editorState.anchor}
           initialList={editorState.mode === "edit" ? editorState.list : undefined}
           onRequestClose={() => setEditorState(null)}
           onSave={saveList}

@@ -112,7 +112,7 @@ assert(!board.includes('glyph="←"') && !board.includes('glyph="→"'),
 // The close button is a separate user action, not part of the approved picker.
 // Protect picker state, selection checks, uploads and built-in icon ownership.
 const listEditor = read("src/ListEditorModal.tsx");
-assert(listEditor.includes('aria-label="Close list editor" onClick={requestClose} disabled={saving}><ActionIcon name="close" />'),
+assert(listEditor.includes('aria-label={"Close " + entity + " editor"} onClick={requestClose} disabled={saving}><ActionIcon name="close" />'),
   "the List Editor close affordance must use the same SVG X without changing its handler");
 for (const [needle, label] of [
   ['<SpectrumColorPopover color={color} onChange={setColor}', "approved color picker state and onChange"],

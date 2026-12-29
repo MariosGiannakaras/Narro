@@ -1,6 +1,12 @@
 import type { CSSProperties } from "react";
 import { BUILTIN_LIST_ICONS } from "./builtinListIconCatalog";
-export { BUILTIN_LIST_ICONS, isBuiltinListIconId } from "./builtinListIconCatalog";
+import LIST_EMOJI from "./listEmojiCatalog.json";
+export { BUILTIN_LIST_ICONS, LIST_EMOJI };
+
+const EMOJI_MAP = new Map(LIST_EMOJI.map((entry) => [entry.id, entry]));
+export function isBuiltinListIconId(id: string) {
+  return ICON_MAP.has(id) || EMOJI_MAP.has(id);
+}
 
 const ICON_MAP = new Map(BUILTIN_LIST_ICONS.map((icon) => [icon.id, icon]));
 export function BuiltinListIcon({ id, className, style }: {
@@ -8,6 +14,10 @@ export function BuiltinListIcon({ id, className, style }: {
   className?: string;
   style?: CSSProperties;
 }) {
+  const emoji = EMOJI_MAP.get(id);
+  if (emoji) {
+    return <span aria-hidden="true" className={className} style={style}>{emoji.glyph}</span>;
+  }
   const icon = ICON_MAP.get(id);
   if (!icon) return null;
   return (

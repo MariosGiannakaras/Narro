@@ -623,7 +623,11 @@ const shellContract = () => ({
 const modalContract = () => ({
   ...shellContract(),
   layoutViewport: readLayoutViewport(),
-  backdrop: readVisualNode(".list-editor-backdrop", ["width", "height", "backgroundColor"]),
+  backdrop: Boolean(document.querySelector(".list-editor-backdrop")),
+  bounds: (() => {
+    const rect = document.querySelector(".list-editor-modal")!.getBoundingClientRect();
+    return { top: rect.top, left: rect.left, bottom: rect.bottom, right: rect.right };
+  })(),
   modal: readVisualNode(".list-editor-modal", ["width", "height", "backgroundColor", "borderRadius"]),
   upload: readVisualNode(".list-editor-modal__upload-circle", ["width", "height", "borderRadius"]),
   swatches: readVisualNode(".list-editor-modal__swatches", ["width", "height"]),

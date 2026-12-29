@@ -27,6 +27,10 @@ function harness() {
         state[index] = typeof value === "function" ? value(state[index]) : value;
       }];
     },
+    useRef(initial) {
+      const index = stateIndex++;
+      return state[index] ??= { current: initial };
+    },
     useMemo(factory) { return factory(); },
     useEffect(fn, deps) {
       const index = effectIndex++;
@@ -42,15 +46,16 @@ function harness() {
     require(id) {
       if (id === "react") return react;
       if (id === "react/jsx-runtime") return { jsx, jsxs: jsx, Fragment: "fragment" };
-      if (id === "@tauri-apps/api/core") return { invoke: (command) => {
-        assert.equal(command, "get_home_snapshot");
-        const request = deferred();
+      if (id === "@tauri-apps/api/core") return { invoke: (command, payload) => {
+        assert.ok(command === "get_home_snapshot" || command === "mutate_home_folder");
+        const request = { ...deferred(), command, payload };
         calls.push(request);
         return request.promise;
       } };
       if (id === "./diagnosticApi") return { formatInvokeError: (error) => String(error?.message ?? error) };
       if (id === "./ActionIcon") return { ActionIcon() {} };
       if (id === "./ListIcon") return { ListIcon() {} };
+      if (id === "./ListEditorModal") return { ListEditorModal() {} };
       if (id === "./listSpectrumColor") return { listIconContrast: () => "white" };
       if (id === "./overlayPrimitives") return { Menu() {}, MenuItem() {} };
       if (id.endsWith(".css")) return {};
@@ -145,6 +150,87 @@ const flush = async () => {
   const tree = h.render({ fixtureSnapshot: snapshot });
   assert.equal(h.calls.length, 0, "Visual fixture must never call production storage");
   assert.ok(byClass(tree, "home-dashboard__empty"));
+  h.unmount();
+}
+{
+  const h = harness();
+  const list = { id: "l1", title: "Work", previewTasks: [], pendingCount: 1, aggregateEstSeconds: 30 };
+  const folder = { id: "f1", revision: "v1", title: "Projects", listIds: [], pendingCount: 0, collapsed: false };
+  const base = { lists: [list], folders: [folder], pendingCount: 1, aggregateEstSeconds: 30 };
+  h.render();
+  h.calls[0].resolve(base);
+  await flush();
+  let tree = h.render();
+  const byDrop = key => find(tree, node => node.props["data-home-drop"] === key);
+  const card = () => find(tree, node => node.props.card?.id === list.id);
+  const event = { preventDefault() {}, dataTransfer: { setData() {} }, currentTarget: {}, target: null };
+  event.target = event.currentTarget;
+  byDrop("f1").props.onDrop(event);
+  assert.equal(h.calls.length, 1, "external drops cannot mutate Home");
+  card().props.placement.onDragStart(event);
+  byDrop("f1").props.onDrop(event);
+  byDrop("f1").props.onDrop(event);
+  assert.equal(h.calls.length, 2, "one drag, one native mutation");
+  const change = h.calls[1].payload.change;
+  assert.equal(h.calls[1].command, "mutate_home_folder");
+  assert.deepEqual(JSON.parse(JSON.stringify(change)), { kind: "move", list: "l1",
+    from: { kind: "root" }, to: { kind: "folder", folder: { id: "f1", revision: "v1" } } });
+  h.calls[1].resolve();
+  await flush();
+  h.render();
+  const grouped = { ...folder, revision: "v2", listIds: ["l1"], pendingCount: 1 };
+  h.calls[2].resolve({ ...base, folders: [grouped] });
+  await flush();
+  tree = h.render();
+  assert.equal([...walk(tree)].filter(n => n.props.card?.id === "l1").length, 1);
+  assert.equal(card().props.placement.parent.id, "f1");
+  assert.equal(find(tree, n => n.props.card?.aggregate)?.props.card.pendingCount, 1);
+  byClass(tree, "home-folder__toggle").props.onClick();
+  assert.equal(h.calls[3].payload.change.folder.revision, "v2");
+  assert.equal(h.calls[3].payload.change.collapsed, true);
+  h.calls[3].resolve();
+  await flush();
+  h.render();
+  h.calls[4].resolve({ ...base, folders: [{ ...grouped, revision: "v3", collapsed: true }] });
+  await flush();
+  tree = h.render();
+  assert.equal(card(), undefined, "collapsed groups hide their members");
+  assert.equal(find(tree, n => n.props.card?.aggregate)?.props.card.pendingCount, 1);
+  assert.equal(byClass(tree, "home-folder__toggle").props["aria-expanded"], false);
+  find(tree, node => node.props["data-folder-delete"] === "f1").props.onClick();
+  tree = h.render();
+  assert.equal(h.calls.length, 5, "delete waits for explicit inline confirmation");
+  find(tree, node => node.props.children === "Delete folder").props.onClick();
+  assert.equal(h.calls[5].payload.change.kind, "delete");
+  h.calls[5].reject(new Error("stale revision"));
+  await flush();
+  tree = h.render();
+  assert.ok(byClass(tree, "home-dashboard__error"), "failed move or removal is recoverable");
+  h.calls[6].resolve({ ...base, folders: [grouped] });
+  await flush();
+  tree = h.render();
+  card().props.placement.onMove();
+  assert.equal(h.calls[7].payload.change.to.kind, "root", "keyboard destination uses the same writer");
+  h.unmount();
+  h.calls[7].resolve();
+  await flush();
+  assert.equal(h.writesAfterUnmount, 0);
+}
+{
+  const h = harness();
+  h.render();
+  h.calls[0].resolve({ lists: [], folders: [], pendingCount: 0, aggregateEstSeconds: 0 });
+  await flush();
+  const anchor = { focus() {} };
+  find(h.render(), node => node.props["data-create-folder"] === "true").props.onClick({ currentTarget: anchor });
+  const form = find(h.render(), node => node.props.entity === "folder");
+  assert.equal(form.props.mode, "create");
+  assert.equal(form.props.anchor, anchor);
+  const saving = form.props.onSave({ title: "First", color: null, iconUpload: null });
+  assert.equal(h.calls[1].payload.change.kind, "create");
+  h.calls[1].resolve();
+  await saving;
+  assert.equal(find(h.render(), node => node.props.entity === "folder"), undefined);
   h.unmount();
 }
 console.log("Actual Home read: failure, retry, successful empty, refresh supersession, fixture isolation and unmount PASS");

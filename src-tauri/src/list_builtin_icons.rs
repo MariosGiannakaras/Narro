@@ -222,7 +222,16 @@ pub const BUILTIN_LIST_ICON_IDS: &[&str] = &[
 ];
 
 pub fn is_builtin_list_icon_id(id: &str) -> bool {
-    BUILTIN_LIST_ICON_IDS.binary_search(&id).is_ok()
+    if !id.starts_with("emoji-") {
+        return BUILTIN_LIST_ICON_IDS.binary_search(&id).is_ok();
+    }
+    // Both layers use the same local registry. Persist only stable allowlisted IDs.
+    #[derive(serde::Deserialize)]
+    struct Emoji { id: String }
+    static IDS: std::sync::OnceLock<Vec<Emoji>> = std::sync::OnceLock::new();
+    IDS.get_or_init(|| {
+        serde_json::from_str(include_str!("../../src/listEmojiCatalog.json")).unwrap_or_default()
+    }).iter().any(|entry| entry.id == id)
 }
 
 #[cfg(test)]
@@ -237,6 +246,10 @@ mod tests {
             .all(|pair| pair[0] < pair[1]));
         assert!(is_builtin_list_icon_id("briefcase"));
         assert!(is_builtin_list_icon_id("fa-folder"));
+        assert!(is_builtin_list_icon_id("emoji-rocket"));
+        assert!(!is_builtin_list_icon_id("emoji-unknown"));
+        assert!(!is_builtin_list_icon_id("emoji-../rocket"));
+        assert!(!is_builtin_list_icon_id("emoji-<svg/>"));
         assert!(!is_builtin_list_icon_id("../foo"));
         assert!(!is_builtin_list_icon_id("http://example.com/icon.svg"));
         assert!(!is_builtin_list_icon_id("<svg/>"));

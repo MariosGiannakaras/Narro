@@ -79,7 +79,7 @@ impl From<rusqlite_migration::Error> for PersistenceError {
 }
 
 // Update alongside the migration registry. The fresh-schema test checks it.
-const LATEST_SCHEMA_VERSION: i64 = 19;
+const LATEST_SCHEMA_VERSION: i64 = 20;
 
 fn migrations() -> Migrations<'static> {
     Migrations::new(vec![
@@ -118,6 +118,7 @@ fn migrations() -> Migrations<'static> {
         M::up(include_str!("../../migrations/0017_task_deadline.sql")),
         M::up(include_str!("../../migrations/0018_task_alerts.sql")),
         M::up(include_str!("../../migrations/0019_task_tags.sql")),
+        M::up(include_str!("../../migrations/0020_home_folders.sql")),
     ])
 }
 

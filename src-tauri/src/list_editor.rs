@@ -43,7 +43,7 @@ pub enum ListIconSelection {
 }
 
 /// All persisted builtins must be whitelist-owned identifiers, not SVG data.
-fn icon_intent(request: &ListEditorRequest) -> Result<Option<&ListIconSelection>, ListEditorError> {
+pub(crate) fn icon_intent(request: &ListEditorRequest) -> Result<Option<&ListIconSelection>, ListEditorError> {
     if request.icon_selection.is_some() && request.icon_upload.is_some() {
         return Err(ListEditorError::InvalidIconSelection);
     }
@@ -117,7 +117,7 @@ impl From<std::io::Error> for ListEditorError {
     }
 }
 
-fn validate_color(color: Option<&str>) -> Result<(), ListEditorError> {
+pub(crate) fn validate_color(color: Option<&str>) -> Result<(), ListEditorError> {
     let Some(color) = color else {
         return Ok(());
     };
@@ -188,7 +188,7 @@ fn resolve_owned_icon(app_dir: &Path, relative: &str) -> Option<PathBuf> {
     }
 }
 
-fn write_imported_icon(app_dir: &Path, upload: &ListIconUpload) -> Result<String, ListEditorError> {
+pub(crate) fn write_imported_icon(app_dir: &Path, upload: &ListIconUpload) -> Result<String, ListEditorError> {
     let extension = normalized_extension(&upload.filename)?;
     validate_icon_bytes(extension, &upload.bytes)?;
 
@@ -226,7 +226,7 @@ fn duplicate_owned_icon(app_dir: &Path, relative: &str) -> Result<String, ListEd
     )
 }
 
-fn read_owned_icon(
+pub(crate) fn read_owned_icon(
     app_dir: &Path,
     relative: &str,
 ) -> Result<ListIconAssetPayload, ListEditorError> {
@@ -250,7 +250,7 @@ fn read_owned_icon(
     })
 }
 
-fn cleanup_icon(app_dir: &Path, relative: &str) {
+pub(crate) fn cleanup_icon(app_dir: &Path, relative: &str) {
     let Some(path) = resolve_owned_icon(app_dir, relative) else {
         eprintln!("Warning: refusing to remove non-owned list icon path: {relative}");
         return;
@@ -264,7 +264,7 @@ fn cleanup_icon(app_dir: &Path, relative: &str) {
     }
 }
 
-fn open_database(app_dir: &Path) -> Result<rusqlite::Connection, ListEditorError> {
+pub(crate) fn open_database(app_dir: &Path) -> Result<rusqlite::Connection, ListEditorError> {
     let connection = rusqlite::Connection::open(app_dir.join("narro.db"))
         .map_err(ListEditorError::OpenDatabase)?;
     persistence::configure_connection(&connection).map_err(ListEditorError::ConfigureDatabase)?;
@@ -408,14 +408,18 @@ pub fn icon_asset(
     id: ListId,
 ) -> Result<Option<ListIconAssetPayload>, ListEditorError> {
     let connection = open_database(app_dir)?;
-    let list = get_list(&connection, id)?;
+    let list = match get_list(&connection, id) {
+        Ok(list) => list,
+        Err(ListStoreError::NotFound(_)) => return crate::folders::icon_asset(app_dir, id),
+        Err(error) => return Err(error.into()),
+    };
     list.icon_asset
         .as_deref()
         .map(|relative| read_owned_icon(app_dir, relative))
         .transpose()
 }
 
-fn command_error(error: ListEditorError) -> CommandError {
+pub(crate) fn command_error(error: ListEditorError) -> CommandError {
     let code = match &error {
         ListEditorError::InvalidColor
         | ListEditorError::EmptyIcon
@@ -429,7 +433,7 @@ fn command_error(error: ListEditorError) -> CommandError {
     CommandError::new(code, error.to_string())
 }
 
-fn app_data_dir(app_handle: &tauri::AppHandle) -> CommandResult<PathBuf> {
+pub(crate) fn app_data_dir(app_handle: &tauri::AppHandle) -> CommandResult<PathBuf> {
     app_handle.path().app_data_dir().map_err(|error| {
         CommandError::new(
             "LIST_EDITOR_FAILED",
@@ -689,6 +693,26 @@ mod tests {
         assert!(matches!(error, ListEditorError::InvalidSvg));
         std::fs::remove_dir_all(app_dir).expect("remove test app dir");
     }
+    #[test]
+    fn emoji_id_roundtrips_and_invalid_edits_leave_it_unchanged() {
+        let app_dir = test_app_dir();
+        setup(&app_dir);
+        let request = |id: &str| ListEditorRequest {
+            title: "Plans".into(),
+            color: Some("#8a78dc".into()),
+            icon_selection: Some(ListIconSelection::Builtin { id: id.into() }),
+            icon_upload: None,
+        };
+        let list = create(&app_dir, request("emoji-rocket"), "2026-10-09T11:00:00Z").unwrap();
+        assert_eq!(list.icon_id.as_deref(), Some("emoji-rocket"));
+        assert!(list.icon_asset.is_none());
+        assert!(matches!(update(&app_dir, list.id, request("emoji-unknown"), "2026-10-09T11:01:00Z"),
+            Err(ListEditorError::InvalidIconSelection)));
+        let copy = duplicate(&app_dir, list.id, "2026-10-09T11:02:00Z").unwrap();
+        assert_eq!(copy.icon_id, list.icon_id);
+        std::fs::remove_dir_all(&app_dir).unwrap();
+    }
+
     #[test]
     fn builtin_identity_roundtrips_duplicate_keep_upload_and_clear() {
         let app_dir = test_app_dir();

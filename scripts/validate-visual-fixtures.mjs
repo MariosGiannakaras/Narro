@@ -74,10 +74,10 @@ function validateListEditorFixture(theme, mode) {
   invariant(contract.fixture === fixtureName, `${label} contract fixture identity differs`);
   validateShellContract(contract, label, theme);
   invariant(dom.includes('role="dialog"'), `${label} dialog role is missing`);
-  invariant(dom.includes('aria-modal="true"'), `${label} aria-modal relationship is missing`);
+  invariant(dom.includes('aria-modal="false"'), `${label} list editor must be non-modal`);
   invariant(dom.includes('aria-label="Close list editor"'), `${label} close control label is missing`);
-  invariant(dom.includes("UPLOAD AN ICON") || dom.includes("Current local icon retained"), `${label} icon-import state is missing`);
-  invariant(dom.includes("jpg, png, svg"), `${label} accepted icon formats are missing`);
+  invariant(dom.includes('aria-label="Choose list appearance"'), `${label} icon picker is missing`);
+  invariant(dom.includes(".jpg,.jpeg,.png,.svg"), `${label} accepted icon formats are missing`);
   invariant(dom.includes('role="radiogroup"'), `${label} color radiogroup is missing`);
   invariant(dom.includes('data-selected="true"'), `${label} selected color state is missing`);
   invariant(dom.includes('type="text"'), `${label} title input is missing`);
@@ -94,7 +94,6 @@ function validateListEditorFixture(theme, mode) {
   }
 
   for (const [name, node] of [
-    ["backdrop", contract.backdrop],
     ["modal", contract.modal],
     ["upload target", contract.upload],
     ["color swatches", contract.swatches],
@@ -109,15 +108,12 @@ function validateListEditorFixture(theme, mode) {
     contract.layoutViewport?.width > 0 && contract.layoutViewport?.height > 0,
     `${label} measured DOM layout viewport is missing or invalid`,
   );
-  invariant(
-    contract.backdrop.width === contract.layoutViewport.width,
-    `${label} backdrop width is ${contract.backdrop.width}px; expected measured DOM layout viewport width ${contract.layoutViewport.width}px (PNG capture remains ${expectedCapture.width}px)`,
-  );
-  invariant(
-    contract.backdrop.height === contract.layoutViewport.height,
-    `${label} backdrop height is ${contract.backdrop.height}px; expected measured DOM layout viewport height ${contract.layoutViewport.height}px (PNG capture remains ${expectedCapture.height}px)`,
-  );
-  invariant(contract.modal.width <= 480, `${label} modal exceeds the 30rem width contract`);
+  invariant(contract.backdrop === false, `${label} list editor must not dim Home`);
+  invariant(contract.bounds.top >= 0 && contract.bounds.left >= 0
+    && contract.bounds.right <= contract.layoutViewport.width + 1
+    && contract.bounds.bottom <= contract.layoutViewport.height + 1,
+    `${label} editor exceeds the visible viewport`);
+  invariant(contract.modal.width <= 352, `${label} editor exceeds the 22rem width contract`);
   invariant(contract.upload.width === contract.upload.height, `${label} icon upload target is not circular geometry`);
   invariant(contract.cancel.height === contract.submit.height, `${label} footer actions differ in height`);
 

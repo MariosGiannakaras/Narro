@@ -21,6 +21,8 @@ function uploaded(name, request) {
   return { name, size: 9, arrayBuffer: () => request.promise };
 }
 const builtinPalette = () => null;
+const appearance = () => null;
+const emojiPalette = () => null;
 const jsx = (type, props) => ({ type, props });
 function find(node, predicate) {
   if (!node || typeof node !== "object") return null;
@@ -34,7 +36,7 @@ function find(node, predicate) {
   if (predicate(node)) return node;
   return find(node.props?.children, predicate);
 }
-function mountEditor() {
+function mountEditor(entity = "list", initialList = undefined) {
   const slots = [], refs = [], effects = [], queued = [], saved = [], created = [], revoked = [];
   let slot = 0, ref = 0, effect = 0, closed = 0;
   let tree;
@@ -60,17 +62,21 @@ function mountEditor() {
       }
     },
   };
+  react.useLayoutEffect = react.useEffect;
   const module = { exports: {} };
   vm.runInNewContext(compiled, {
     module, exports: module.exports,
     require(id) {
       if (id === "react") return react;
+      if (id === "react-dom") return { createPortal: content => content };
+      if (id === "./focusReturn") return { restoreAvailableFocus: () => true };
       if (id === "react/jsx-runtime") return { jsx, jsxs: jsx, Fragment: "fragment" };
       if (id === "./ActionIcon") return { ActionIcon: () => null };
       if (id === "./BuiltinListIcon") return { BuiltinListIcon: () => null, isBuiltinListIconId: () => true };
       if (id === "./ListIcon") return { ListIcon: () => null };
       if (id === "./ListEditorPopovers") return {
         BuiltinIconPalette: builtinPalette, SpectrumColorPopover: () => null,
+        ListAppearancePicker: appearance, EmojiPalette: emojiPalette, useListEditorPosition() {},
       };
       if (id === "./listSpectrumColor") return { listIconContrast: () => "#fff" };
       if (id.endsWith(".css")) return {};
@@ -100,7 +106,7 @@ function mountEditor() {
   function render() {
     slot = 0; ref = 0; effect = 0; queued.length = 0;
     tree = module.exports.ListEditorModal({
-      mode: "create",
+      mode: initialList ? "edit" : "create", entity, initialList,
       onRequestClose: () => { closed++; },
       onSave: async request => { saved.push(request); },
     });
@@ -116,7 +122,7 @@ function mountEditor() {
     input.props.onChange({ target: { files: [file], value: file.name } });
   }
   function setTitle() {
-    find(tree, node => node.type === "input" && node.props?.placeholder === "Enter your list title")
+    find(tree, node => node.type === "input" && node.props?.type === "text")
       .props.onChange({ target: { value: "Regression list" } });
     render();
   }
@@ -124,11 +130,14 @@ function mountEditor() {
     const form = find(tree, node => node.type === "form");
     return form.props.onSubmit({ preventDefault() {} });
   }
-  function chooseLetter() {
+  function openAppearance() {
     const button = find(tree, node => node.type === "button"
-      && node.props?.["aria-label"] === "Choose a built-in list icon");
-    button.props.onClick();
+      && node.props?.["aria-label"] === "Choose " + entity + " appearance");
+    button.props.onClick({ currentTarget: null });
     render();
+  }
+  function chooseLetter() {
+    openAppearance();
     const palette = find(tree, node => node.type === builtinPalette);
     assert(palette, "existing builtin palette must be rendered");
     palette.props.onSelect(null);
@@ -136,14 +145,33 @@ function mountEditor() {
   }
   function close() {
     const button = find(tree, node => node.type === "button"
-      && node.props?.["aria-label"] === "Close list editor");
+      && node.props?.["aria-label"] === "Close " + entity + " editor");
     button.props.onClick();
     for (const entry of effects) entry?.cleanup?.();
   }
   render();
   setTitle();
   return {
-    fileChange, render, save, chooseLetter, close, saved, created, revoked,
+    fileChange, render, save, chooseLetter, close, saved, created, revoked, openAppearance,
+    pickTab(name) {
+      find(tree, node => node.type === appearance).props.onChange(name);
+      render();
+    },
+    selectEmoji(id) {
+      find(tree, node => node.type === emojiPalette).props.onSelect(id);
+      render();
+    },
+    color(value) {
+      find(tree, node => node.props?.type === "radio" && node.props.value === value).props.onChange();
+      render();
+    },
+    escape(isComposing = false) {
+      find(tree, node => node.props?.role === "dialog").props.onKeyDown({
+        key: "Escape", nativeEvent: { isComposing }, preventDefault() {}, stopPropagation() {},
+      });
+      render();
+    },
+    get hasPicker() { return Boolean(find(tree, node => node.type === appearance)); },
     get closed() { return closed; },
     get text() {
       return JSON.stringify(tree, (key, value) => typeof value === "function" ? undefined : value);
@@ -258,4 +286,32 @@ console.log("Actual List editor callbacks: validation/save, latest selection, in
   await h.save();
   assert.equal(h.saved.length, 0, "a PNG the renderer cannot decode must not persist");
   assert.equal(h.created.length, 0, "a PNG the renderer cannot decode must not replace the preview");
+}
+
+// Both consumers use the same keyboard layers and persistence request. Cancel
+// at the picker leaves the form intact. Re-entering can replace a saved emoji.
+for (const entity of ["list", "folder"]) {
+  const h = mountEditor(entity);
+  h.openAppearance();
+  h.pickTab("Emoji");
+  h.escape(true);
+  assert(h.hasPicker, "IME Escape must not close either layer");
+  h.escape();
+  assert(!h.hasPicker);
+  assert.equal(h.closed, 0);
+  h.escape();
+  assert.equal(h.closed, 1);
+  assert.equal(h.saved.length, 0);
+
+  const edit = mountEditor(entity, { id: "owner", title: "Work", iconId: "emoji-book", iconAsset: null, color: "#48d6c5" });
+  edit.color("#8a78dc");
+  edit.openAppearance();
+  edit.pickTab("Emoji");
+  edit.selectEmoji("emoji-rocket");
+  assert(!edit.hasPicker);
+  await Promise.all([edit.save(), edit.save()]);
+  assert.equal(edit.saved.length, 1);
+  assert.equal(edit.saved[0].color, "#8a78dc");
+  assert.equal(edit.saved[0].iconSelection.id, "emoji-rocket");
+  assert.equal(edit.saved[0].iconUpload, null);
 }

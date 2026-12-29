@@ -8,8 +8,8 @@ import {
   useRef,
   useState,
 } from "react";
-import { createPortal } from "react-dom";
-import { BUILTIN_LIST_ICONS, BuiltinListIcon } from "./BuiltinListIcon";
+
+import { BUILTIN_LIST_ICONS, BuiltinListIcon, LIST_EMOJI } from "./BuiltinListIcon";
 import {
   colorAtWheel, hsvToRgb, nearestWheelPoint, wheelPointAt,
   type WheelPoint,
@@ -22,80 +22,160 @@ const ICON_CATEGORIES = [
   "Health", "Travel", "Food", "Finance", "Symbols",
 ] as const;
 
-export function placeListEditorPopover(
-  panel: HTMLElement,
-  anchor: HTMLElement,
-  dialog: HTMLElement,
-) {
-  const rect = anchor.getBoundingClientRect();
-  const modal = dialog.getBoundingClientRect();
-  const width = panel.offsetWidth;
-  const height = panel.offsetHeight;
-  const padding = 9;
-  let left = rect.left;
-  let top = rect.bottom + 8;
-  if (window.innerWidth - modal.right >= width + 20) {
-    left = modal.right + 9;
-    top = rect.top - height / 2;
-  } else if (modal.left >= width + 20) {
-    left = modal.left - width - 9;
-    top = rect.top - height / 2;
-  } else {
-    left = window.innerWidth - width - padding;
-    top = rect.top - height / 2;
-  }
-  panel.style.left = `${Math.max(padding, Math.min(left, window.innerWidth - width - padding))}px`;
-  panel.style.top = `${Math.max(padding, Math.min(top, window.innerHeight - height - padding))}px`;
-}
-
-function useAnchoredPanel(
-  anchorRef: React.RefObject<HTMLButtonElement | null>,
-  dialogRef: React.RefObject<HTMLDivElement | null>,
+// Follow the owner while its scroll container, viewport or contents change.
+// Fixed coordinates keep both layers outside the Home grid's clipping region.
+export function useListEditorPosition(
   panelRef: React.RefObject<HTMLElement | null>,
+  anchorRef: React.RefObject<HTMLElement | null>,
+  flyout = false,
 ) {
   useLayoutEffect(() => {
+    const panel = panelRef.current;
+    if (!panel) return;
     const update = () => {
-      if (anchorRef.current && dialogRef.current && panelRef.current) {
-        placeListEditorPopover(panelRef.current, anchorRef.current, dialogRef.current);
+      const anchor = anchorRef.current;
+      const rect = anchor?.isConnected ? anchor.getBoundingClientRect() : null;
+      const width = panel.offsetWidth;
+      const height = panel.offsetHeight;
+      const gap = 8;
+      const right = window.innerWidth - width - gap;
+      const bottom = window.innerHeight - height - gap;
+      let left = (window.innerWidth - width) / 2;
+      let top = (window.innerHeight - height) / 2;
+      if (rect && (rect.width || rect.height)) {
+        const beside = rect.right + gap <= right || rect.left - width - gap >= gap;
+        if (beside && (flyout || rect.bottom + gap > bottom)) {
+          left = rect.right + gap <= right ? rect.right + gap : rect.left - width - gap;
+          top = rect.top;
+        } else {
+          left = rect.left;
+          top = rect.bottom + gap <= bottom || rect.top < window.innerHeight - rect.bottom
+            ? rect.bottom + gap : rect.top - height - gap;
+        }
       }
+      panel.style.left = Math.max(gap, Math.min(left, right)) + "px";
+      panel.style.top = Math.max(gap, Math.min(top, bottom)) + "px";
     };
     update();
+    const observer = new ResizeObserver(update);
+    observer.observe(panel);
+    if (anchorRef.current) observer.observe(anchorRef.current);
     window.addEventListener("resize", update);
     window.addEventListener("scroll", update, true);
     return () => {
+      observer.disconnect();
       window.removeEventListener("resize", update);
       window.removeEventListener("scroll", update, true);
     };
-  }, [anchorRef, dialogRef, panelRef]);
+  }, [panelRef, anchorRef, flyout]);
+}
+
+export const PICKER_TABS = ["Color", "Icons", "Emoji", "Image"] as const;
+export type PickerTab = typeof PICKER_TABS[number];
+
+export function ListAppearancePicker({ tab, onChange, dialogRef, panelId, children }: {
+  tab: PickerTab;
+  onChange: (tab: PickerTab) => void;
+  dialogRef: React.RefObject<HTMLDivElement | null>;
+  panelId: string;
+  children: React.ReactNode;
+}) {
+  const panelRef = useRef<HTMLDivElement>(null);
+  useListEditorPosition(panelRef, dialogRef, true);
+  useLayoutEffect(() => {
+    panelRef.current?.querySelector<HTMLButtonElement>('[role="tab"][aria-selected="true"]')?.focus({ preventScroll: true });
+  }, []);
+  return (
+    <div ref={panelRef} className="list-appearance" id={panelId}>
+      <div role="tablist" aria-label="Appearance" className="list-appearance__tabs"
+        onKeyDown={(event) => {
+          const index = PICKER_TABS.indexOf(tab);
+          const next = event.key === "ArrowRight" ? (index + 1) % PICKER_TABS.length
+            : event.key === "ArrowLeft" ? (index + PICKER_TABS.length - 1) % PICKER_TABS.length
+              : event.key === "Home" ? 0 : event.key === "End" ? PICKER_TABS.length - 1 : -1;
+          if (next < 0) return;
+          event.preventDefault();
+          event.currentTarget.querySelectorAll<HTMLButtonElement>("button")[next]?.focus();
+          onChange(PICKER_TABS[next]);
+        }}>
+        {PICKER_TABS.map((item) => (
+          <button type="button" role="tab" id={panelId + item} key={item}
+            aria-selected={tab === item} tabIndex={item === tab ? 0 : -1}
+            aria-controls={panelId + "-body"} onClick={() => onChange(item)}>{item}</button>
+        ))}
+      </div>
+      <div id={panelId + "-body"} role="tabpanel" aria-labelledby={panelId + tab}>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+function navigateGrid(event: KeyboardEvent<HTMLDivElement>) {
+  const steps: Record<string, number> = {
+    ArrowLeft: -1, ArrowRight: 1, ArrowUp: -5, ArrowDown: 5,
+  };
+  if (!(event.key in steps) && event.key !== "Home" && event.key !== "End") return;
+  event.preventDefault();
+  const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>("button:not(:disabled)"));
+  if (!buttons.length) return;
+  const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
+  const next = event.key === "Home" ? 0 : event.key === "End"
+    ? buttons.length - 1 : ((index + steps[event.key]) % buttons.length + buttons.length) % buttons.length;
+  buttons[next]?.focus({ preventScroll: true });
+  buttons[next]?.scrollIntoView({ block: "nearest", inline: "nearest" });
+}
+
+export function EmojiPalette({ selectedId, onSelect }: {
+  selectedId: string | null;
+  onSelect: (id: string) => void;
+}) {
+  const [query, setQuery] = useState("");
+  const term = query.trim().toLowerCase();
+  const visible = LIST_EMOJI.filter(({ id, name, glyph }) =>
+    (name.toLowerCase() + " " + id.slice(6) + " " + glyph).includes(term));
+  return (
+    <section className="icon-popover" aria-label="Emoji">
+      <input type="search" className="icon-popover__search" placeholder="Search emoji…"
+        aria-label="Search emoji" value={query} onChange={(event) => setQuery(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === "Enter" && !event.nativeEvent.isComposing && visible.length === 1) {
+            event.preventDefault();
+            onSelect(visible[0].id);
+          }
+        }} />
+      <div className="icon-popover__results">
+        <div className="icon-popover__grid" role="group" aria-label="Choose emoji" onKeyDown={navigateGrid}>
+          {visible.map(({ id, name, glyph }) => (
+            <button type="button" className="icon-popover__option" key={id}
+              title={name} aria-label={name} aria-pressed={id === selectedId}
+              onClick={() => onSelect(id)}>{glyph}</button>
+          ))}
+        </div>
+        {!visible.length && <p className="icon-popover__empty" role="status">No matching emoji.</p>}
+      </div>
+    </section>
+  );
 }
 
 export function SpectrumColorPopover({
   color,
   onChange,
-  anchorRef,
-  dialogRef,
-  panelId,
   onClose,
   saving,
 }: {
   color: string;
   onChange: (value: string) => void;
-  anchorRef: React.RefObject<HTMLButtonElement | null>;
-  dialogRef: React.RefObject<HTMLDivElement | null>;
-  panelId: string;
   onClose: () => void;
   saving: boolean;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const panelRef = useRef<HTMLElement>(null);
   const dragId = useRef<number | null>(null);
   const [hexInput, setHexInput] = useState(color.slice(1).toUpperCase());
   const wheelPoint = useMemo(() => nearestWheelPoint(color), [color]);
   const [exactWheelPoint, setExactWheelPoint] = useState<WheelPoint | null>(null);
   const point = exactWheelPoint ?? wheelPoint;
-  useAnchoredPanel(anchorRef, dialogRef, panelRef);
 
-  useEffect(() => { canvasRef.current?.focus({ preventScroll: true }); }, []);
   useEffect(() => {
     const canvas = canvasRef.current;
     const context = canvas?.getContext("2d");
@@ -148,8 +228,8 @@ export function SpectrumColorPopover({
   const angle = (point.hue - 90) * Math.PI / 180;
   const distance = WHEEL_SIZE * 0.485 * point.radius;
   const valid = HEX_DIGITS.test(hexInput.trim());
-  return createPortal(
-    <section ref={panelRef} id={panelId} className="spectrum-popover motion-overlay"
+  return (
+    <section className="spectrum-popover"
       role="group" aria-label="Custom list color" data-custom-color-panel="true">
       <div className="spectrum-wheel">
         <canvas ref={canvasRef} width={WHEEL_SIZE} height={WHEEL_SIZE}
@@ -201,8 +281,7 @@ export function SpectrumColorPopover({
         />
       </label>
       {!valid ? <span className="spectrum-error" role="status">Enter six HEX digits.</span> : null}
-    </section>,
-    document.body,
+    </section>
   );
 }
 
@@ -210,25 +289,15 @@ export function BuiltinIconPalette({
   selectedId,
   initial,
   onSelect,
-  anchorRef,
-  dialogRef,
-  panelId,
   saving,
 }: {
   selectedId: string | null;
   initial: string;
   onSelect: (id: string | null) => void;
-  anchorRef: React.RefObject<HTMLButtonElement | null>;
-  dialogRef: React.RefObject<HTMLDivElement | null>;
-  panelId: string;
   saving: boolean;
 }) {
-  const panelRef = useRef<HTMLElement>(null);
-  const searchRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("All");
-  useAnchoredPanel(anchorRef, dialogRef, panelRef);
-  useEffect(() => { searchRef.current?.focus({ preventScroll: true }); }, []);
   const visible = useMemo(() => {
     const term = query.trim().toLocaleLowerCase();
     return BUILTIN_LIST_ICONS.filter((icon) =>
@@ -237,8 +306,8 @@ export function BuiltinIconPalette({
   }, [category, query]);
   const showLetter = category === "All"
     && (!query.trim() || "letter initial monogram".includes(query.trim().toLocaleLowerCase()));
-  return createPortal(
-    <section ref={panelRef} id={panelId} className="icon-popover motion-overlay"
+  return (
+    <section className="icon-popover"
       role="group" aria-label="Built-in list icons" data-list-icon-palette="true">
       <div className="icon-popover__heading">
         <p className="icon-popover__title">Choose a list icon</p>
@@ -246,7 +315,7 @@ export function BuiltinIconPalette({
           {visible.length + (showLetter ? 1 : 0)} / {BUILTIN_LIST_ICONS.length + 1}
         </span>
       </div>
-      <input ref={searchRef} className="icon-popover__search"
+      <input className="icon-popover__search"
         type="search" placeholder="Search icons…" aria-label="Search list icons"
         value={query} onChange={(event) => setQuery(event.target.value)}
         disabled={saving} autoComplete="off" />
@@ -261,19 +330,7 @@ export function BuiltinIconPalette({
       </div>
       <div className="icon-popover__results">
         <div className="icon-popover__grid" role="group" aria-label="Choose an icon"
-          onKeyDown={(event) => {
-            const steps: Record<string, number> = {
-              ArrowLeft: -1, ArrowRight: 1, ArrowUp: -5, ArrowDown: 5,
-            };
-            if (!(event.key in steps) && event.key !== "Home" && event.key !== "End") return;
-            event.preventDefault();
-            const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>("button:not(:disabled)"));
-            if (!buttons.length) return;
-            const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
-            const next = event.key === "Home" ? 0 : event.key === "End"
-              ? buttons.length - 1 : (index + steps[event.key] + buttons.length) % buttons.length;
-            buttons[next]?.focus({ preventScroll: true });
-          }}>
+          onKeyDown={navigateGrid}>
           {showLetter ? (
             <button type="button" className="icon-popover__option" title="Use initial letter"
               aria-label="Use initial letter" aria-pressed={selectedId === null}
@@ -293,7 +350,6 @@ export function BuiltinIconPalette({
         {!visible.length && !showLetter
           ? <p className="icon-popover__empty">No matching icons.</p> : null}
       </div>
-    </section>,
-    document.body,
+    </section>
   );
 }

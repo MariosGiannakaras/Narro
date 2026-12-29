@@ -165,7 +165,7 @@ export function ArchivedListsPanel({ fixtureLists, embedded = false }: ArchivedL
         <div className="archived-lists-panel__items">
           {lists?.map((list) => {
             const restoring = pendingRestoreId === list.id;
-            const initial = list.title.trim().charAt(0).toUpperCase() || "L";
+            const initial = Array.from(list.title.trim())[0]?.toLocaleUpperCase() || "L";
             return (
               <article
                 key={list.id}
