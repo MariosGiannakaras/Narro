@@ -716,7 +716,7 @@ export function ReportsSessions({ filters, onBack, onOpenOverview, historyReques
         onApplyDateRange={applyDateRange}
         onCommitEndTime={commitEndTime}
           onHistoryBegin={beginSharedHistory} onHistoryPending={sharedHistoryPending}
-          onHistoryCommitted={saved => void afterMutation("Session updated.", saved.taskId)}
+          onHistoryCommitted={saved => void afterMutation("Session updated.", (saved.affectedTaskIds?.length ?? 0) > 1 ? null : saved.taskId)}
           historyUndoRevision={historyUndoRevision}
           onHistoryUndoCommitted={taskId => afterMutation("History restored.", taskId)}
         onOpenDetail={(taskId, opener) => {
@@ -736,7 +736,7 @@ export function ReportsSessions({ filters, onBack, onOpenOverview, historyReques
           onAddSession={(taskId, opener) => openAddSession(taskId, opener)}
           onCommitEndTime={commitEndTime}
           onHistoryBegin={beginSharedHistory} onHistoryPending={sharedHistoryPending}
-          onHistoryCommitted={saved => void afterMutation("Session updated.", saved.taskId)}
+          onHistoryCommitted={saved => void afterMutation("Session updated.", (saved.affectedTaskIds?.length ?? 0) > 1 ? null : saved.taskId)}
           historyUndoRevision={historyUndoRevision}
           onHistoryUndoCommitted={taskId => afterMutation("History restored.", taskId)}
           onDelete={(row) => void deleteSession(row)}

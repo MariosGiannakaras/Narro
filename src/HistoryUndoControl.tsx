@@ -7,10 +7,11 @@ type HistoryUndoNotice = {
   token: string;
   sessionId: string | null;
   taskId: string | null;
-  operation: "add" | "edit" | "delete" | "adjustment";
+  operation: "add" | "edit" | "delete" | "adjustment" | "split" | "move";
+  taskIds?: string[];
 };
 
-const labels = { add: "Undo added session", edit: "Undo session edit", delete: "Undo session deletion", adjustment: "Undo Time Taken adjustment" };
+const labels = { add: "Undo added session", edit: "Undo session edit", delete: "Undo session deletion", adjustment: "Undo Time Taken adjustment", split: "Undo session split", move: "Undo session move" };
 
 /** A native, one-use receipt rather than one client-side inverse per window. */
 export function HistoryUndoControl({ taskId, disabled = false, refreshKey, onBegin, onPendingChange, onCommitted }: {
@@ -64,7 +65,7 @@ export function HistoryUndoControl({ taskId, disabled = false, refreshKey, onBeg
   }, [refreshKey]);
   useEffect(() => { setError(null); }, [taskId]);
 
-  const available = notice && (taskId === undefined || notice.taskId === taskId) ? notice : null;
+  const available = notice && (taskId === undefined || notice.taskId === taskId || notice.taskIds?.includes(taskId)) ? notice : null;
   async function undo() {
     if (!available || disabled || inFlight.current || (onBegin && !onBegin())) return;
     const receipt = available;
@@ -77,7 +78,7 @@ export function HistoryUndoControl({ taskId, disabled = false, refreshKey, onBeg
       if (alive.current) {
         ++revision.current;
         setNotice(previous => previous?.token === receipt.token ? null : previous);
-        await onCommitted?.(receipt.taskId);
+        await onCommitted?.((receipt.taskIds?.length ?? 0) > 1 ? null : receipt.taskId);
       }
     } catch (failure) {
       if (alive.current) setError((committed ? "History restored; refresh failed: " : "") + formatInvokeError(failure));

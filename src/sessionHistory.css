@@ -57,3 +57,8 @@
 .history-undo-control button { border: 1px solid var(--color-border-subtle); border-radius: var(--radius-control); background: var(--color-surface-interactive); color: var(--color-text-primary); font: inherit; padding: 4px 8px; min-height: 28px; cursor: pointer; }
 .history-undo-control button:disabled { opacity: .6; cursor: default; }
 .history-undo-control [role="alert"] { color: var(--color-danger); font-size: var(--font-size-metadata); overflow-wrap: anywhere; max-width: 20rem; }
+
+.session-history-editor__modes { display:flex; flex-wrap:wrap; gap:var(--space-1); }
+.session-history-editor__modes button[aria-pressed="true"] { border-color:var(--color-accent-solid); }
+.session-history-editor__preview { padding:var(--space-2); border:1px solid var(--color-border-subtle); border-radius:6px; }
+.session-history-editor__preview p { margin:var(--space-1) 0; }

@@ -250,6 +250,7 @@ export type ReportTaskSessionsDetail = {
 };
 
 export type ReportSessionMutation = {
+  affectedTaskIds?: string[];
   id: string;
   taskId: string | null;
   kind: ReportSessionKind;
@@ -404,4 +405,25 @@ export function deleteReportSession(
   request: DeleteReportSessionRequest,
 ): Promise<ReportSessionMutation> {
   return invoke<ReportSessionMutation>("delete_report_session", request);
+}
+
+export type HistoryMoveTarget = { taskId: string; title: string; listTitle: string };
+export type HistoryMovePreview = {
+  sessionId: string; expectedUpdatedAt: string; sourceTaskId: string; destinationTaskId: string;
+  sourceTaskVersion: string; destinationTaskVersion: string;
+  sourceBeforeSeconds: string; sourceAfterSeconds: string;
+  destinationBeforeSeconds: string; destinationAfterSeconds: string;
+  sourceBalanceSeconds: string; destinationBalanceSeconds: string; floorDeltaSeconds: string;
+};
+export function getHistoryMoveTargets(): Promise<HistoryMoveTarget[]> {
+  return invoke("get_history_move_targets");
+}
+export function previewReportSessionMove(request: {sessionId: string; expectedUpdatedAt: string; destinationTaskId: string}): Promise<HistoryMovePreview> {
+  return invoke("preview_report_session_move", request);
+}
+export function splitReportSession(request: {sessionId: string; expectedUpdatedAt: string; splitAt: string}): Promise<ReportSessionMutation> {
+  return invoke("split_report_session", request);
+}
+export function moveReportSession(request: {sessionId: string; expectedUpdatedAt: string; destinationTaskId: string; preview: HistoryMovePreview; confirmFloor: boolean}): Promise<ReportSessionMutation> {
+  return invoke("move_report_session", request);
 }

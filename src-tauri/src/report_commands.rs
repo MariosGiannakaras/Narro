@@ -420,6 +420,7 @@ pub struct ReportTaskSessionsDetailPayload {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ReportSessionMutationPayload {
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub affected_task_ids: Option<Vec<String>>,
     pub id: String,
     pub task_id: Option<String>,
@@ -1241,7 +1242,6 @@ pub async fn get_session_history(app_handle: tauri::AppHandle, session_id: Strin
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HistoryUndoNotice {
-            task_ids: vec![],
     token: String,
     session_id: Option<String>,
     task_id: Option<String>,

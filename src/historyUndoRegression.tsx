@@ -12,7 +12,8 @@ type Notice = {
   token: string;
   sessionId: string | null;
   taskId: string | null;
-  operation: "add" | "edit" | "delete" | "adjustment";
+  operation: "add" | "edit" | "delete" | "adjustment" | "split" | "move";
+  taskIds?: string[];
 };
 
 export async function runHistoryUndoRegression(container: HTMLElement) {
@@ -45,10 +46,12 @@ export async function runHistoryUndoRegression(container: HTMLElement) {
     session: { id: sessionId, taskId, kind: "work", source: "manual", durationSeconds: "60",
       startedAt: "2026-09-04T10:00:00Z", endedAt: "2026-09-04T10:01:00Z",
       createdAt: "2026-09-04T10:02:00Z", updatedAt: "2026-09-04T10:02:00Z" },
-    originalSource: "manual", legacy: false, requiresContinuousReplacement: false, unallocatedSeconds: "0", intervals: [],
+    originalSource: "manual", legacy: false, requiresContinuousReplacement: false, unallocatedSeconds: "0", intervals: [{ id:"1",startedAt:"2026-09-04T10:00:00Z",endedAt:"2026-09-04T10:01:00Z",elapsedMs:"60000",creditedSeconds:"60",observed:true }],
   };
   let historyRows: SessionHistoryRow[] = [row];
   let deleted = 0;
+  let splitWrites=0, moveWrites=0;
+  const movePreview = {sessionId,expectedUpdatedAt:row.session.updatedAt,sourceTaskId:taskId,destinationTaskId:otherTask,sourceTaskVersion:"v1",destinationTaskVersion:"v2",sourceBeforeSeconds:"45",sourceAfterSeconds:"0",destinationBeforeSeconds:"10",destinationAfterSeconds:"70",sourceBalanceSeconds:"-15",destinationBalanceSeconds:"0",floorDeltaSeconds:"15"};
   let mockVersion = 0;
   const callbacks = new Map<number, (payload: unknown) => void>();
   const listeners = new Map<number, string>();
@@ -88,7 +91,7 @@ export async function runHistoryUndoRegression(container: HTMLElement) {
         // Shared stub commits one exact receipt, independent of callback order.
         const operation = latest!.operation;
         latest = null;
-        if (operation === "delete" && token.startsWith("popover-delete-")) historyRows = [row];
+        if ((operation === "delete" && token.startsWith("popover-delete-")) || operation === "split" || operation === "move") historyRows = [row];
         if (holdUndo) await new Promise<void>(resolve => heldUndo.push(resolve));
         broadcast();
         return;
@@ -106,6 +109,26 @@ export async function runHistoryUndoRegression(container: HTMLElement) {
         // Intentionally lose the native invalidation. The local committed
         // callback must still refresh the authoritative receipt and history.
         return row.session;
+      }
+      if (command==="get_history_move_targets") return [{taskId:otherTask,title:"Destination",listTitle:"Other"}];
+      if (command==="preview_report_session_move") {
+        check(args.destinationTaskId===otherTask && args.expectedUpdatedAt===row.session.updatedAt,"move preview retargeted");
+        return movePreview;
+      }
+      if (command==="split_report_session") {
+        check(args.sessionId===sessionId && args.expectedUpdatedAt===row.session.updatedAt
+          && Date.parse(String(args.splitAt))===Date.parse("2026-09-04T10:00:30Z"),"split not bound to exact captured row/cut");
+        splitWrites++;
+        const left={...row,session:{...row.session,durationSeconds:"30",endedAt:"2026-09-04T10:00:30Z"}};
+        historyRows=[left,{...row,session:{...row.session,id:sessionId+"-right",durationSeconds:"30",startedAt:"2026-09-04T10:00:30Z"}}];
+        latest=notice("split-"+splitWrites,"split");
+        return left.session;
+      }
+      if(command==="move_report_session"){
+        check(args.sessionId===sessionId && args.destinationTaskId===otherTask && args.confirmFloor===true
+          && JSON.stringify(args.preview)===JSON.stringify(movePreview),"move omitted explicit native preview confirmation");
+        moveWrites++;historyRows=[];latest={...notice("move-"+moveWrites,"move"),taskIds:[taskId,otherTask]};
+        return {...row.session,taskId:otherTask,affectedTaskIds:[taskId,otherTask]};
       }
       throw new Error("Unexpected history regression IPC " + command);
     },
@@ -200,10 +223,30 @@ export async function runHistoryUndoRegression(container: HTMLElement) {
       await waitFor(() => panel()?.querySelector(".task-history-popover__row")
         && panel()?.textContent?.includes("History restored.") && !button(panel()!,"Undo session deletion"),
         "mounted Undo restores deleted row and consumes token");
+      clickText(panel()!,"Edit");
+      await waitFor(()=>panel()?.querySelector('[data-session-history-editor]'),"shared editor mounted");
+      clickText(panel()!,"Split");
+      clickText(panel()!,"Split session");
+      await waitFor(()=>splitWrites===1 && button(panel()!,"Undo session split"),"split commit and receipt refresh");
+      button(panel()!,"Undo session split")!.click();
+      await waitFor(()=>panel()?.querySelectorAll(".task-history-popover__row").length===1 && !button(panel()!,"Undo session split"),"split inverse restores one row");
+      clickText(panel()!,"Edit");clickText(panel()!,"Move");
+      await waitFor(()=>panel()?.querySelector<HTMLSelectElement>('[aria-label="Destination task"]')?.options.length===2,"move destination catalog");
+      const select=panel()!.querySelector<HTMLSelectElement>('[aria-label="Destination task"]')!;
+      select.value=otherTask;select.dispatchEvent(new Event("change",{bubbles:true}));
+      await waitFor(()=>panel()?.querySelector('[data-history-move-preview]'),"native move preview visible");
+      const moveButton=Array.from(panel()!.querySelectorAll("button")).find(b=>b.textContent?.trim()==="Move session")!;
+      check(moveButton.disabled,"floor requires explicit confirmation");
+      panel()!.querySelector<HTMLInputElement>('[data-history-move-preview] input')!.click();
+      await waitFor(()=>!moveButton.disabled,"floor confirmation enables move");
+      moveButton.click();
+      await waitFor(()=>moveWrites===1 && button(panel()!,"Undo session move"),"move committed once, source sees receipt");
+      button(panel()!,"Undo session move")!.click();
+      await waitFor(()=>panel()?.querySelector(".task-history-popover__row") && !button(panel()!,"Undo session move"),"move inverse refreshes source");
     } finally { flushSync(() => pop.unmount()); }
     await waitFor(() => listeners.size === 0,"popover listeners cleaned");
     return { historyUndoLatestToken: true, historyUndoStaleRead: true, historyUndoSingleFlight: true,
-      historyUndoLostEventRecovery: true, historyUndoMountedDeleteRestore: true, historyUndoListenerCleanup: true };
+      historyUndoLostEventRecovery: true, historyUndoMountedDeleteRestore: true, historySplitMoveSharedEditor: true, historyUndoListenerCleanup: true };
   } finally {
     if (rootsMounted) flushSync(() => { main.unmount(); focus.unmount(); });
     mainHost.remove(); focusHost.remove();
