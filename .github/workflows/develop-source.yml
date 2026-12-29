@@ -42,7 +42,7 @@ jobs:
         run: npx --no-install tsc --noEmit
       - name: Frontend and contract suite
         if: success()
-        run: npm run preflight:frontend
+        run: node scripts/run-develop-frontend-verification.mjs
       - name: Rust formatting
         if: always()
         run: npm run check:rust:fmt

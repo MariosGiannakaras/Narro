@@ -16,6 +16,10 @@ vm.runInNewContext(compiled, { module, exports: module.exports, require(id) {
  if (id === "./ThemeRuntime") return { useThemeRuntime: () => ({ theme: "light", pending: false, error: null, saveTheme() {} }) };
  if (id === "./PreferenceSettingsSections") return Object.fromEntries(["BlitzPanelPreferenceSection", "GeneralPreferenceRows", "LowerPreferenceSections", "TimePreferenceRows"].map(name => [name, () => React.createElement("div", null, name)]));
  if (id === "./WindowsShortcutSettingsPanel") return { WindowsShortcutSettingsPanel: () => null };
+ // These imports belong to the separate Settings workspace path. This fixture
+ // exercises the existing Preferences path and must not silently render it instead.
+ if (id === "./TaskTags") return { TagSettings: () => { throw new Error("Unexpected Tag settings render"); } };
+ if (id === "./SettingsWorkspaceView") return { SettingsWorkspaceView: () => { throw new Error("Unexpected Settings workspace render"); } };
  if (id.endsWith(".css")) return {};
  throw new Error("Unexpected module " + id);
 }});
