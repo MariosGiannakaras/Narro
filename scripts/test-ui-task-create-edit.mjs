@@ -21,7 +21,8 @@ const packageJson = read("package.json");
 const captureValidator = read("scripts/validate-task-create-edit-captures.mjs");
 
 for (const [haystack, needle, label] of [
-  [rust, "create_task(", "M2 transactional task-create reuse"],
+  [rust, "create_task_with_tags(conn, input, now, tags)", "transactional task-create reuse with Tags"],
+  [rust, "create_task_at_top_with_tags(conn, input, now, tags)", "transactional top insertion with Tags"],
   [rust, "est_seconds: Option<u32>", "atomic optional EST create input"],
   [rust, "insert_at_top: bool", "atomic create position input"],
   [rust, "create_task_at_top", "atomic top-priority persistence boundary"],

@@ -62,7 +62,7 @@ for (const [haystack, needle, label] of [
   [timerEvents, "EstimateRebased", "EST event contract"],
   [timerService, "pub fn timer_set_estimate(", "live EST Tauri command"],
   [timerService, "self.transition_work(app_handle, expected", "paused metric session admission is under the native controller gate"],
-  [timerService, "let expected = ExpectedWorkSession { task_id, session_id }", "exact session parsed at IPC admission"],
+  [timerService, "let expected = ExpectedWorkSession {\n        task_id,\n        session_id,", "exact session parsed at IPC admission"],
   [timerApi, "sessionId: string;", "required captured session ID on paused requests"],
   [board, "owner.sessionId !== currentTimer?.runtime.open_session_id", "Board rejects replacement session before saving"],
   [board, "sessionId: owner.sessionId", "Board sends captured session ID rather than newly active identity"],

@@ -1,6 +1,6 @@
 import type { ReportPlannedActualDay } from "./reportsApi";
 
-// Preserve subsecond precision and sign in the exact report/export labels.
+// Preserve subsecond precision and signed values in the exact report/export labels.
 function milliseconds(value: bigint): string {
   const magnitude = value < 0n ? -value : value;
   const fraction = (magnitude % 1000n).toString().padStart(3, "0").replace(/0+$/, "");

@@ -13,6 +13,8 @@ const readCommands = [
   "get_report_task_sessions",
   "get_task_time_history",
   "get_session_history",
+  "get_history_move_targets",
+  "preview_report_session_move",
   "export_report_sessions_csv",
   "export_report_overview_pdf",
 ];
@@ -21,6 +23,8 @@ const writeCommands = [
   "edit_report_session",
   "delete_report_session",
   "undo_history_mutation",
+  "split_report_session",
+  "move_report_session",
 ];
 function commandBody(name) {
   const signature = "pub async fn " + name + "(";
@@ -71,8 +75,8 @@ const undo = commandBody("undo_history_mutation");
 assert.match(undo, /history_undo_for_token\(&slot, &token\)/, "stale Undo must never consume the newer receipt");
 assert.match(rust, /entry.notice.token == token/, "latest token owner must compare exact identity");
 assert.match(rust, /latest_history_token_rejects_old_window_and_retains_new_receipt/, "native latest token regression must remain");
-assert.match(undo, /entry.receipt.undo\(/, "Undo must reach the transaction owner");
-assert(undo.indexOf("invalidate_live_time_taken(&app_handle)") > undo.indexOf("entry.receipt.undo("),
+assert.match(undo, /entry\s*\.receipt\s*\.undo\(/, "Undo must reach the transaction owner");
+assert(undo.indexOf("invalidate_live_time_taken(&app_handle)") > undo.search(/entry\s*\.receipt\s*\.undo\(/),
   "Undo invalidation must follow the guarded inverse");
 for (const name of ["create_manual_report_session", "edit_report_session", "delete_report_session"]) {
   const body = commandBody(name);

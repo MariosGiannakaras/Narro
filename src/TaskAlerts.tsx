@@ -106,15 +106,15 @@ export function TaskAlertInbox() {
   useEffect(() => {
     let disposed = false;
     const sync = () => { if (!disposed) refresh(); };
-    const subscriptions = [listen("task-alerts-changed", sync), listenForBoardInvalidation(sync)];
-    void Promise.allSettled(subscriptions).then(sync);
+    const eventListeners = [listen("task-alerts-changed", sync), listenForBoardInvalidation(sync)];
+    void Promise.allSettled(eventListeners).then(sync);
     window.addEventListener("focus", sync);
     document.addEventListener("visibilitychange", sync);
     return () => {
       disposed = true; revision.current++;
       window.removeEventListener("focus", sync);
       document.removeEventListener("visibilitychange", sync);
-      subscriptions.forEach(sub => void sub.then(stop => stop()).catch(() => {}));
+      eventListeners.forEach(sub => void sub.then(stop => stop()).catch(() => {}));
     };
   }, [refresh]);
   const respond = async (token: string, minutes: number | null) => {

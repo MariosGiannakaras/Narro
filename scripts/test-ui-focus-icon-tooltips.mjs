@@ -61,7 +61,7 @@ invariant(notes.includes('import { Tooltip } from "./overlayPrimitives";'), "exi
 invariant(overlay.includes('"aria-describedby": describedBy'), "shared Tooltip must associate content with its trigger");
 invariant(overlay.includes("onPointerEnter: mergeHandler("), "shared Tooltip must support pointer discovery");
 invariant(overlay.includes("onFocus: mergeHandler("), "shared Tooltip must support keyboard-focus discovery");
-invariant(overlay.includes('if (event.key === "Escape")'), "shared Tooltip must remain dismissible with Escape");
+invariant(overlay.includes('if (event.key === "Escape" && !event.defaultPrevented && !event.nativeEvent.isComposing)'), "shared Tooltip must remain dismissible with Escape");
 
 invariant(panelCss.includes("grid-template-columns: minmax(88px, 1fr) auto minmax(112px, 1fr)"), "Focus topbar geometry must remain unchanged");
 invariant(panelCss.includes(".focus-panel__quick-controls { display: flex; justify-content: flex-end; gap: var(--space-1); }"), "quick-control slot geometry must remain stable");
