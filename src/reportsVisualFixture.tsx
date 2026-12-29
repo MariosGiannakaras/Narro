@@ -548,6 +548,10 @@ const markReady = () => {
       flushSync(() => habitMode!.click());
       const firstDay = activity?.querySelector<HTMLButtonElement>('[data-report-activity-day="2028-01-01"]');
       requireFixture(firstDay?.getAttribute("aria-label")?.includes("1 of 2") && firstDay?.dataset.level === "2", "Habit consistency intensity or accessible detail is incorrect.");
+      firstDay!.focus();
+      firstDay!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+      const nextWeek = activity?.querySelector<HTMLButtonElement>('[data-report-activity-day="2028-01-08"]');
+      requireFixture(document.activeElement === nextWeek, "Activity Calendar week keyboard navigation failed.");
       firstDay!.click();
       requireFixture(document.documentElement.dataset.reportActivitySelectedDay === "2028-01-01", "Activity Calendar day navigation failed.");
       requireFixture(patterns?.querySelectorAll('[data-report-focus-hour]').length === 24, "Focus Patterns hourly buckets are missing.");

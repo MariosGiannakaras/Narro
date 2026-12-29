@@ -27,12 +27,11 @@ type ReportsWorkspaceProps = {
 
 export function ReportsWorkspace({ onBack, historyRequest, onHistoryRequestConsumed }: ReportsWorkspaceProps) {
   const [tab, setTab] = useState<"overview" | "sessions">(historyRequest ? "sessions" : "overview");
-  useEffect(() => { if (historyRequest) setTab("sessions"); }, [historyRequest]);
-
   const filters = useReportFilters();
   // Calendar drill-down owns a temporary Sessions date scope. Other filters
   // are shared; returning to Overview restores its original applied period.
   const [drillRange, setDrillRange] = useState<ReportDateRange | null>(null);
+  useEffect(() => { if (historyRequest) { setDrillRange(null); setTab("sessions"); } }, [historyRequest]);
   const sessionsFilters = drillRange === null ? filters : {
     ...filters, appliedRange: drillRange, setAppliedRange: setDrillRange,
   };

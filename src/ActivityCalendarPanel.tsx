@@ -23,18 +23,21 @@ export function ActivityCalendarPanel({ calendar, onOpenDay }: {
 }) {
   const [mode, setMode] = useState<Mode>("work");
   const [active, setActive] = useState<string | null>(null);
+  const [hovered, setHovered] = useState<string | null>(null);
   const days = calendar.days;
   const first = days[0]?.localDate;
   const offset = first ? (dateAt(first).getUTCDay() + 6) % 7 : 0;
   const weeks = Math.ceil((offset + days.length) / 7);
   const maximum = mode === "habits" ? 1 : Math.max(0, ...days.map(day => valueOf(day, mode)));
   const activeDay = days.find(day => day.localDate === active);
+  const detailDay = days.find(day => day.localDate === (hovered ?? active));
   const months = days.flatMap((day, index) => day.localDate.endsWith("-01") ? [{
     index: Math.floor((offset + index) / 7) + 1,
     label: new Intl.DateTimeFormat(undefined, { month: "short", timeZone: "UTC" }).format(dateAt(day.localDate)),
   }] : []);
   function move(event: KeyboardEvent<HTMLButtonElement>, index: number) {
-    const delta = { ArrowLeft: -7, ArrowRight: 7, ArrowUp: -1, ArrowDown: 1 }[event.key];
+    const offsets: Record<string, number | undefined> = { ArrowLeft: -7, ArrowRight: 7, ArrowUp: -1, ArrowDown: 1 };
+    const delta = offsets[event.key];
     if (delta === undefined) return;
     event.preventDefault();
     const next = days[index + delta];
@@ -66,7 +69,7 @@ export function ActivityCalendarPanel({ calendar, onOpenDay }: {
               return <button type="button" key={day.localDate} data-report-activity-day={day.localDate} data-level={level}
                 aria-label={detail(day)} title={detail(day)}
                 tabIndex={active === day.localDate || (!activeDay && index === 0) ? 0 : -1}
-                onFocus={() => setActive(day.localDate)} onMouseEnter={() => setActive(day.localDate)}
+                onFocus={() => { setHovered(null); setActive(day.localDate); }} onMouseEnter={() => setHovered(day.localDate)} onMouseLeave={() => setHovered(null)}
                 onKeyDown={event => move(event, index)}
                 onClick={() => onOpenDay?.(day.localDate)} />;
             })}
@@ -74,7 +77,7 @@ export function ActivityCalendarPanel({ calendar, onOpenDay }: {
         </div>
       </div>
       <div className="reports-activity-calendar__legend">{mode === "habits" ? "0–100% of scheduled habit periods" : "No activity → highest daily activity in year"}</div>
-      <p className="reports-activity-calendar__detail" aria-live="polite">{activeDay ? detail(activeDay) : "Focus or hover a date to see its recorded activity."}</p>
+      <p className="reports-activity-calendar__detail" aria-live="polite">{detailDay ? detail(detailDay) : "Focus or hover a date to see its recorded activity."}</p>
     </section>
   );
 }
