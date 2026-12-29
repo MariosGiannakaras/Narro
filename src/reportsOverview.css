@@ -612,6 +612,20 @@
   html[data-report-pdf-export="true"] .reports-activity-calendar__body { min-width: 0; }
 }
 
+.reports-overview__panel.reports-planned-actual { min-height: 0; margin-top: 14px; }
+.reports-planned-actual p { color: var(--color-text-secondary); font-size: var(--font-size-fine-label); margin: 8px 0; }
+.reports-planned-actual__scroll { overflow-x: auto; }
+.reports-planned-actual table { width: 100%; border-collapse: collapse; font-size: var(--font-size-fine-label); font-variant-numeric: tabular-nums; }
+.reports-planned-actual th, .reports-planned-actual td { padding: 6px; border-bottom: 1px solid var(--color-border-subtle); text-align: right; white-space: nowrap; }
+.reports-planned-actual th:first-child { text-align: left; }
+.reports-planned-actual thead th { white-space: normal; color: var(--color-text-secondary); }
+.reports-planned-actual tfoot { font-weight: 600; }
+@media print {
+  html[data-report-pdf-export="true"] .reports-planned-actual__scroll { overflow: visible; }
+  html[data-report-pdf-export="true"] .reports-planned-actual tr { break-inside: avoid; }
+  html[data-report-pdf-export="true"] .reports-planned-actual thead { display: table-header-group; }
+}
+
 .reports-overview__lower-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);

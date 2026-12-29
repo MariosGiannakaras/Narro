@@ -326,6 +326,7 @@ fn focus_patterns(attribution: &ReportPeriodAttribution) -> Result<ReportFocusPa
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ReportOverview {
+    pub planned_actual: Vec<ReportPlannedActualDay>,
     pub activity_calendar: Option<ReportActivityCalendar>,
     pub period_credit: ReportPeriodCredit,
     pub focus_patterns: ReportFocusPatterns,
@@ -1244,6 +1245,7 @@ pub fn overview_from_history(
         .ok_or(ReportingError::AggregationOverflow)?;
 
     Ok(ReportOverview {
+        planned_actual: Vec::new(),
         activity_calendar: None,
         period_credit,
         focus_patterns,
@@ -1363,6 +1365,101 @@ fn activity_calendar(
     Ok(ReportActivityCalendar { year, days: days.into_values().collect() })
 }
 
+/// Calendar demand counts each reservation; coverage counts the union.
+/// Keep millisecond precision until presentation. Observed work is not
+/// inferred from reservations, EST, unknown spans or signed corrections.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReportPlannedActualDay {
+    pub local_date: String,
+    pub planned_ms: u64,
+    pub covered_ms: u64,
+    pub observed_work_seconds: u64,
+    pub unallocated_work_seconds: u64,
+    pub adjustment_seconds: i128,
+    pub difference_ms: i128,
+}
+
+fn calendar_ms(value: DateTime<FixedOffset>) -> i128 {
+    i128::from(value.timestamp()) * 1_000 + i128::from(value.timestamp_subsec_millis())
+}
+
+fn planned_actual(
+    conn: &Connection,
+    range: &ReportRange,
+    display_timezone: &str,
+    daily: &[ReportDailySeriesPoint],
+) -> Result<Vec<ReportPlannedActualDay>, ReportingError> {
+    let validated = validate_range(range)?;
+    let start = calendar_ms(validated.start);
+    let end = calendar_ms(validated.end);
+    // Current persisted blocks, including completed/archived tasks whose
+    // history is still included by Reports. No reconstruction of old plans.
+    let mut statement = conn.prepare(
+        "SELECT b.start_ms,b.end_ms,t.list_id FROM calendar_blocks b
+         JOIN tasks t ON t.id=b.task_id
+         WHERE b.start_ms<?2 AND b.end_ms>?1 ORDER BY b.start_ms,b.end_ms,b.id"
+    )?;
+    let sql_start = i64::try_from(start).map_err(|_| ReportingError::AggregationOverflow)?;
+    let sql_end = i64::try_from(end).map_err(|_| ReportingError::AggregationOverflow)?;
+    let rows = statement.query_map(rusqlite::params![sql_start, sql_end], |row| {
+        Ok((row.get::<_,i64>(0)?, row.get::<_,i64>(1)?, row.get::<_,String>(2)?))
+    })?;
+    let mut blocks = Vec::new();
+    for row in rows {
+        let (from, to, list_id) = row?;
+        if range.includes_list(Some(parse_list_id(list_id)?)) {
+            blocks.push((i128::from(from).max(start), i128::from(to).min(end)));
+        }
+    }
+
+    let day_start = |day| crate::scheduling::day_start(day, display_timezone)
+        .map(|instant| i128::from(instant.as_millisecond()))
+        .map_err(|_| ReportingError::TimezoneConversionFailed(display_timezone.into()));
+    let mut output = Vec::with_capacity(daily.len());
+    for day in daily {
+        let local = NaiveDate::parse_from_str(&day.local_date, "%Y-%m-%d")
+            .map_err(|_| ReportingError::TimezoneConversionFailed(day.local_date.clone()))?;
+        let next = local.succ_opt().ok_or(ReportingError::DailySeriesRangeTooLong)?;
+        let from = day_start(local)?.max(start);
+        let to = day_start(next)?.min(end);
+        let mut planned_ms = 0u64;
+        let mut covered_ms = 0u64;
+        let mut union: Option<(i128, i128)> = None;
+        for &(block_start, block_end) in &blocks {
+            if block_start >= to { break; }
+            let left = block_start.max(from);
+            let right = block_end.min(to);
+            if left >= right { continue; }
+            checked_aggregate_add(&mut planned_ms, u64::try_from(right-left)
+                .map_err(|_| ReportingError::AggregationOverflow)?)?;
+            match union {
+                Some((a,b)) if left <= b => union = Some((a,b.max(right))),
+                Some((a,b)) => {
+                    checked_aggregate_add(&mut covered_ms, u64::try_from(b-a)
+                        .map_err(|_| ReportingError::AggregationOverflow)?)?;
+                    union = Some((left,right));
+                }
+                None => union = Some((left,right)),
+            }
+        }
+        if let Some((a,b)) = union {
+            checked_aggregate_add(&mut covered_ms, u64::try_from(b-a)
+                .map_err(|_| ReportingError::AggregationOverflow)?)?;
+        }
+        let observed = day.period_credit.observed_work_seconds;
+        output.push(ReportPlannedActualDay {
+            local_date: day.local_date.clone(),
+            planned_ms,
+            covered_ms,
+            observed_work_seconds: observed,
+            unallocated_work_seconds: day.period_credit.unallocated_work_seconds,
+            adjustment_seconds: day.period_credit.adjustment_seconds,
+            difference_ms: i128::from(observed) * 1_000 - i128::from(planned_ms),
+        });
+    }
+    Ok(output)
+}
+
 pub fn report_overview(
     conn: &Connection,
     range: ReportRange,
@@ -1373,6 +1470,7 @@ pub fn report_overview(
     let history = read_report_history(&tx, range)?;
     let mut overview = overview_from_history(&history, display_timezone)?;
     overview.activity_calendar = Some(activity_calendar(&tx, &history.range, display_timezone)?);
+    overview.planned_actual = planned_actual(&tx, &history.range, display_timezone, &overview.daily_series)?;
     tx.commit()?;
     Ok(overview)
 }
@@ -2047,6 +2145,67 @@ mod tests {
         assert_eq!(sessions.rows[0].period_seconds, Some(10));
         assert_eq!(sessions.adjustments.len(), 1);
         assert!(!history.time_basis.sessions.iter().any(|row| row.session.id == zero.id));
+    }
+
+    #[test]
+    fn planned_actual_counts_demand_and_union_without_inventing_observed_time() {
+        use crate::persistence::sessions::create_manual_work_session;
+        let mut conn = migrated();
+        let list = create_test_list(&mut conn, "Plan");
+        let other = create_test_list(&mut conn, "Excluded");
+        let task = create_test_task(&mut conn, list, "Work", Some(900));
+        let excluded = create_test_task(&mut conn, other, "Other", Some(900));
+        let ms = |value: &str| DateTime::parse_from_rfc3339(value).unwrap().timestamp_millis();
+        // Two overlapping reservations, plus one that crosses local midnight.
+        for (id, task, start, end) in [
+            ("a", task, "2026-09-30T09:00:00Z", "2026-09-30T10:00:00Z"),
+            ("b", task, "2026-09-30T09:30:00Z", "2026-09-30T10:30:00Z"),
+            ("c", task, "2026-09-30T20:30:00Z", "2026-09-30T21:30:00Z"),
+            ("d", excluded, "2026-09-30T09:00:00Z", "2026-09-30T11:00:00Z"),
+        ] {
+            conn.execute("INSERT INTO calendar_blocks(id,task_id,start_ms,end_ms) VALUES(?1,?2,?3,?4)",
+                rusqlite::params![id,task.to_string(),ms(start),ms(end)]).unwrap();
+        }
+        create_manual_work_session(&mut conn, task, "2026-09-30T09:00:00Z",
+            "2026-09-30T09:01:00Z", 60, T2).unwrap();
+        let report = report_overview(&conn, ReportRange {
+            start_at: "2026-09-29T21:00:00Z".into(),
+            end_at: "2026-10-01T21:00:00Z".into(), list_ids: vec![list],
+        }, "Europe/Athens").unwrap();
+        assert_eq!(report.planned_actual.len(), 2);
+        let day = &report.planned_actual[0];
+        assert_eq!(day.local_date, "2026-09-30");
+        assert_eq!(day.planned_ms, 9_000_000);
+        assert_eq!(day.covered_ms, 7_200_000);
+        assert_eq!(day.observed_work_seconds, 60);
+        assert_eq!(day.difference_ms, -8_940_000);
+        assert_eq!(report.planned_actual[1].planned_ms, 1_800_000);
+        assert_eq!(report.planned_actual[1].covered_ms, 1_800_000);
+        assert_eq!(report.planned_actual[1].observed_work_seconds, 0);
+    }
+
+    #[test]
+    fn planned_actual_uses_real_dst_day_lengths_and_separate_unknown_credit() {
+        let mut conn = migrated();
+        let list = create_test_list(&mut conn, "Fold");
+        let task = create_test_task(&mut conn, list, "Fold", None);
+        let ms = |value: &str| DateTime::parse_from_rfc3339(value).unwrap().timestamp_millis();
+        conn.execute("INSERT INTO calendar_blocks(id,task_id,start_ms,end_ms) VALUES('fold',?1,?2,?3)",
+            rusqlite::params![task.to_string(),ms("2026-10-25T00:30:00Z"),ms("2026-10-25T02:30:00Z")]).unwrap();
+        let range = ReportRange { start_at: "2026-10-24T21:00:00Z".into(),
+            end_at: "2026-10-25T22:00:00Z".into(), list_ids: vec![list] };
+        let daily = vec![ReportDailySeriesPoint {
+            local_date: "2026-10-25".into(), task_seconds: 35, break_seconds: 0, total_seconds: 35,
+            period_credit: ReportPeriodCredit { observed_work_seconds: 10, unallocated_work_seconds: 25,
+                adjustment_seconds: -5, ..Default::default() },
+        }];
+        let days = planned_actual(&conn, &range, "Europe/Athens", &daily).unwrap();
+        assert_eq!(days[0].planned_ms, 7_200_000);
+        assert_eq!(days[0].covered_ms, 7_200_000);
+        assert_eq!(days[0].observed_work_seconds, 10);
+        assert_eq!(days[0].unallocated_work_seconds, 25);
+        assert_eq!(days[0].adjustment_seconds, -5);
+        assert_eq!(days[0].difference_ms, -7_190_000);
     }
 
     #[test]

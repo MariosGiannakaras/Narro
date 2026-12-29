@@ -48,6 +48,10 @@ export async function validateReportPrintLayout() {
       || !accuracy.textContent?.includes('5 eligible')) {
       throw new Error('Print layout dropped Planning Accuracy or its sample.');
     }
+    const planned = document.querySelector<HTMLElement>('[data-report-planned-actual="true"]');
+    if (!planned || planned.getBoundingClientRect().height <= 0 || !planned.textContent?.includes("−7090 s")) {
+      throw new Error("Print layout dropped Planned vs Actual.");
+    }
     const activity = document.querySelector<HTMLElement>('[data-report-activity-calendar="true"]');
     if (!activity || activity.getBoundingClientRect().height <= 0 || activity.querySelectorAll('[data-report-activity-day]').length !== 366) {
       throw new Error("Print layout dropped annual Activity Calendar.");

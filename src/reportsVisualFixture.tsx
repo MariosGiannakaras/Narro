@@ -47,6 +47,12 @@ const pdfDayCount = Number(params.get("pdfDays"));
 const canonicalFixture = params.get("period") === "canonical";
 const fixtureCredit = { observedWorkSeconds: "110", unallocatedWorkSeconds: "20",
   adjustmentSeconds: "-15", correctedWorkSeconds: "115", observedBreakSeconds: "30", unallocatedBreakSeconds: "0" };
+const fixturePlannedActual = [
+  { localDate: "2026-09-30", plannedMs: "7200000", coveredMs: "5400000", observedWorkSeconds: "110",
+    unallocatedWorkSeconds: "20", adjustmentSeconds: "-15", differenceMs: "-7090000" },
+  { localDate: "2026-10-01", plannedMs: "0", coveredMs: "0", observedWorkSeconds: "0",
+    unallocatedWorkSeconds: "0", adjustmentSeconds: "0", differenceMs: "0" },
+];
 const fixtureActivity = {
   year: 2028,
   days: Array.from({ length: 366 }, (_, index) => ({
@@ -499,6 +505,7 @@ flushSync(() => {
         dailyCredits={canonicalFixture || [8, 31, 61, 91].includes(pdfDayCount) ? [{ date: "2026-09-30", credit: fixtureCredit }] : undefined}
         focusPatterns={canonicalFixture || [8, 31, 61, 91].includes(pdfDayCount) ? fixturePatterns : undefined}
         activityCalendar={canonicalFixture || [8, 31, 61, 91].includes(pdfDayCount) ? fixtureActivity : undefined}
+        plannedActual={canonicalFixture || [8, 31, 61, 91].includes(pdfDayCount) ? fixturePlannedActual : undefined}
         onOpenActivityDay={date => { document.documentElement.dataset.reportActivitySelectedDay = date; }}
         planningAccuracy={mode === "overview" && new URLSearchParams(location.search).get("accuracy") === "empty"
           ? { earlyCount: "0", withinCount: "0", lateCount: "0", eligibleCount: "0", excludedCount: "2" }
@@ -541,6 +548,10 @@ const markReady = () => {
     }
     const patterns = document.querySelector<HTMLElement>('[data-report-focus-patterns="true"]');
     if (!mode.startsWith("sessions-")) {
+      const planned = document.querySelector<HTMLElement>('[data-report-planned-actual="true"]');
+      const plannedRow = planned?.querySelector('[data-report-planned-day="2026-09-30"]');
+      requireFixture(plannedRow?.textContent?.includes("7200 s") && plannedRow.textContent.includes("5400 s")
+        && plannedRow.textContent.includes("−7090 s"), "Planned vs Actual demand, coverage or signed difference mismatch.");
       const activity = document.querySelector<HTMLElement>('[data-report-activity-calendar="true"]');
       requireFixture(activity?.querySelectorAll('[data-report-activity-day]').length === 366, "Activity Calendar lost a leap-year day.");
       const habitMode = activity?.querySelector<HTMLButtonElement>('[data-report-activity-mode="habits"]');

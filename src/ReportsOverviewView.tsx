@@ -5,7 +5,8 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type 
 import { ReportListBadges } from "./ReportListBadges";
 import { Menu, MenuItem } from "./overlayPrimitives";
 import type { ReportChartPreset } from "./reportChartSeriesPreset";
-import type { ReportPlanningAccuracy, ReportPeriodCredit, ReportFocusPatterns, ReportActivityCalendar } from "./reportsApi";
+import type { ReportPlanningAccuracy, ReportPeriodCredit, ReportFocusPatterns, ReportActivityCalendar, ReportPlannedActualDay } from "./reportsApi";
+import { PlannedActualPanel } from "./PlannedActualPanel";
 import { ActivityCalendarPanel } from "./ActivityCalendarPanel";
 import { FocusPatternsPanel } from "./FocusPatternsPanel";
 import { ReportPeriodBreakdown } from "./ReportPeriodBreakdown";
@@ -82,6 +83,7 @@ export type ReportsOverviewViewProps = {
   periodCredit?: ReportPeriodCredit;
   focusPatterns?: ReportFocusPatterns;
   activityCalendar?: ReportActivityCalendar | null;
+  plannedActual?: ReportPlannedActualDay[];
   onOpenActivityDay?: (date: string) => void;
   dailyCredits?: { date: string; credit?: ReportPeriodCredit }[];
   chartDays: ReportsChartDay[];
@@ -466,6 +468,7 @@ export function ReportsOverviewView({
   periodCredit,
   focusPatterns,
   activityCalendar,
+  plannedActual,
   onOpenActivityDay,
   dailyCredits,
   chartDays,
@@ -698,6 +701,7 @@ export function ReportsOverviewView({
 
       {focusPatterns ? <FocusPatternsPanel patterns={focusPatterns} /> : null}
       {planningAccuracy ? <PlanningAccuracyPanel accuracy={planningAccuracy} /> : null}
+      {plannedActual ? <PlannedActualPanel days={plannedActual} /> : null}
 
       <div className="reports-overview__lower-grid" data-report-lower-panels="true">
         <section className="reports-overview__panel" aria-labelledby="reports-time-by-list-title">

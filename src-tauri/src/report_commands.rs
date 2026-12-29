@@ -330,9 +330,36 @@ impl From<crate::reporting::ReportActivityCalendar> for ReportActivityCalendarPa
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReportPlannedActualDayPayload {
+    pub local_date: String,
+    pub planned_ms: String,
+    pub covered_ms: String,
+    pub observed_work_seconds: String,
+    pub unallocated_work_seconds: String,
+    pub adjustment_seconds: String,
+    pub difference_ms: String,
+}
+
+impl From<crate::reporting::ReportPlannedActualDay> for ReportPlannedActualDayPayload {
+    fn from(day: crate::reporting::ReportPlannedActualDay) -> Self {
+        Self {
+            local_date: day.local_date,
+            planned_ms: day.planned_ms.to_string(),
+            covered_ms: day.covered_ms.to_string(),
+            observed_work_seconds: day.observed_work_seconds.to_string(),
+            unallocated_work_seconds: day.unallocated_work_seconds.to_string(),
+            adjustment_seconds: day.adjustment_seconds.to_string(),
+            difference_ms: day.difference_ms.to_string(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ReportOverviewPayload {
+    pub planned_actual: Vec<ReportPlannedActualDayPayload>,
     pub activity_calendar: Option<ReportActivityCalendarPayload>,
     pub period_credit: ReportPeriodCreditPayload,
     pub focus_patterns: ReportFocusPatternsPayload,
@@ -599,6 +626,7 @@ impl From<ReportPunctualitySummary> for ReportPunctualitySummaryPayload {
 impl From<ReportOverview> for ReportOverviewPayload {
     fn from(value: ReportOverview) -> Self {
         Self {
+            planned_actual: value.planned_actual.into_iter().map(Into::into).collect(),
             activity_calendar: value.activity_calendar.map(Into::into),
             period_credit: value.period_credit.into(),
             focus_patterns: value.focus_patterns.into(),

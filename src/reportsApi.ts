@@ -159,7 +159,18 @@ export type ReportActivityDay = {
 
 export type ReportActivityCalendar = { year: number; days: ReportActivityDay[] };
 
+export type ReportPlannedActualDay = {
+  localDate: string;
+  plannedMs: string;
+  coveredMs: string;
+  observedWorkSeconds: string;
+  unallocatedWorkSeconds: string;
+  adjustmentSeconds: string;
+  differenceMs: string;
+};
+
 export type ReportOverview = {
+  plannedActual?: ReportPlannedActualDay[];
   activityCalendar?: ReportActivityCalendar | null;
   periodCredit?: ReportPeriodCredit;
   focusPatterns?: ReportFocusPatterns;
