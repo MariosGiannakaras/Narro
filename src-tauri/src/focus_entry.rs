@@ -49,8 +49,12 @@ pub struct FocusQueueAdmission {
 
 impl FocusQueueAdmission {
     pub(crate) fn validate_at(
-        &self, conn: &Connection, task_id: TaskId, excluded: Option<TaskId>,
-        now: Timestamp, started_at: Timestamp,
+        &self,
+        conn: &Connection,
+        task_id: TaskId,
+        excluded: Option<TaskId>,
+        now: Timestamp,
+        started_at: Timestamp,
     ) -> Result<(), FocusEntryError> {
         let mut task = match get_task(conn, task_id) {
             Ok(task) => task,
@@ -61,7 +65,9 @@ impl FocusQueueAdmission {
         // A direct Calendar click may pick a Backlog task. Only the admission
         // copy changes lane. Future Do Dates and all other guards still apply.
         if self.calendar_start {
-            if self.first_in_queue { return Err(FocusEntryError::QueueChanged); }
+            if self.first_in_queue {
+                return Err(FocusEntryError::QueueChanged);
+            }
             task.auto_move_do_date = false;
             task.manual_lane = PlanningLane::Today;
         }
@@ -69,9 +75,13 @@ impl FocusQueueAdmission {
             || task.list_id != self.expected_list_id
             || task.updated_at != self.expected_updated_at
             || self.scope_list_id.is_some_and(|id| id != task.list_id)
-            || !active_lists(conn)?.iter().any(|list| list.id == task.list_id)
-            || scheduling::focus_eligibility_at(&task, now, &timezone)? != FocusEligibility::Eligible
-            || scheduling::focus_eligibility_at(&task, started_at, &timezone)? != FocusEligibility::Eligible
+            || !active_lists(conn)?
+                .iter()
+                .any(|list| list.id == task.list_id)
+            || scheduling::focus_eligibility_at(&task, now, &timezone)?
+                != FocusEligibility::Eligible
+            || scheduling::focus_eligibility_at(&task, started_at, &timezone)?
+                != FocusEligibility::Eligible
         {
             return Err(FocusEntryError::QueueChanged);
         }
@@ -131,7 +141,9 @@ impl Display for FocusEntryError {
             }
             Self::RuntimeProjectionInconsistent => formatter
                 .write_str("authoritative timer projection has inconsistent active-session state"),
-            Self::QueueChanged => formatter.write_str("The Focus queue changed. Confirm an eligible task again."),
+            Self::QueueChanged => {
+                formatter.write_str("The Focus queue changed. Confirm an eligible task again.")
+            }
         }
     }
 }
@@ -231,10 +243,15 @@ fn select_start_plan_scoped_at(
 
     let day = scheduling::local_date_at(now, &display_timezone)?.to_string();
     for list in active_lists(conn)? {
-        if scope_list_id.is_some_and(|id| id != list.id) { continue; }
+        if scope_list_id.is_some_and(|id| id != list.id) {
+            continue;
+        }
         for id in crate::habit_focus::queue(conn, list.id, &day, false)? {
             if Some(id) != excluded {
-                candidates.push(RankedTask { list_rank: list.sort_rank, task: get_task(conn,id)? });
+                candidates.push(RankedTask {
+                    list_rank: list.sort_rank,
+                    task: get_task(conn, id)?,
+                });
             }
         }
         for manual_lane in ACTIVE_MANUAL_LANES {
@@ -243,7 +260,10 @@ fn select_start_plan_scoped_at(
                     return Err(FocusEntryError::DuplicateTaskProjection(task.id));
                 }
                 if Some(task.id) != excluded {
-                    candidates.push(RankedTask { list_rank: list.sort_rank, task });
+                    candidates.push(RankedTask {
+                        list_rank: list.sort_rank,
+                        task,
+                    });
                 }
             }
         }
@@ -253,7 +273,11 @@ fn select_start_plan_scoped_at(
     candidates.sort_by(|left, right| {
         left.list_rank
             .cmp(&right.list_rank)
-            .then_with(|| prefix.contains(&right.task.id).cmp(&prefix.contains(&left.task.id)))
+            .then_with(|| {
+                prefix
+                    .contains(&right.task.id)
+                    .cmp(&prefix.contains(&left.task.id))
+            })
             .then_with(|| left.task.sort_rank.cmp(&right.task.sort_rank))
             .then_with(|| left.task.id.to_string().cmp(&right.task.id.to_string()))
     });
@@ -342,11 +366,19 @@ pub fn start_blitz(
     drop(connection);
 
     let admission = FocusQueueAdmission {
-        scope_list_id: None, display_timezone: display_timezone.clone(),
-        expected_list_id: plan.list_id, expected_updated_at: plan.updated_at,
-        first_in_queue: true, calendar_start: false,
+        scope_list_id: None,
+        display_timezone: display_timezone.clone(),
+        expected_list_id: plan.list_id,
+        expected_updated_at: plan.updated_at,
+        first_in_queue: true,
+        calendar_start: false,
     };
-    match timer_service.start_task_with_admission(&app_handle, plan.task_id, plan.mode, Some(&admission)) {
+    match timer_service.start_task_with_admission(
+        &app_handle,
+        plan.task_id,
+        plan.mode,
+        Some(&admission),
+    ) {
         Ok(timer) => Ok(StartBlitzOutcome::Started {
             task_id: plan.task_id,
             timer,
@@ -361,8 +393,13 @@ pub fn start_blitz(
                     timer: after,
                 })
             } else if start_error.code == "FOCUS_QUEUE_CHANGED"
-                && select_start_plan_at(&app_database(&app_handle)?, Timestamp::now(), &display_timezone)
-                    .map_err(focus_entry_error)?.is_none()
+                && select_start_plan_at(
+                    &app_database(&app_handle)?,
+                    Timestamp::now(),
+                    &display_timezone,
+                )
+                .map_err(focus_entry_error)?
+                .is_none()
             {
                 Ok(StartBlitzOutcome::NoEligibleTodayTasks)
             } else {
@@ -437,17 +474,33 @@ mod tests {
         let list = add_list(&mut conn, "Day plan");
         let id = add_task(&mut conn, list, "Read", PlanningLane::Backlog, None);
         let mut admission = FocusQueueAdmission {
-            scope_list_id: Some(list), display_timezone: "UTC".into(), expected_list_id: list,
-            expected_updated_at: get_task(&conn,id).unwrap().updated_at,
-            first_in_queue: false, calendar_start: false,
+            scope_list_id: Some(list),
+            display_timezone: "UTC".into(),
+            expected_list_id: list,
+            expected_updated_at: get_task(&conn, id).unwrap().updated_at,
+            first_in_queue: false,
+            calendar_start: false,
         };
-        assert!(admission.validate_at(&conn,id,None,now(),now()).is_err());
+        assert!(admission
+            .validate_at(&conn, id, None, now(), now())
+            .is_err());
         admission.calendar_start = true;
-        admission.validate_at(&conn,id,None,now(),now()).unwrap();
-        assert_eq!(get_task(&conn,id).unwrap().manual_lane, PlanningLane::Backlog);
-        conn.execute("UPDATE tasks SET schedule_kind='date_only',scheduled_local_date='2099-12-31'
-            WHERE id=?1", [id.to_string()]).unwrap();
-        assert!(admission.validate_at(&conn,id,None,now(),now()).is_err());
+        admission
+            .validate_at(&conn, id, None, now(), now())
+            .unwrap();
+        assert_eq!(
+            get_task(&conn, id).unwrap().manual_lane,
+            PlanningLane::Backlog
+        );
+        conn.execute(
+            "UPDATE tasks SET schedule_kind='date_only',scheduled_local_date='2099-12-31'
+            WHERE id=?1",
+            [id.to_string()],
+        )
+        .unwrap();
+        assert!(admission
+            .validate_at(&conn, id, None, now(), now())
+            .is_err());
     }
 
     #[test]
@@ -455,25 +508,56 @@ mod tests {
         let mut conn = setup();
         let other_list = add_list(&mut conn, "Other");
         let list = add_list(&mut conn, "Selected");
-        let elsewhere = add_task(&mut conn, other_list, "Other ready", PlanningLane::Today, None);
+        let elsewhere = add_task(
+            &mut conn,
+            other_list,
+            "Other ready",
+            PlanningLane::Today,
+            None,
+        );
         let first = add_task(&mut conn, list, "First future", PlanningLane::Today, None);
         let next = add_task(&mut conn, list, "Next", PlanningLane::Today, None);
         conn.execute("UPDATE tasks SET sort_rank=0, schedule_kind='local_datetime',
             scheduled_local_date='2026-09-08',scheduled_local_time='15:00',schedule_timezone='Europe/Athens'
             WHERE id=?1", [first.to_string()]).unwrap();
-        conn.execute("UPDATE tasks SET sort_rank=1 WHERE id=?1", [next.to_string()]).unwrap();
+        conn.execute(
+            "UPDATE tasks SET sort_rank=1 WHERE id=?1",
+            [next.to_string()],
+        )
+        .unwrap();
         let row = get_task(&conn, next).unwrap();
         let admission = FocusQueueAdmission {
-            scope_list_id: Some(list), display_timezone: "Europe/Athens".into(),
-            expected_list_id: list, expected_updated_at: row.updated_at.clone(), first_in_queue: true, calendar_start: false,
+            scope_list_id: Some(list),
+            display_timezone: "Europe/Athens".into(),
+            expected_list_id: list,
+            expected_updated_at: row.updated_at.clone(),
+            first_in_queue: true,
+            calendar_start: false,
         };
-        admission.validate_at(&conn,next,None,now(),now()).unwrap();
-        assert!(matches!(admission.validate_at(&conn,elsewhere,None,now(),now()),Err(FocusEntryError::QueueChanged)));
+        admission
+            .validate_at(&conn, next, None, now(), now())
+            .unwrap();
+        assert!(matches!(
+            admission.validate_at(&conn, elsewhere, None, now(), now()),
+            Err(FocusEntryError::QueueChanged)
+        ));
         let due: Timestamp = "2026-09-08T12:00:00Z".parse().unwrap();
-        assert!(matches!(admission.validate_at(&conn,next,None,due,due),Err(FocusEntryError::QueueChanged)));
-        admission.validate_at(&conn,next,Some(first),due,due).unwrap();
-        conn.execute("UPDATE tasks SET updated_at='2026-09-08T12:01:00Z' WHERE id=?1",[next.to_string()]).unwrap();
-        assert!(matches!(admission.validate_at(&conn,next,Some(first),due,due),Err(FocusEntryError::QueueChanged)));
+        assert!(matches!(
+            admission.validate_at(&conn, next, None, due, due),
+            Err(FocusEntryError::QueueChanged)
+        ));
+        admission
+            .validate_at(&conn, next, Some(first), due, due)
+            .unwrap();
+        conn.execute(
+            "UPDATE tasks SET updated_at='2026-09-08T12:01:00Z' WHERE id=?1",
+            [next.to_string()],
+        )
+        .unwrap();
+        assert!(matches!(
+            admission.validate_at(&conn, next, Some(first), due, due),
+            Err(FocusEntryError::QueueChanged)
+        ));
     }
 
     #[test]

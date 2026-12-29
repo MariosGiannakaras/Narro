@@ -3,11 +3,13 @@ use crate::domain::model::PlanningLane;
 use crate::domain::tasks::{NewTaskInput, TaskRecord};
 use crate::error::{CommandError, CommandResult};
 use crate::persistence;
-use crate::title_draft_registry::{TitleDraftRegistry, TitleDraftSlot};
-use serde::Serialize;
 use crate::persistence::task_title_edit::{update_task_title_if_expected, TaskTitleEditError};
-use crate::persistence::tasks::{create_task_with_tags, create_task_at_top_with_tags, TaskStoreError};
+use crate::persistence::tasks::{
+    create_task_at_top_with_tags, create_task_with_tags, TaskStoreError,
+};
+use crate::title_draft_registry::{TitleDraftRegistry, TitleDraftSlot};
 use rusqlite::Connection;
+use serde::Serialize;
 use std::path::PathBuf;
 use tauri::Manager;
 
@@ -159,7 +161,10 @@ pub fn get_title_draft(
         let list = crate::persistence::lists::get_list(&connection, list_id)
             .map_err(|error| CommandError::new("TASK_EDIT_STALE", error.to_string()))?;
         if task.list_id != list_id || task.archived_at.is_some() || list.archived_at.is_some() {
-            return Err(CommandError::new("TASK_EDIT_STALE", "Task or list is no longer editable."));
+            return Err(CommandError::new(
+                "TASK_EDIT_STALE",
+                "Task or list is no longer editable.",
+            ));
         }
         Ok(TitleDraftSnapshot {
             task_id: task_id.to_string(),
@@ -183,18 +188,24 @@ pub fn update_list_board_task_title(
     let task_id = parse_task_id("taskId", &task_id)?;
     let list_id = parse_list_id("listId", &list_id)?;
     let mut connection = app_database(&app_handle)?;
-    drafts.commit(task_id, draft_revision.as_deref(), &expected_title, &title, || {
-        update_task_title_if_expected(
-            &mut connection,
-            task_id,
-            list_id,
-            &expected_title,
-            title.clone(),
-            &chrono::Utc::now().to_rfc3339(),
-        )
-        .map(|_| ())
-        .map_err(map_edit_error)
-    })
+    drafts.commit(
+        task_id,
+        draft_revision.as_deref(),
+        &expected_title,
+        &title,
+        || {
+            update_task_title_if_expected(
+                &mut connection,
+                task_id,
+                list_id,
+                &expected_title,
+                title.clone(),
+                &chrono::Utc::now().to_rfc3339(),
+            )
+            .map(|_| ())
+            .map_err(map_edit_error)
+        },
+    )
 }
 
 #[cfg(test)]

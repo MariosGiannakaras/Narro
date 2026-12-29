@@ -108,7 +108,9 @@ pub fn load(conn: &Connection) -> Result<HomeSnapshot, HomeSnapshotError> {
     if !conn.is_autocommit() {
         return load_consistent(conn);
     }
-    let transaction = conn.unchecked_transaction().map_err(ListStoreError::Sqlite)?;
+    let transaction = conn
+        .unchecked_transaction()
+        .map_err(ListStoreError::Sqlite)?;
     let snapshot = load_consistent(&transaction)?;
     transaction.commit().map_err(ListStoreError::Sqlite)?;
     Ok(snapshot)
@@ -253,8 +255,8 @@ mod tests {
 
     #[test]
     fn folders_are_optional_atomic_and_preserve_rank_counts_and_task_identity() {
-        use serde_json::json;
         use crate::persistence::lists::restore_list;
+        use serde_json::json;
         let mut conn = setup();
         let a = create_named_list(&mut conn, "A", None);
         let b = create_named_list(&mut conn, "B", None);
@@ -271,43 +273,76 @@ mod tests {
         }
         let folders = load(&conn).unwrap().folders;
         assert_eq!(folders[0].icon_id.as_deref(), Some("fa-folder"));
-        let target = |folder: &crate::folders::HomeFolder| json!({"kind":"folder", "folder":folder});
+        let target =
+            |folder: &crate::folders::HomeFolder| json!({"kind":"folder", "folder":folder});
         let root = json!({"kind":"root"});
         let into = json!({"kind":"move","list":b,"from":root,"to":target(&folders[0])});
         change(&mut conn, into.clone()).unwrap();
         assert!(change(&mut conn, into).is_err());
         assert!(change(&mut conn, json!({"kind":"delete","folder":folders[0]})).is_err());
         let current = load(&conn).unwrap().folders;
-        change(&mut conn, json!({"kind":"move","list":a,"from":root,"to":target(&current[0])})).unwrap();
+        change(
+            &mut conn,
+            json!({"kind":"move","list":a,"from":root,"to":target(&current[0])}),
+        )
+        .unwrap();
         let grouped = load(&conn).unwrap();
-        assert_eq!(grouped.folders[0].list_ids, vec![a,b]);
+        assert_eq!(grouped.folders[0].list_ids, vec![a, b]);
         assert_eq!(grouped.folders[0].pending_count, 2);
         assert_eq!(grouped.pending_count, plain.pending_count);
         assert_eq!(grouped.lists, plain.lists);
-        change(&mut conn, json!({"kind":"collapse","folder":grouped.folders[0],"collapsed":true})).unwrap();
+        change(
+            &mut conn,
+            json!({"kind":"collapse","folder":grouped.folders[0],"collapsed":true}),
+        )
+        .unwrap();
         let collapsed = load(&conn).unwrap();
         assert!(collapsed.folders[0].collapsed);
         assert_eq!(collapsed.folders[0].pending_count, 2);
-        change(&mut conn, json!({"kind":"move","list":a,"from":target(&collapsed.folders[0]),
-            "to":target(&collapsed.folders[1])})).unwrap();
+        change(
+            &mut conn,
+            json!({"kind":"move","list":a,"from":target(&collapsed.folders[0]),
+            "to":target(&collapsed.folders[1])}),
+        )
+        .unwrap();
         let moved = load(&conn).unwrap();
         assert_eq!(moved.folders[0].list_ids, vec![b]);
         assert_eq!(moved.folders[1].list_ids, vec![a]);
-        change(&mut conn, json!({"kind":"move","list":b,"from":target(&moved.folders[0]),"to":root})).unwrap();
-        change(&mut conn, json!({"kind":"delete","folder":moved.folders[1]})).unwrap();
+        change(
+            &mut conn,
+            json!({"kind":"move","list":b,"from":target(&moved.folders[0]),"to":root}),
+        )
+        .unwrap();
+        change(
+            &mut conn,
+            json!({"kind":"delete","folder":moved.folders[1]}),
+        )
+        .unwrap();
         let detached = load(&conn).unwrap();
         assert_eq!(detached.lists, plain.lists);
         assert_eq!(detached.lists[0].preview_tasks[0].id, first);
         assert!(detached.folders[0].list_ids.is_empty());
         assert_eq!(detached.aggregate_est_seconds, 960);
-        change(&mut conn, json!({"kind":"move","list":a,"from":root,
-            "to":target(&detached.folders[0])})).unwrap();
+        change(
+            &mut conn,
+            json!({"kind":"move","list":a,"from":root,
+            "to":target(&detached.folders[0])}),
+        )
+        .unwrap();
         archive_list(&mut conn, a, T1).unwrap();
         let hidden = load(&conn).unwrap();
         assert_eq!(hidden.folders[0].pending_count, 0);
-        assert!(change(&mut conn, json!({"kind":"move","list":a,
-            "from":target(&hidden.folders[0]),"to":root})).is_err());
-        change(&mut conn, json!({"kind":"delete","folder":hidden.folders[0]})).unwrap();
+        assert!(change(
+            &mut conn,
+            json!({"kind":"move","list":a,
+            "from":target(&hidden.folders[0]),"to":root})
+        )
+        .is_err());
+        change(
+            &mut conn,
+            json!({"kind":"delete","folder":hidden.folders[0]}),
+        )
+        .unwrap();
         restore_list(&mut conn, a, T1).unwrap();
         let restored = load(&conn).unwrap();
         assert!(restored.folders.is_empty());
@@ -320,19 +355,35 @@ mod tests {
         let mut conn = setup();
         let list = create_named_list(&mut conn, "List", None);
         assert!(change(&mut conn, json!({"kind":"create","request":{"title":" "}})).is_err());
-        change(&mut conn, json!({"kind":"create","request":{"title":"Original"}})).unwrap();
+        change(
+            &mut conn,
+            json!({"kind":"create","request":{"title":"Original"}}),
+        )
+        .unwrap();
         let first = load(&conn).unwrap().folders.remove(0);
-        let edit = json!({"kind":"edit","folder":first,"request":{"title":"Changed","color":"#012345"}});
+        let edit =
+            json!({"kind":"edit","folder":first,"request":{"title":"Changed","color":"#012345"}});
         change(&mut conn, edit.clone()).unwrap();
         assert!(change(&mut conn, edit).is_err());
         let before = load(&conn).unwrap();
         assert_eq!(before.folders[0].title, "Changed");
-        assert!(change(&mut conn, json!({"kind":"edit","folder":before.folders[0],
-            "request":{"title":"Bad","iconSelection":{"kind":"builtin","id":"../unsafe"}}})).is_err());
-        conn.execute_batch("CREATE TRIGGER reject_revision BEFORE UPDATE ON home_folders
-            BEGIN SELECT RAISE(ABORT,'rollback membership'); END;").unwrap();
-        assert!(change(&mut conn, json!({"kind":"move","list":list,"from":{"kind":"root"},
-            "to":{"kind":"folder","folder":before.folders[0]}})).is_err());
+        assert!(change(
+            &mut conn,
+            json!({"kind":"edit","folder":before.folders[0],
+            "request":{"title":"Bad","iconSelection":{"kind":"builtin","id":"../unsafe"}}})
+        )
+        .is_err());
+        conn.execute_batch(
+            "CREATE TRIGGER reject_revision BEFORE UPDATE ON home_folders
+            BEGIN SELECT RAISE(ABORT,'rollback membership'); END;",
+        )
+        .unwrap();
+        assert!(change(
+            &mut conn,
+            json!({"kind":"move","list":list,"from":{"kind":"root"},
+            "to":{"kind":"folder","folder":before.folders[0]}})
+        )
+        .is_err());
         assert_eq!(load(&conn).unwrap(), before);
     }
 

@@ -110,7 +110,7 @@ export function useShortSessionNotice() {
     }
   }
 
-  return { notice: notices[0] ?? null, pending, feedback, undo };
+  return { notice: notices.length > 0 ? notices[0] : null, pending, feedback, undo };
 }
 
 export function ShortSessionNotice({ state, compact = false }: {

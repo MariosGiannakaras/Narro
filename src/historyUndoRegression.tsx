@@ -189,9 +189,9 @@ export async function runHistoryUndoRegression(container: HTMLElement) {
     check(attempts.length === before + 1,"same-render repeated click sent duplicate native Undo");
     heldUndo.shift()!(); holdUndo = false;
     await waitFor(() => heldRefresh.length === 1 && !button(mainHost,"Undo session deletion"),"committed inverse refreshes other owner");
-    check(pendingChanges.at(-1) === true,"parent write gate released before post-commit refresh");
+    check(pendingChanges[pendingChanges.length - 1] === true,"parent write gate released before post-commit refresh");
     heldRefresh.shift()!(); holdRefresh = false;
-    await waitFor(() => pendingChanges.at(-1) === false && !button(focusHost,"Undo session deletion"),"post-commit gate release");
+    await waitFor(() => pendingChanges[pendingChanges.length - 1] === false && !button(focusHost,"Undo session deletion"),"post-commit gate release");
     check(commits.length === 1 && commits[0] === taskId,"success announced wrong or duplicate task");
 
     latest = notice("other-task-add","add",otherTask);
