@@ -1212,6 +1212,8 @@ pub async fn export_report_overview_pdf(
     })
 }
 
+// Tauri IPC preserves the complete report scope and existing export request contract.
+#[allow(clippy::too_many_arguments)]
 #[tauri::command(rename_all = "camelCase")]
 pub async fn export_report_sessions_csv(
     app_handle: tauri::AppHandle,

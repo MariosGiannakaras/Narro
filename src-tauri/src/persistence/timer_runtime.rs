@@ -381,6 +381,8 @@ pub fn checkpoint_open_session_with_runtime(
     Ok(updated)
 }
 
+// Preserve explicit current session credit, next identity and atomic checkpoint inputs.
+#[allow(clippy::too_many_arguments)]
 pub fn replace_open_focus_session_with_checkpoint(
     conn: &mut Connection,
     current_id: SessionId,

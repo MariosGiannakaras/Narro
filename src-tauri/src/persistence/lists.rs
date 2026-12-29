@@ -712,6 +712,7 @@ mod tests {
             .expect("query duplicated tasks")
             .collect::<Result<Vec<_>, _>>()
             .expect("decode duplicated tasks");
+        drop(statement);
         assert_eq!(
             duplicated_tasks.len(),
             1,

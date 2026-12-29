@@ -728,7 +728,7 @@ pub(crate) fn edit_closed_session_in_transaction(
     if changed != 1 {
         return Err(SessionStoreError::StaleVersion {
             expected: expected_updated_at.to_owned(),
-            actual: load_session(&tx, id)?.updated_at,
+            actual: load_session(tx, id)?.updated_at,
         });
     }
 
@@ -777,7 +777,7 @@ pub(crate) fn delete_closed_session_in_transaction(
     if changed != 1 {
         return Err(SessionStoreError::StaleVersion {
             expected: expected_updated_at.to_owned(),
-            actual: load_session(&tx, id)?.updated_at,
+            actual: load_session(tx, id)?.updated_at,
         });
     }
 

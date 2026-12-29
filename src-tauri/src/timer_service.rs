@@ -1580,6 +1580,8 @@ pub fn timer_switch_task(
     })
 }
 
+// Tauri IPC preserves exact task, session, list, expected estimate and draft revision.
+#[allow(clippy::too_many_arguments)]
 #[tauri::command(rename_all = "camelCase")]
 pub fn timer_set_estimate(
     timer_service: State<'_, TimerService>,
@@ -1625,6 +1627,8 @@ pub fn timer_set_estimate(
     )
 }
 
+// Tauri IPC preserves exact work-session identity, expected total and draft revision.
+#[allow(clippy::too_many_arguments)]
 #[tauri::command(rename_all = "camelCase")]
 pub fn timer_set_time_taken(
     timer_service: State<'_, TimerService>,
