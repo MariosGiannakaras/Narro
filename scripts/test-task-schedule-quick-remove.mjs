@@ -117,7 +117,7 @@ for (const scenario of ["live", "stale-date", "missing-version", "read-error", "
   const context = { calls: [], invalidations: 0, systemDisplayTimezone: () => "Europe/Athens" };
   context.invoke = async (command, args) => { context.calls.push({ command, args }); };
   context.emitBoardInvalidated = async () => { context.invalidations++; };
-  context.committedScheduleMutation = actualFunction(source, "async function committedScheduleMutation", "export function updateTaskSchedule", "committedScheduleMutation", context);
+  context.committedScheduleMutation = actualFunction(source, "async function committedScheduleMutation", "export function previewBoardTaskDates", "committedScheduleMutation", context);
   const quickClear = actualFunction(source, "export function quickClearTaskSchedule", "export function saveTaskRecurrence", "quickClearTaskSchedule", context);
   const request = { taskId: task.id, listId: task.listId, expectedSchedule: snapshot.schedule,
     expectedUpdatedAt: "fresh", expectedRecurrenceParentTaskId: task.recurrenceParentTaskId };
@@ -229,7 +229,7 @@ for (const scenario of [
   };
   context.emitBoardInvalidated = async () => { context.invalidations++; };
   context.committedScheduleMutation = actualFunction(source,
-    "async function committedScheduleMutation", "export function updateTaskSchedule",
+    "async function committedScheduleMutation", "export function previewBoardTaskDates",
     "committedScheduleMutation", context);
   const remove = actualFunction(source + "\n// END RECURRENCE COMMAND",
     "export function removeTaskRecurrence", "// END RECURRENCE COMMAND",

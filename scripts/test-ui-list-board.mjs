@@ -78,7 +78,7 @@ for (const [haystack, needle, label] of [
   [api, "todayCompletionCount: number", "typed Today completion projection"],
   [api, "thisWeekCompletionCount: number", "typed This Week completion projection"],
   [rust, "task_completed_in_display_week", "This Week local-ISO-week completion predicate"],
-  [rust, "completed_date.iso_week() != today.iso_week()", "This Week ISO year/week matching"],
+  [rust, "scheduling::week_start(completed_date, starts_on)?\n        != scheduling::week_start(today, starts_on)?", "This Week configured local week boundary matching"],
   [rust, "this_week_completion_count", "This Week counted by authoritative Rust read model"],
   [component, "snapshot.thisWeekCompletionCount", "This Week completion numerator"],
   [component, "thisWeekDone + Math.max(0, snapshot.thisWeek.count)", "This Week progress denominator"],

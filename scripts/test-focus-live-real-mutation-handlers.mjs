@@ -47,6 +47,8 @@ function subtasks({ refresh } = {}) {
     committedRefreshBlockedRef: { current: false },
     refreshBlocked: false, snapshot: { mutable: true },
     mountedRef: { current: true },
+    identity: JSON.stringify(["task-live", "list-own"]),
+    identityRef: { current: JSON.stringify(["task-live", "list-own"]) },
     setPending: value => calls.pending.push(value),
     setError: value => calls.errors.push(value),
     setRefreshBlocked: value => calls.blocked.push(value),
@@ -80,6 +82,18 @@ function subtasks({ refresh } = {}) {
   await first;
   assert.equal(h.ctx.mutationInFlightRef.current, false);
   assert.deepEqual(h.calls.pending, [true, false]);
+}
+// A delayed write for a former identity must not update the new task UI.
+{
+  const write = deferred(), h = subtasks();
+  let afterCommits = 0;
+  const first = h.runMutation(() => write.promise, () => { afterCommits++; });
+  h.ctx.identityRef.current = JSON.stringify(["replacement", "list-own"]);
+  write.resolve(true);
+  await first;
+  assert.equal(afterCommits, 0);
+  assert.equal(h.calls.refreshes, 0);
+  assert.equal(h.ctx.mutationInFlightRef.current, false);
 }
 // A failed authoritative refresh must visibly differentiate an already
 // committed native subtask write from a failed write and release the owner.
@@ -139,7 +153,8 @@ function metrics({ kind = "estimate", native, refresh, parse } = {}) {
     metricMutationInFlightRef: { current: false },
     refreshBlocked: false, interactionBlocked: false, pausedEditable: true,
     task: { id: "task-live", listId: "list-own" },
-    editor: { metric: kind, value: "1:10", expectedEstSeconds: 60,
+    editorMatchesSession: true,
+    editor: { metric: kind, value: "1:10", sessionId: "session-live", expectedEstSeconds: 60,
       expectedTimeTakenSeconds: 60 },
     sharedMetric: { ready: true, conflict: false, error: null, text: "1:10", refresh() {},
       prepareSave: async () => ({ request: { expectedTitle: "0:01:00", draftRevision: "r1" }, committed() {} }) },

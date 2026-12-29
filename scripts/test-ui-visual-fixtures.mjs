@@ -51,8 +51,9 @@ for (const [haystack, needle, label] of [
   [validator, 'data-app-shell="main"', "captured app-shell identity validation"],
   [validator, 'data-home-dashboard="main"', "captured Home identity validation"],
   [validator, 'shell.shell?.width === 960 && shell.shell?.height === 560', "app-shell geometry validation"],
-  [validator, "contract.backdrop.width === contract.layoutViewport.width", "modal backdrop DOM viewport width validation"],
-  [validator, "contract.backdrop.height === contract.layoutViewport.height", "modal backdrop DOM viewport height validation"],
+  [validator, "contract.backdrop === false", "nonmodal editor must not dim Home"],
+  [validator, "contract.bounds.right <= contract.layoutViewport.width + 1", "editor DOM viewport width containment"],
+  [validator, "contract.bounds.bottom <= contract.layoutViewport.height + 1", "editor DOM viewport height containment"],
   [validator, "Home light/dark geometry differs", "Home theme geometry parity check"],
   [validator, "Captured visual fixture contracts: PASS", "captured contract validation"],
 ]) {

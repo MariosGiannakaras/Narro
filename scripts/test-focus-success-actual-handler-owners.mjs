@@ -46,7 +46,7 @@ function harness({ snapshot, start } = {}) {
   const calls = { snapshot: 0, start: 0, cleared: 0, pending: [], errors: [], statuses: [], focus: 0, projected: [] };
   const ctx = {
     focusTarget: { kind: "all" },
-    getListBoardSnapshot: async () => ({ id: "task-next", title: "Next" }),
+    getFocusBoardSnapshot: async () => ({ id: "task-next", title: "Next" }),
     nextEligibleTask: board => board,
     focusModeForTask: mode => mode,
     focusQueueAdmission: (_board, task, firstInQueue) => ({ id: task.id, firstInQueue }),
@@ -118,7 +118,7 @@ function harness({ snapshot, start } = {}) {
 // Only the title and ID actually offered may start.
 for (const candidate of [null, { id: "other", title: "Next" }, { id: "task-next", title: "Changed" }]) {
   const { calls, ctx, handlers } = harness();
-  ctx.getListBoardSnapshot = async () => candidate;
+  ctx.getFocusBoardSnapshot = async () => candidate;
   await handlers.startNextTaskFromSuccess();
   assert.equal(calls.start, 0);
   assert.match(calls.errors.at(-1), /queue changed/);
@@ -131,7 +131,7 @@ for (const candidate of [null, { id: "other", title: "Next" }, { id: "task-next"
 {
   const { calls, ctx, handlers } = harness();
   let reads = 0;
-  ctx.getListBoardSnapshot = async () => ++reads === 1
+  ctx.getFocusBoardSnapshot = async () => ++reads === 1
     ? { id: "task-next", title: "Next" } : { id: "replacement", title: "Replacement" };
   ctx.startTimerTask = async (id, _mode, admission) => {
     calls.start++;

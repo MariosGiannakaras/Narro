@@ -40,6 +40,7 @@ function harness() {
     detailTaskId: "old-task",
     preferences: { settled: true, error: null },
     sessionsReadAttempt: 0,
+    detailReadAttempt: 0,
     sessionsReadRevisionRef: { current: 0 },
     detailReadRevisionRef: { current: 0 },
     sessionsActiveRequestKeyRef: { current: null },

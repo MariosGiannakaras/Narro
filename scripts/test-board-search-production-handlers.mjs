@@ -63,7 +63,7 @@ function createBoardHarness() {
 function createSearchHarness() {
   const calls = {writes: 0, errors: [], closes: 0, navigations: 0, pending: []};
   const context = {
-    quickTaskPending: false, quickTaskInFlightRef: {current: false},
+    quickTaskPending: false, quickTaskInFlightRef: {current: false}, generationRef: {current: 1},
     quickTaskTags: [], quickTaskTitle: "New task", quickTaskListId: "list-a", quickTaskLane: "today",
     preferences: {snapshot: {general: {autoParseEstFromTitle: false}}},
     parseEstimateSuffix: () => null,
@@ -151,6 +151,19 @@ function createSearchHarness() {
   assert.equal(h.context.quickTaskInFlightRef.current, false);
   await h.submit(h.event);
   assert.equal(h.calls.writes, 2, "a reopened persistent SearchPalette must not retain the lock");
+}
+// A superseded non-modal palette cannot navigate away after a saved task.
+{
+  const h = createSearchHarness(), write = deferred();
+  h.context.createListBoardTask = async () => { h.calls.writes++; return write.promise; };
+  const pending = h.submit(h.event);
+  h.context.generationRef.current++;
+  write.resolve("created-search-task");
+  await pending;
+  assert.equal(h.calls.writes, 1);
+  assert.equal(h.calls.closes, 0);
+  assert.equal(h.calls.navigations, 0);
+  assert.equal(h.context.quickTaskInFlightRef.current, false);
 }
 // Search error and post-commit callback error both release the production ref.
 {

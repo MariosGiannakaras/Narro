@@ -257,9 +257,15 @@ if (dialog.includes('data-task-recurrence-control="remove"')) {
   throw new Error("No Repeat must own recurrence removal; the old separate Remove recurrence control must not return.");
 }
 
-if (/reminder/i.test(dialog)) {
-  throw new Error("Scheduling/recurrence slice must not absorb reminder UI.");
-}
+// M11 D18 intentionally integrates task reminders into the shared schedule
+// draft. Keep the validation and versioned save boundary, not the obsolete
+// pre-M11 exclusion.
+for (const [needle,label] of [
+  ["<TaskAlertsEditor", "approved task reminder editor"],
+  ["expectedReminders: snapshot.reminders ?? []", "original reminder CAS"],
+  ["reminders: scheduleForm.form.reminders", "shared reminder draft"],
+  ["reminderError(scheduleForm.form.reminders)", "reminder validation before write"],
+]) requireText(dialog, needle, label);
 
 requireText(packageJson, '"test:ui-task-scheduling"', "scheduling frontend preflight script");
 requireText(packageJson, "validate-task-schedule-captures.mjs", "scheduling Windows capture validator");
