@@ -24,7 +24,7 @@ function harness() {
     boardReadLifetimeRef: { current: { mounted: true } }, sharedBoardRefreshOwnerRef: { current: null },
     setBoard: x => writes.push(x), setError: x => errors.push(x), formatInvokeError: String,
     setBoardReadyRefreshKey() {}, setBoardReadyTargetKey() {},
-    getListBoardSnapshot() {
+    getFocusBoardSnapshot() {
       return new Promise((resolve, reject) => reads.push({ resolve, reject }));
     },
   });

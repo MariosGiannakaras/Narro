@@ -7,17 +7,23 @@ import ts from "typescript";
 // mutex. Drive same-render competing callbacks with deferred native writes,
 // post-commit reads, and a native Home pause→failed exit→resume rollback.
 const source = fs.readFileSync("src/FocusPanel.tsx", "utf8");
-const boundaries = [
-  ["  const commitRowMutation = async (", "  const makeTaskLive = async ("],
-  ["  const makeTaskLive = async (", "  const requestTaskChangeList = ("],
-  ["  const exitFocusHome = async () => {", "  const submitAddTask = async () => {"],
-  ["  const submitAddTask = async () => {", "  const confirmDelete = async () => {"],
-  ["  const confirmDelete = async () => {", "  const statusError = "],
-];
-const fragments = boundaries.map(([start, end]) => {
-  const i = source.indexOf(start), j = source.indexOf(end, i + start.length);
-  assert(i >= 0 && j > i, `Missing production Focus owner handler ${start}`);
-  return source.slice(i, j).trim();
+// Select exactly the named production handler declarations, not intervening
+// React effects or unrelated owner declarations.
+const ast = ts.createSourceFile("FocusPanel.tsx", source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+const names = ["commitRowMutation", "makeTaskLive", "exitFocusHome", "submitAddTask", "confirmDelete"];
+const declarations = new Map();
+function visit(node) {
+  if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && names.includes(node.name.text)) {
+    assert(!declarations.has(node.name.text), "Ambiguous production handler " + node.name.text);
+    assert(node.initializer && ts.isArrowFunction(node.initializer), "Expected actual arrow handler " + node.name.text);
+    declarations.set(node.name.text, "const " + node.getText(ast) + ";");
+  }
+  ts.forEachChild(node, visit);
+}
+visit(ast);
+const fragments = names.map(name => {
+  assert(declarations.has(name), "Missing production Focus owner handler " + name);
+  return declarations.get(name);
 });
 const script = ts.transpileModule(
   `(() => {\n${fragments.join("\n")}\nreturn {commitRowMutation,makeTaskLive,exitFocusHome,submitAddTask,confirmDelete};\n})()`,
@@ -43,6 +49,7 @@ function harness() {
     parseEstimateSuffix:()=>null,
     setMutationPendingTaskId:value=>calls.pending.push(value),
     setMutationStatus:value=>calls.statuses.push(value),
+    setMutationFeedback:value=>calls.statuses.push(value),
     setError:value=>calls.errors.push(value),
     setHomePending:value=>calls.homePending.push(value),
     setAddTaskPending:()=>{},

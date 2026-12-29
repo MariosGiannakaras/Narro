@@ -33,7 +33,7 @@ function harness({ next = true, successScreen = false, failReadback = false } = 
   const board = { today: { tasks: nextTask ? [task, nextTask] : [task] }, done: { tasks: [task] } };
   const handler = vm.runInNewContext(actual, {
     beginMutation: () => true,
-    getListBoardSnapshot: async () => {
+    getFocusBoardSnapshot: async () => {
       if (failReadback && completeCount) throw new Error("refresh unavailable");
       return board;
     },
