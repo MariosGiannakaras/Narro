@@ -173,29 +173,13 @@ impl ReportHistorySnapshot {
         let mut result = ReportPeriodCredit::default();
         for row in &self.time_basis.sessions {
             let (observed, unallocated) = session_period_credit(row, &range)?;
-            let (observed_total, unallocated_total) = match row.session.kind {
-                SessionKind::Work => (
-                    &mut result.observed_work_seconds,
-                    &mut result.unallocated_work_seconds,
-                ),
-                SessionKind::Break => (
-                    &mut result.observed_break_seconds,
-                    &mut result.unallocated_break_seconds,
-                ),
-            };
-            checked_aggregate_add(observed_total, observed)?;
-            checked_aggregate_add(unallocated_total, unallocated)?;
+            result.add_session_credit(row.session.kind, observed, unallocated)?;
         }
         for adjustment in &self.time_basis.adjustments {
-            let delta = adjustment.delta_seconds.parse::<i128>().map_err(|_| {
-                ReportingError::CorruptToken {
-                    field: "adjustment.delta_seconds",
-                    value: adjustment.delta_seconds.clone(),
-                }
-            })?;
-            result.adjustment_seconds = result.adjustment_seconds
-                .checked_add(delta)
-                .ok_or(ReportingError::AggregationOverflow)?;
+            let occurred = parse_stored_timestamp("adjustment.occurred_at", &adjustment.occurred_at)?;
+            if occurred >= range.start && occurred < range.end {
+                result.add_adjustment(adjustment_delta(adjustment)?)?;
+            }
         }
         Ok(result)
     }
@@ -803,6 +787,199 @@ fn local_session_bucket(
         hour,
         weekday_from_monday: parsed_date.weekday().num_days_from_monday() as u8,
     })
+}
+
+/// Attribution for one session in the selected range. Identity and original
+/// timestamps/duration remain on ReportTimeSession for editing and audit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ReportSessionPeriodCredit {
+    pub session_id: SessionId,
+    pub observed_seconds: u64,
+    pub unallocated_seconds: u64,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct ReportDailyCredit {
+    pub credit: ReportPeriodCredit,
+    pub work_starts: u64,
+}
+
+/// All duration buckets are derived from the same clipped ledger. Hourly
+/// duration is observed work only; starts count original work-session IDs.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReportPeriodAttribution {
+    pub totals: ReportPeriodCredit,
+    pub days: BTreeMap<String, ReportDailyCredit>,
+    pub work_by_hour: [u64; 24],
+    pub work_starts_by_hour: [u64; 24],
+    pub sessions: Vec<ReportSessionPeriodCredit>,
+}
+
+impl ReportPeriodCredit {
+    fn add_session_credit(
+        &mut self,
+        kind: SessionKind,
+        observed: u64,
+        unallocated: u64,
+    ) -> Result<(), ReportingError> {
+        let (located, unknown) = match kind {
+            SessionKind::Work => (&mut self.observed_work_seconds, &mut self.unallocated_work_seconds),
+            SessionKind::Break => (&mut self.observed_break_seconds, &mut self.unallocated_break_seconds),
+        };
+        checked_aggregate_add(located, observed)?;
+        checked_aggregate_add(unknown, unallocated)
+    }
+
+    fn add_adjustment(&mut self, delta: i128) -> Result<(), ReportingError> {
+        self.adjustment_seconds = self.adjustment_seconds
+            .checked_add(delta)
+            .ok_or(ReportingError::AggregationOverflow)?;
+        Ok(())
+    }
+}
+
+fn adjustment_delta(adjustment: &ReportTimeAdjustment) -> Result<i128, ReportingError> {
+    adjustment.delta_seconds.parse::<i128>().map_err(|_| ReportingError::CorruptToken {
+        field: "adjustment.delta_seconds",
+        value: adjustment.delta_seconds.clone(),
+    })
+}
+
+fn report_instant(value: DateTime<FixedOffset>) -> Result<Timestamp, ReportingError> {
+    value.to_rfc3339().parse::<Timestamp>()
+        .map_err(|_| ReportingError::TimezoneConversionFailed(value.to_rfc3339()))
+}
+
+/// The next bucket boundary is either a local hour boundary at the current
+/// offset or the next real timezone transition, whichever comes first.
+/// This handles repeated/skipped hours, including non-hour DST transitions.
+fn next_local_hour_boundary(
+    cursor: DateTime<FixedOffset>,
+    timezone: &TimeZone,
+) -> Result<DateTime<FixedOffset>, ReportingError> {
+    let instant = report_instant(cursor)?;
+    let offset = i64::from(timezone.to_offset(instant).seconds());
+    let local_seconds = cursor.timestamp()
+        .checked_add(offset)
+        .ok_or(ReportingError::AggregationOverflow)?;
+    let until_hour = 3600 - local_seconds.rem_euclid(3600);
+    let next_hour = cursor.timestamp()
+        .checked_add(until_hour)
+        .ok_or(ReportingError::AggregationOverflow)?;
+    let next_second = timezone.following(instant).next()
+        .map(|transition| next_hour.min(transition.timestamp().as_second()))
+        .unwrap_or(next_hour);
+    let next = DateTime::<chrono::Utc>::from_timestamp(next_second, 0)
+        .ok_or(ReportingError::AggregationOverflow)?
+        .fixed_offset();
+    if next <= cursor {
+        return Err(ReportingError::TimezoneConversionFailed(cursor.to_rfc3339()));
+    }
+    Ok(next)
+}
+
+/// Use the original span's cumulative-credit function at every boundary.
+/// No per-bucket rounding, no allocation across paused/unknown gaps.
+fn attribute_observed_span(
+    span: &crate::persistence::session_intervals::SessionInterval,
+    kind: SessionKind,
+    range: &ValidatedRange,
+    timezone: &TimeZone,
+    result: &mut ReportPeriodAttribution,
+) -> Result<u64, ReportingError> {
+    let parse_bound = |value: &Option<String>, field: &'static str| {
+        parse_stored_timestamp(field, value.as_deref().unwrap_or(""))
+    };
+    let start = parse_bound(&span.started_at, "interval.started_at")?;
+    let end = parse_bound(&span.ended_at, "interval.ended_at")?;
+    if end <= start {
+        return Err(ReportingError::CorruptTimestamp {
+            field: "interval.ended_at",
+            value: span.ended_at.clone().unwrap_or_default(),
+        });
+    }
+    let mut cursor = start.max(range.start);
+    let end = end.min(range.end);
+    let mut attributed = 0u64;
+    while cursor < end {
+        let next = next_local_hour_boundary(cursor, timezone)?.min(end);
+        let bucket = local_session_bucket(&cursor.to_rfc3339(), timezone)?;
+        let credit = observed_span_credit(span, &ValidatedRange { start: cursor, end: next })?;
+        result.days.entry(bucket.date).or_default().credit.add_session_credit(kind, credit, 0)?;
+        if kind == SessionKind::Work {
+            checked_aggregate_add(&mut result.work_by_hour[usize::from(bucket.hour)], credit)?;
+        }
+        checked_aggregate_add(&mut attributed, credit)?;
+        cursor = next;
+    }
+    Ok(attributed)
+}
+
+impl ReportHistorySnapshot {
+    /// Canonical native daily/hourly projection for all period consumers.
+    /// Unknown credit is attributed only to its start day, never to an hour.
+    /// Dated corrections are signed and separate from observed duration.
+    pub fn period_attribution(
+        &self,
+        display_timezone: &str,
+    ) -> Result<ReportPeriodAttribution, ReportingError> {
+        let range = validate_range(&self.range)?;
+        let timezone = resolve_report_timezone(display_timezone)?;
+        // Validate the existing supported report range before walking spans.
+        let mut dates = BTreeMap::new();
+        fill_daily_calendar_dates(&mut dates, &self.range, &timezone)?;
+        let mut result = ReportPeriodAttribution {
+            totals: ReportPeriodCredit::default(),
+            days: dates.into_keys().map(|date| (date, ReportDailyCredit::default())).collect(),
+            work_by_hour: [0; 24],
+            work_starts_by_hour: [0; 24],
+            sessions: Vec::with_capacity(self.time_basis.sessions.len()),
+        };
+
+        for row in &self.time_basis.sessions {
+            let session = &row.session;
+            let mut observed = 0u64;
+            for span in row.history.intervals.iter().filter(|span| span.observed) {
+                let seconds = attribute_observed_span(span, session.kind, &range, &timezone, &mut result)?;
+                checked_aggregate_add(&mut observed, seconds)?;
+            }
+            let start = parse_stored_timestamp("session.started_at", &session.started_at)?;
+            let unallocated = if start >= range.start && start < range.end {
+                let bucket = local_session_bucket(&session.started_at, &timezone)?;
+                let day = result.days.entry(bucket.date).or_default();
+                day.credit.add_session_credit(session.kind, 0, row.history.unallocated_seconds)?;
+                if session.kind == SessionKind::Work {
+                    checked_aggregate_add(&mut day.work_starts, 1)?;
+                    checked_aggregate_add(&mut result.work_starts_by_hour[usize::from(bucket.hour)], 1)?;
+                }
+                row.history.unallocated_seconds
+            } else {
+                0
+            };
+            result.totals.add_session_credit(session.kind, observed, unallocated)?;
+            // Retain zero-credit overlapping rows only in the raw history,
+            // not as period duration. A real start remains separately counted.
+            if observed > 0 || unallocated > 0 {
+                result.sessions.push(ReportSessionPeriodCredit {
+                    session_id: session.id,
+                    observed_seconds: observed,
+                    unallocated_seconds: unallocated,
+                });
+            }
+        }
+
+        for adjustment in &self.time_basis.adjustments {
+            let occurred = parse_stored_timestamp("adjustment.occurred_at", &adjustment.occurred_at)?;
+            if occurred < range.start || occurred >= range.end {
+                continue;
+            }
+            let delta = adjustment_delta(adjustment)?;
+            let bucket = local_session_bucket(&adjustment.occurred_at, &timezone)?;
+            result.days.entry(bucket.date).or_default().credit.add_adjustment(delta)?;
+            result.totals.add_adjustment(delta)?;
+        }
+        Ok(result)
+    }
 }
 
 fn checked_aggregate_add(target: &mut u64, value: u64) -> Result<(), ReportingError> {
@@ -1697,6 +1874,16 @@ mod tests {
         assert_eq!(credit.unallocated_work_seconds, 0);
         assert_eq!(credit.adjustment_seconds, 15);
         assert_eq!(credit.corrected_work_seconds().unwrap(), 25);
+        let attribution = history.period_attribution("UTC").unwrap();
+        assert_eq!(attribution.totals, credit);
+        assert_eq!(attribution.days["2026-09-30"].credit, credit);
+        assert_eq!(attribution.work_by_hour[0], 10);
+        assert_eq!(attribution.work_starts_by_hour.iter().sum::<u64>(), 0);
+        assert_eq!(attribution.sessions, vec![ReportSessionPeriodCredit {
+            session_id: span.id,
+            observed_seconds: 10,
+            unallocated_seconds: 0,
+        }]);
         assert!(!history.time_basis.sessions.iter().any(|row| row.session.id == zero.id));
     }
 
@@ -1724,6 +1911,112 @@ mod tests {
         assert_eq!(observed_span_credit(&span, &after).unwrap(), 2);
         let full = range("2026-09-29T00:00:00Z", "2026-10-01T00:00:00Z");
         assert_eq!(observed_span_credit(&span, &full).unwrap(), 3);
+    }
+
+    fn attribution_snapshot(start: &str, end: &str, observed: u64, unknown: u64) -> ReportHistorySnapshot {
+        let session = ReportSessionRow {
+            ended_at: end.into(),
+            ..snapshot_session(
+                Some(TaskId::generate()), Some(ListId::generate()), Some("Attribution"),
+                SessionKind::Work, start, observed + unknown,
+            )
+        };
+        ReportHistorySnapshot {
+            range: ReportRange { start_at: start.into(), end_at: end.into(), list_ids: vec![] },
+            sessions: vec![],
+            completed_tasks: vec![],
+            time_basis: ReportTimeBasis {
+                sessions: vec![ReportTimeSession {
+                    session,
+                    history: SessionIntervalHistory {
+                        original_source: "focus".into(),
+                        legacy: false,
+                        intervals: vec![crate::persistence::session_intervals::SessionInterval {
+                            id: 1, started_at: Some(start.into()), ended_at: Some(end.into()),
+                            elapsed_ms: None, credited_seconds: observed, observed: true,
+                        }],
+                        unallocated_seconds: unknown,
+                    },
+                    start_in_range: true,
+                }],
+                adjustments: vec![],
+            },
+        }
+    }
+
+    #[test]
+    fn attribution_conserves_fractional_credit_and_does_not_invent_unknown_hours() {
+        let history = attribution_snapshot(
+            "2026-09-29T23:59:58.500Z", "2026-09-30T00:00:01.500Z", 3, 7,
+        );
+        let value = history.period_attribution("UTC").unwrap();
+        assert_eq!(value.totals, history.period_credit().unwrap());
+        assert_eq!(value.days["2026-09-29"].credit.observed_work_seconds, 1);
+        assert_eq!(value.days["2026-09-29"].credit.unallocated_work_seconds, 7);
+        assert_eq!(value.days["2026-09-30"].credit.observed_work_seconds, 2);
+        assert_eq!(value.work_by_hour[23], 1);
+        assert_eq!(value.work_by_hour[0], 2);
+        assert_eq!(value.work_by_hour.iter().sum::<u64>(), 3);
+        assert_eq!(value.work_starts_by_hour[23], 1);
+        assert_eq!(value.sessions.len(), 1);
+    }
+
+    #[test]
+    fn attribution_splits_fall_back_and_spring_forward_without_double_starts() {
+        let fall = attribution_snapshot(
+            "2026-11-01T04:30:00Z", "2026-11-01T08:30:00Z", 14_400, 0,
+        ).period_attribution("America/New_York").unwrap();
+        assert_eq!(&fall.work_by_hour[..4], &[1800, 7200, 3600, 1800]);
+        assert_eq!(fall.days["2026-11-01"].credit.observed_work_seconds, 14_400);
+        assert_eq!(fall.work_starts_by_hour.iter().sum::<u64>(), 1);
+
+        let spring = attribution_snapshot(
+            "2026-03-08T06:30:00Z", "2026-03-08T07:30:00Z", 3600, 0,
+        ).period_attribution("America/New_York").unwrap();
+        assert_eq!(&spring.work_by_hour[1..4], &[1800, 0, 1800]);
+        assert_eq!(spring.work_starts_by_hour.iter().sum::<u64>(), 1);
+    }
+
+    #[test]
+    fn attribution_handles_half_hour_offset_and_break_without_work_hours() {
+        let mut history = attribution_snapshot(
+            "2026-09-29T18:15:00Z", "2026-09-29T19:15:00Z", 3600, 0,
+        );
+        let work = history.period_attribution("Asia/Kolkata").unwrap();
+        assert_eq!(work.work_by_hour[23], 900);
+        assert_eq!(work.work_by_hour[0], 2700);
+        assert_eq!(work.days["2026-09-30"].credit.observed_work_seconds, 2700);
+        history.time_basis.sessions[0].session.kind = SessionKind::Break;
+        let rest = history.period_attribution("Asia/Kolkata").unwrap();
+        assert_eq!(rest.totals.observed_break_seconds, 3600);
+        assert_eq!(rest.work_by_hour.iter().sum::<u64>(), 0);
+        assert_eq!(rest.work_starts_by_hour.iter().sum::<u64>(), 0);
+    }
+
+    #[test]
+    fn attribution_does_not_fill_paused_gaps_or_allocate_adjustments_to_hours() {
+        let mut history = attribution_snapshot(
+            "2026-09-29T09:00:00Z", "2026-09-29T12:00:00Z", 120, 0,
+        );
+        let row = &mut history.time_basis.sessions[0];
+        let first = &mut row.history.intervals[0];
+        first.ended_at = Some("2026-09-29T09:01:00Z".into());
+        first.credited_seconds = 60;
+        row.history.intervals.push(crate::persistence::session_intervals::SessionInterval {
+            id: 2, started_at: Some("2026-09-29T11:59:00Z".into()),
+            ended_at: Some("2026-09-29T12:00:00Z".into()), elapsed_ms: None,
+            credited_seconds: 60, observed: true,
+        });
+        history.time_basis.adjustments.push(ReportTimeAdjustment {
+            id: 1, task_id: row.session.task_id.unwrap(), list_id: row.session.list_id.unwrap(),
+            delta_seconds: "-150".into(), occurred_at: "2026-09-29T10:00:00Z".into(),
+            provenance: "manual".into(),
+        });
+        let value = history.period_attribution("UTC").unwrap();
+        assert_eq!(&value.work_by_hour[9..12], &[60, 0, 60]);
+        assert_eq!(value.totals.corrected_work_seconds().unwrap(), -30);
+        assert_eq!(value.days["2026-09-29"].credit, value.totals);
+        assert_eq!(value.totals, history.period_credit().unwrap());
     }
 
     #[test]
