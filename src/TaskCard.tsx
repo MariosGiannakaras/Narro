@@ -1,7 +1,8 @@
 import { formatTaskDuration as formatTimeTaken } from "./taskDuration";
 import { ActionIcon, type ActionIconName } from "./ActionIcon";
 import type { CSSProperties, FormEvent, KeyboardEvent } from "react";
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
+import { TaskTags } from "./TaskTags";
 import { formatDeadline, formatVisibleDate, formatVisibleDateTime } from "./dateTimeFormat";
 import type { BoardSubtask, ListBoardTask } from "./listBoardApi";
 import { Menu, MenuItem, Tooltip } from "./overlayPrimitives";
@@ -29,6 +30,7 @@ export type TaskCardActions = {
   onMoveLaneLeft?: () => void;
   onMoveLaneRight?: () => void;
   onSchedule?: () => void;
+  onTags?: () => void;
   onRemoveSchedule?: () => void;
   onRemoveRecurring?: () => void;
   onChangeList?: () => void;
@@ -277,6 +279,7 @@ function TaskOverflowMenu({
         {actions.onSchedule ? (
           <MenuItem disabled={confirming} onSelect={actions.onSchedule}>{scheduleActionLabel}</MenuItem>
         ) : null}
+        {actions.onTags && <MenuItem disabled={confirming} onSelect={actions.onTags}>Tags</MenuItem>}
         {actions.onRemoveSchedule && quickRemoveScheduleLabel ? (
           <div
             className="list-board-task__quick-unschedule-row"
@@ -723,6 +726,7 @@ export function TaskCard({
   const repeatStatus = recurrenceLabel(task);
   const isFixtureOnly = fixtureState !== undefined;
   const showBaseContent = state !== "inline_create";
+  const [tagsOpen, setTagsOpen] = useState(false);
   const noteExpanded = Boolean(notes?.expanded);
   const subtaskExpanded = Boolean(subtasks?.model?.expanded);
   // Keep the pre-confirmation controls in place, but disable them while the
@@ -854,7 +858,8 @@ export function TaskCard({
                 {!deleteConfirmation && metricEditor ? <MetricEditActions editor={metricEditor} /> : null}
                 {effectiveActions && hasActions ? (
                   <TaskActionRail
-                    actions={effectiveActions}
+                    actions={isFixtureOnly || !task.tags ? effectiveActions
+                      : { ...effectiveActions, onTags: () => setTagsOpen(true) }}
                     scheduleActionLabel={task.recurrenceRuleId
                       ? "Update Recurring"
                       : scheduled || repeatStatus ? "Update Schedule" : "Schedule"}
@@ -865,6 +870,11 @@ export function TaskCard({
               </span>
             </div>
           )}
+
+          <TaskTags key={task.id} task={task} open={tagsOpen} disabled={interactionDisabled}
+            expanded={Boolean(titleEditor || metricEditor || noteExpanded || subtaskExpanded || scheduleEditorHost)}
+            onOpen={isFixtureOnly || !actions ? undefined : () => setTagsOpen(true)}
+            onClose={() => setTagsOpen(false)} />
 
           {datesLabel ? (
             onScheduleEdit ? (

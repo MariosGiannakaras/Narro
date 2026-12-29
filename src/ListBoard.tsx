@@ -1,3 +1,5 @@
+import type { Tag } from "./tagDraft";
+import { useQuickTags } from "./TaskTags";
 import { createPortal, flushSync } from "react-dom";
 import { useInlineTaskEditorHost } from "./InlineTaskEditorMount";
 import { ActionIcon } from "./ActionIcon";
@@ -106,6 +108,7 @@ type DropTarget = {
 type TaskEditorState =
   | {
       kind: "create";
+      tags: Tag[];
       lane: PendingLaneKey;
       title: string;
       est: string;
@@ -270,6 +273,7 @@ function DropPlaceholder({ height }: { height?: number }) {
 }
 
 function InlineCreateEditor({
+  tags, onTagsChange,
   title,
   est,
   autoParseEstFromTitle,
@@ -281,6 +285,8 @@ function InlineCreateEditor({
   onSubmit,
   onCancel,
 }: {
+  tags: Tag[];
+  onTagsChange: (tags: Tag[]) => void;
   title: string;
   est: string;
   autoParseEstFromTitle: boolean;
@@ -293,6 +299,7 @@ function InlineCreateEditor({
   onCancel: () => void;
 }) {
   const titleRef = useRef<HTMLInputElement>(null);
+  const quickTags = useQuickTags(title, onChange, tags, onTagsChange, pending);
   const liveEstimatePreview = inlineEstimateSuffixPreview(title, est, autoParseEstFromTitle);
   useEffect(() => {
     if (!pending && resetOrdinal > 0) titleRef.current?.focus();
@@ -325,8 +332,9 @@ function InlineCreateEditor({
           <input
             ref={titleRef}
             value={title}
-            onChange={(event) => onChange(event.target.value)}
+            onChange={(event) => quickTags.change(event.currentTarget)}
             onKeyDown={(event) => {
+              if (quickTags.keyDown(event)) return;
               if (event.key !== "Escape" || pending) return;
               event.preventDefault();
               onCancel();
@@ -360,6 +368,7 @@ function InlineCreateEditor({
           />
         </label>
       </div>
+      {quickTags.content}
       <div className="list-board-task-create__actions">
         <span className="list-board-task-create__helper type-metadata">Add a new task</span>
         <button type="submit" className="list-board-task-create__confirm motion-interactive"
@@ -405,6 +414,7 @@ function BoardLane({
   onMoveAcrossLane,
   onStartCreate,
   onCreateTitleChange,
+  onCreateTagsChange,
   onCreateEstChange,
   onSubmitCreate,
   onCompleteTask,
@@ -464,6 +474,7 @@ function BoardLane({
   onMoveAcrossLane: (task: ListBoardTask, sourceLane: PendingLaneKey, targetLane: PendingLaneKey) => void;
   onStartCreate: (lane: PendingLaneKey, insertAtTop: boolean) => void;
   onCreateTitleChange: (value: string) => void;
+  onCreateTagsChange: (tags: Tag[]) => void;
   onCreateEstChange: (value: string) => void;
   onSubmitCreate: () => void;
   onCompleteTask: (task: ListBoardTask) => void;
@@ -623,6 +634,7 @@ function BoardLane({
       >
         {createEditor?.insertAtTop ? (
           <InlineCreateEditor
+            tags={createEditor.tags} onTagsChange={onCreateTagsChange}
             title={createEditor.title}
             est={createEditor.est}
             autoParseEstFromTitle={autoParseEstFromTitle}
@@ -866,6 +878,7 @@ function BoardLane({
         {showLaneEndPlaceholder ? <DropPlaceholder height={dragState?.sourceHeight} /> : null}
         {createEditor && !createEditor.insertAtTop ? (
           <InlineCreateEditor
+            tags={createEditor.tags} onTagsChange={onCreateTagsChange}
             title={createEditor.title}
             est={createEditor.est}
             autoParseEstFromTitle={autoParseEstFromTitle}
@@ -1783,6 +1796,7 @@ export function ListBoard({
         listId: target.id,
         lane: LANE_TOKEN[editorState.lane],
         title: persistedTitle,
+        tags: editorState.tags,
         estSeconds,
         // The source bottom form stays below the list while each new task
         // prepends. Reuse atomic rank allocation; never reorder existing IDs.
@@ -1803,7 +1817,7 @@ export function ListBoard({
       // Keep the inline create owner for consecutive tasks, but always reset
       // both draft fields and return focus only after authoritative refresh.
       setEditorState((current) => current?.kind === "create"
-        ? { ...current, title: "", est: "", resetOrdinal: current.resetOrdinal + 1 }
+        ? { ...current, title: "", est: "", tags: [], resetOrdinal: current.resetOrdinal + 1 }
         : current);
     } catch (failure: unknown) {
       setEditorState(null);
@@ -2485,12 +2499,15 @@ export function ListBoard({
               if (!canStartCreate) return;
               setMutationError(null);
               setMutationStatus("");
-              setEditorState({ kind: "create", lane, title: "", est: "", insertAtTop, resetOrdinal: 0 });
+              setEditorState({ kind: "create", lane, title: "", est: "", tags: [], insertAtTop, resetOrdinal: 0 });
             }}
             onCreateTitleChange={(value) => {
               setEditorState((current) => current?.kind === "create"
                 ? { ...current, title: value }
                 : current);
+            }}
+            onCreateTagsChange={(tags) => {
+              setEditorState(current => current?.kind === "create" ? { ...current, tags } : current);
             }}
             onCreateEstChange={(value) => {
               setEditorState((current) => current?.kind === "create"

@@ -240,6 +240,7 @@ pub fn duplicate_task(
             source.id.to_string()
         ],
     )?;
+    crate::tags::copy_links(&tx, &source.id.to_string(), &id.to_string())?;
     tx.commit()?;
 
     get_task(conn, id).map_err(TaskIdentityError::from)

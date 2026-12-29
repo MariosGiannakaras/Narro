@@ -64,7 +64,7 @@ function createSearchHarness() {
   const calls = {writes: 0, errors: [], closes: 0, navigations: 0, pending: []};
   const context = {
     quickTaskPending: false, quickTaskInFlightRef: {current: false},
-    quickTaskTitle: "New task", quickTaskListId: "list-a", quickTaskLane: "today",
+    quickTaskTags: [], quickTaskTitle: "New task", quickTaskListId: "list-a", quickTaskLane: "today",
     preferences: {snapshot: {general: {autoParseEstFromTitle: false}}},
     parseEstimateSuffix: () => null,
     suppressFocusRestoreRef: {current: false},

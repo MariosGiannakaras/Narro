@@ -416,6 +416,9 @@ export async function runM7IntegrationRegression(container: HTMLElement) {
           };
         });
       }
+      if (command === "get_tag_catalog") return [
+        { id: "shared", name: "Δρόμος", color: "#456789", emoji: "" },
+      ];
       if (command === "create_list_board_task") {
         createCalls.push({ ...args });
         const created = {
@@ -953,10 +956,10 @@ export async function runM7IntegrationRegression(container: HTMLElement) {
     flushSync(() => settingsRoot.render(<SettingsWorkspaceView onRequestClose={() => { settingsClosed++; }}
       groups={{ general: <button>General control</button>, focus: <button>Focus control</button>,
         notifications: <button>Notifications control</button>, appearance: <button>Theme control</button>,
-        shortcuts: <button>Shortcut control</button> }} />));
+        tags: <button>Tag control</button>, shortcuts: <button>Shortcut control</button> }} />));
     assert(settingsHost.querySelector('[data-settings-active-section="general"]') && !settingsHost.querySelector('[aria-modal="true"]'),
       "D10.1 Settings did not open as an internal workspace");
-    for (const id of ["focus", "notifications", "appearance", "shortcuts"]) {
+    for (const id of ["focus", "notifications", "appearance", "tags", "shortcuts"]) {
       settingsHost.querySelector<HTMLButtonElement>('[data-settings-section="' + id + '"]')!.click();
       await wait();
       assert(settingsHost.querySelector('[data-settings-active-section="' + id + '"]')
@@ -1522,8 +1525,19 @@ export async function runM7IntegrationRegression(container: HTMLElement) {
     assert(form === container.querySelector('[data-board-task-create="editor"]'), "repeated create remounted the form");
   };
   const bottomForm = await startCreate('[data-board-add-task="today"]');
+  const taggedTitle = bottomForm.querySelector<HTMLInputElement>('[data-task-create-title]')!;
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(taggedTitle, "Video #ΔΡΌΜΟΣ");
+  taggedTitle.dispatchEvent(new Event("input", { bubbles: true }));
+  await wait(); await wait(); await wait();
+  const pickTag = new KeyboardEvent("keydown", { key: "Enter", cancelable: true, bubbles: true });
+  taggedTitle.dispatchEvent(pickTag); await wait();
+  assert(pickTag.defaultPrevented && taggedTitle.value.trim() === "Video" && !createCalls.length,
+    "D18 Enter must accept the open Greek suggestion before creating the task");
   await fillCreate(bottomForm, "Video");
+  assert((createCalls[0].tags as Array<{id:string}>)[0]?.id === "shared",
+    "D18 quick entry lost the shared tag identity");
   await fillCreate(bottomForm, "Record voice");
+  assert((createCalls[1].tags as unknown[]).length === 0, "D18 repeated add inherited the previous tags");
   const todayList = container.querySelector<HTMLElement>('[aria-label="Today tasks"]')!;
   const createdTitles = () => Array.from(todayList.querySelectorAll<HTMLElement>('[data-board-task="task-card"] .list-board-task__title')).map(node => node.textContent);
   assert(createdTitles().join("|") === "Record voice|Video", "bottom repeated create did not render newest-first");

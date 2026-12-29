@@ -37,6 +37,7 @@ pub mod recurrence_service;
 pub mod reminder_acceptance;
 pub mod reminder_service;
 pub mod task_alerts;
+pub mod tags;
 pub mod report_commands;
 mod report_pdf;
 pub mod reporting;
@@ -3412,6 +3413,9 @@ pub fn run() {
                 focus_entry::start_blitz,
                 focus_preferences::get_focus_scrolling_title_preference,
                 list_board::get_list_board_snapshot,
+                tags::get_tag_catalog,
+                tags::edit_tag_catalog,
+                tags::set_task_tag,
                 board_task_editor::create_list_board_task,
                 board_task_editor::update_list_board_task_title,
                 board_task_editor::get_title_draft,

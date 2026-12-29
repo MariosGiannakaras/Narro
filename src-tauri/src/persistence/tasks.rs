@@ -10,6 +10,7 @@ pub enum TaskStoreError {
     Sqlite(rusqlite::Error),
     InvalidTitle,
     InvalidEstimate,
+    Tag(&'static str),
     InvalidTimestamp,
     InvalidStoredIdentity(&'static str),
     InvalidStoredDomainValue(DomainValueError),
@@ -33,6 +34,7 @@ impl Display for TaskStoreError {
         match self {
             Self::Sqlite(error) => write!(formatter, "task persistence failed: {error}"),
             Self::InvalidTitle => formatter.write_str("task title must not be empty"),
+            Self::Tag(message) => formatter.write_str(message),
             Self::InvalidEstimate => formatter.write_str("task estimate must be greater than zero"),
             Self::InvalidTimestamp => {
                 formatter.write_str("task mutation timestamp must be RFC 3339")
@@ -363,6 +365,15 @@ pub fn create_task(
     input: NewTaskInput,
     now: &str,
 ) -> Result<TaskRecord, TaskStoreError> {
+    create_task_with_tags(conn, input, now, &[])
+}
+
+pub(crate) fn create_task_with_tags(
+    conn: &mut Connection,
+    input: NewTaskInput,
+    now: &str,
+    tags: &[crate::tags::Tag],
+) -> Result<TaskRecord, TaskStoreError> {
     validate_timestamp(now)?;
     let title = normalize_title(&input.title)?;
     let est_seconds = validate_estimate(input.est_seconds)?;
@@ -385,6 +396,9 @@ pub fn create_task(
             now
         ],
     )?;
+    for tag in tags {
+        crate::tags::attach(&tx, &id.to_string(), tag)?;
+    }
     let created = get_raw_task(&tx, id)?.ok_or(TaskStoreError::NotFound(id))?;
     tx.commit()?;
     decode_task(created)
@@ -394,6 +408,15 @@ pub fn create_task_at_top(
     conn: &mut Connection,
     input: NewTaskInput,
     now: &str,
+) -> Result<TaskRecord, TaskStoreError> {
+    create_task_at_top_with_tags(conn, input, now, &[])
+}
+
+pub(crate) fn create_task_at_top_with_tags(
+    conn: &mut Connection,
+    input: NewTaskInput,
+    now: &str,
+    tags: &[crate::tags::Tag],
 ) -> Result<TaskRecord, TaskStoreError> {
     validate_timestamp(now)?;
     let title = normalize_title(&input.title)?;
@@ -439,6 +462,9 @@ pub fn create_task_at_top(
             now
         ],
     )?;
+    for tag in tags {
+        crate::tags::attach(&tx, &id.to_string(), tag)?;
+    }
     let created = get_raw_task(&tx, id)?.ok_or(TaskStoreError::NotFound(id))?;
     tx.commit()?;
     decode_task(created)

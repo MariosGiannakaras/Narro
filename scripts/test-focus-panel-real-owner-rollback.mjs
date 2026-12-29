@@ -46,7 +46,7 @@ function harness() {
     setError:value=>calls.errors.push(value),
     setHomePending:value=>calls.homePending.push(value),
     setAddTaskPending:()=>{},
-    setAddTaskTitle:()=>{},
+    addTaskTags:[], setAddTaskTags:()=>{}, setAddTaskTitle:()=>{},
     setAddTaskOpen:value=>calls.editorClosed.push(value),
     setDeletePending:()=>{},
     setDeleteError:value=>calls.errors.push(value),

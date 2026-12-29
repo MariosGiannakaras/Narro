@@ -1,3 +1,5 @@
+import type { Tag } from "./tagDraft";
+import { TaskTags, useQuickTags } from "./TaskTags";
 import { TaskHistoryPopover } from "./TaskHistoryPopover";
 import { formatTaskDuration as formatDuration } from "./taskDuration";
 import { ActionIcon } from "./ActionIcon";
@@ -188,6 +190,7 @@ function FocusTaskRow({
   hideTaskTimes,
 }: FocusTaskRowProps) {
   const [moreOpen, setMoreOpen] = useState(false);
+  const [tagsOpen, setTagsOpen] = useState(false);
   const schedule = taskScheduleLabel(task);
   const deadlineLabel = formatDeadline(task.deadline);
   const ageDate = task.deadlineDisplayDate ?? (fixtureMode ? task.scheduledLocalDate : null);
@@ -340,6 +343,8 @@ function FocusTaskRow({
                 <button type="button" role="menuitem" disabled={disabled} onClick={() => runMoreAction(onSchedule)}>
                   Schedule
                 </button>
+                {!fixtureMode && task.tags && <button type="button" role="menuitem" disabled={disabled}
+                  onClick={() => runMoreAction(() => setTagsOpen(true))}>Tags</button>}
                 <button type="button" role="menuitem" disabled={disabled} onClick={() => runMoreAction(onChangeList)}>
                   Change list
                 </button>
@@ -364,6 +369,10 @@ function FocusTaskRow({
               value={formatDuration(task.timeTakenSeconds)} refreshToken={task.timeTakenSeconds} />
         )}
       </div>
+
+      <TaskTags key={task.id} task={task} open={tagsOpen && !suspended} disabled={disabled}
+        expanded={Boolean(notesExpanded || subtasksExpanded)}
+        onOpen={!fixtureMode && ordinary ? () => setTagsOpen(true) : undefined} onClose={() => setTagsOpen(false)} />
 
       {ordinary && subtasksExpanded ? (
         <div className="focus-panel__row-subtasks">
@@ -501,6 +510,8 @@ export function FocusPanel({
   const [addTaskTitle, setAddTaskTitle] = useState("");
   const [addTaskListId, setAddTaskListId] = useState("");
   const [addTaskPending, setAddTaskPending] = useState(false);
+  const [addTaskTags, setAddTaskTags] = useState<Tag[]>([]);
+  const quickTags = useQuickTags(addTaskTitle, setAddTaskTitle, addTaskTags, setAddTaskTags, addTaskPending);
   const addTaskEditorRef = useRef<HTMLFormElement>(null);
   useLayoutEffect(() => {
     if (addTaskOpen && presentationActive) {
@@ -685,6 +696,7 @@ export function FocusPanel({
     setDeleteError(null);
     setAddTaskOpen(false);
     setAddTaskTitle("");
+    setAddTaskTags([]);
     completionIntentRef.current = null;
     setCompletionBoardTaskId(null);
     setAutomaticAdvance(null);
@@ -1061,12 +1073,14 @@ export function FocusPanel({
         listId,
         lane: "today",
         title: persistedTitle,
+        tags: addTaskTags,
         estSeconds: automaticEstimate?.seconds ?? null,
         insertAtTop: false,
       });
       // A successful write must dismiss its editor before any fallible refetch.
       // Otherwise a refresh failure makes retry create a second independent task.
       setAddTaskTitle("");
+      setAddTaskTags([]);
       setAddTaskOpen(false);
       setMutationStatus(`Added ${persistedTitle} to Today.`);
       try {
@@ -1583,6 +1597,7 @@ export function FocusPanel({
             onClick={() => {
               setAddTaskOpen(true);
               setAddTaskTitle("");
+              setAddTaskTags([]);
               setAddTaskListId(target.kind === "list" ? target.id : selectorOptions[0]?.id ?? "");
               setError(null);
             }}
@@ -1623,10 +1638,12 @@ export function FocusPanel({
                 data-focus-add-task-title="true"
                 autoFocus
                 disabled={addTaskPending}
-                onChange={(event) => setAddTaskTitle(event.target.value)}
+                onChange={(event) => quickTags.change(event.currentTarget)}
+                onKeyDown={quickTags.keyDown}
                 placeholder="What needs doing?"
               />
             </label>
+            {quickTags.content}
             <div className="focus-panel__add-task-actions">
               <button
                 type="button"
@@ -1634,6 +1651,7 @@ export function FocusPanel({
                 onClick={() => {
                   setAddTaskOpen(false);
                   setAddTaskTitle("");
+                  setAddTaskTags([]);
                   setError(null);
                 }}
               >

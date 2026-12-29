@@ -1,4 +1,12 @@
 import assert from "node:assert/strict";
+import { tagKey, tagQuery, tagChoices, acceptTag } from "../src/tagDraft.ts";
+const greek = { id: "1", name: "Δρόμος", color: "#123456", emoji: "" };
+assert.equal(tagKey("  ΔΡΌΜΟΣ  "), tagKey("Δρόμοσ"));
+assert.deepEqual(tagChoices([greek], [], "Δρόμοσ"), [greek]);
+assert.deepEqual(tagChoices([greek], [greek], "Δρόμος"), []);
+assert.equal(tagQuery("C#", 2), null);
+assert.equal(tagQuery("a #tagging", 6), null);
+assert.deepEqual(acceptTag("a #tag end", tagQuery("a #tag end", 6)), { text: "a end", caret: 2 });
 import { boardTaskSubgroup, groupedBoardTasks, scheduledGroupHeading } from "../src/boardTaskGroups.ts";
 
 const task = (id, recurrenceRuleId = null, scheduledLocalDate = null) =>

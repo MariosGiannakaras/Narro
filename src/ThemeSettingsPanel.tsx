@@ -12,6 +12,7 @@ import {
 import { useThemeRuntime } from "./ThemeRuntime";
 import type { ThemePreference } from "./themeApi";
 import { WindowsShortcutSettingsPanel } from "./WindowsShortcutSettingsPanel";
+import { TagSettings } from "./TaskTags";
 import { SettingsWorkspaceView } from "./SettingsWorkspaceView";
 import "./themeSettingsPanel.css";
 
@@ -228,7 +229,7 @@ function ThemeSettingsPanelContent({ onOpenShortcuts, onRequestClose }: { onOpen
       </section>
     );
     return <SettingsWorkspaceView onRequestClose={onRequestClose}
-      groups={{ general, focus, notifications, appearance, shortcuts: <WindowsShortcutSettingsPanel /> }} />;
+      groups={{ general, focus, notifications, appearance, tags: <TagSettings />, shortcuts: <WindowsShortcutSettingsPanel /> }} />;
   }
 
   return (

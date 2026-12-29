@@ -6,12 +6,12 @@ use crate::persistence;
 use crate::title_draft_registry::{TitleDraftRegistry, TitleDraftSlot};
 use serde::Serialize;
 use crate::persistence::task_title_edit::{update_task_title_if_expected, TaskTitleEditError};
-use crate::persistence::tasks::{create_task, create_task_at_top, TaskStoreError};
+use crate::persistence::tasks::{create_task_with_tags, create_task_at_top_with_tags, TaskStoreError};
 use rusqlite::Connection;
 use std::path::PathBuf;
 use tauri::Manager;
 
-fn app_database(app_handle: &tauri::AppHandle) -> CommandResult<Connection> {
+pub(crate) fn app_database(app_handle: &tauri::AppHandle) -> CommandResult<Connection> {
     let app_dir: PathBuf = app_handle.path().app_data_dir().map_err(|error| {
         CommandError::new(
             "TASK_EDITOR_FAILED",
@@ -56,6 +56,7 @@ fn create_board_task(
     title: String,
     est_seconds: Option<u32>,
     insert_at_top: bool,
+    tags: &[crate::tags::Tag],
     now: &str,
 ) -> Result<TaskRecord, TaskStoreError> {
     let input = NewTaskInput {
@@ -65,9 +66,9 @@ fn create_board_task(
         est_seconds,
     };
     if insert_at_top {
-        create_task_at_top(conn, input, now)
+        create_task_at_top_with_tags(conn, input, now, tags)
     } else {
-        create_task(conn, input, now)
+        create_task_with_tags(conn, input, now, tags)
     }
 }
 
@@ -114,6 +115,7 @@ pub fn create_list_board_task(
     title: String,
     est_seconds: Option<u32>,
     insert_at_top: bool,
+    tags: Option<Vec<crate::tags::Tag>>,
 ) -> CommandResult<String> {
     let list_id = parse_list_id("listId", &list_id)?;
     let lane = parse_pending_lane("lane", &lane)?;
@@ -125,6 +127,7 @@ pub fn create_list_board_task(
         title,
         est_seconds,
         insert_at_top,
+        tags.as_deref().unwrap_or_default(),
         &chrono::Utc::now().to_rfc3339(),
     )
     .map(|task| task.id.to_string())
@@ -236,6 +239,7 @@ mod tests {
             "First".to_owned(),
             None,
             false,
+            &[],
             T0,
         )
         .expect("create first task");
@@ -246,6 +250,7 @@ mod tests {
             "  Second  ".to_owned(),
             Some(900),
             false,
+            &[],
             T1,
         )
         .expect("create second task");
@@ -273,6 +278,7 @@ mod tests {
             "Bottom".to_owned(),
             None,
             false,
+            &[],
             T0,
         )
         .expect("create bottom");
@@ -283,6 +289,7 @@ mod tests {
             "Top".to_owned(),
             Some(1200),
             true,
+            &[],
             T1,
         )
         .expect("create top");
@@ -313,6 +320,7 @@ mod tests {
             "   ".to_owned(),
             None,
             false,
+            &[],
             T1,
         );
         assert!(matches!(result, Err(TaskStoreError::InvalidTitle)));

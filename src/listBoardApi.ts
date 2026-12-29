@@ -12,6 +12,7 @@ export type ListBoardTarget = {
 };
 
 export type ListBoardTask = {
+  tags?: import("./tagDraft").Tag[];
   id: string;
   listId: string;
   listTitle: string;
@@ -124,6 +125,7 @@ export type BoardSubtaskSnapshot = {
 };
 
 export type CreateListBoardTaskRequest = {
+  tags?: import("./tagDraft").Tag[];
   listId: string;
   lane: PlanningLaneToken;
   title: string;

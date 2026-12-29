@@ -7,6 +7,7 @@ export const SETTINGS_SECTIONS = [
   ["focus", "Focus"],
   ["notifications", "Notifications"],
   ["appearance", "Appearance"],
+  ["tags", "Tags"],
   ["shortcuts", "Shortcuts"],
 ] as const;
 export type SettingsSection = typeof SETTINGS_SECTIONS[number][0];

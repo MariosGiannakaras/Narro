@@ -77,6 +77,7 @@ fn recurrence_cadence(rule: &RecurrenceRuleRecord) -> RecurrenceCadence {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ListBoardTask {
+    pub tags: Vec<crate::tags::Tag>,
     pub id: TaskId,
     pub list_id: ListId,
     pub list_title: String,
@@ -245,6 +246,7 @@ impl From<rusqlite::Error> for ListBoardError {
 
 #[derive(Debug)]
 struct ProjectedTask {
+    tags: Vec<crate::tags::Tag>,
     list_rank: u32,
     task: TaskRecord,
     list_title: String,
@@ -303,6 +305,7 @@ impl LaneAccumulator {
                     .ok_or(ListBoardError::EstimateOverflow)?;
             }
             tasks.push(ListBoardTask {
+                tags: projected.tags,
                 id: projected.task.id,
                 list_id: projected.task.list_id,
                 list_title: projected.list_title,
@@ -496,6 +499,7 @@ fn project_task(
     let deadline_overdue = active && due.is_some_and(|at| now >= at);
     let next_deadline_ms = due.filter(|at| active && *at > now).map(|at| at.as_millisecond());
     Ok(ProjectedTask {
+        tags: crate::tags::for_task(conn, &task.id.to_string())?,
         deadline_display_date,
         deadline_overdue,
         next_deadline_ms,

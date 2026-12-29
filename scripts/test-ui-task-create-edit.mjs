@@ -60,7 +60,7 @@ for (const [haystack, needle, label] of [
   [board, "createListBoardTask({", "production create mutation"],
   [board, "resetOrdinal: current.resetOrdinal + 1", "keep editor open with cleared drafts after confirmed refresh"],
   [board, 'if (!pending && resetOrdinal > 0) titleRef.current?.focus()', "return focus for consecutive task entry"],
-  [board, 'setEditorState({ kind: "create", lane, title: "", est: "", insertAtTop, resetOrdinal: 0 });', "fresh inline editor resets after new opening"],
+  [board, 'setEditorState({ kind: "create", lane, title: "", est: "", tags: [], insertAtTop, resetOrdinal: 0 });', "fresh inline editor resets after new opening"],
   [board, 'setEditorState(null);\n      handleCommittedRefreshFailure(failure);', "fail-closed on committed refresh failure"],
   [board, "updateListBoardTaskTitle({", "production title-edit mutation"],
   [read("src/useSharedTitleDraft.ts"), "expectedTitle: copy.base", "expected-title concurrency guard projection"],

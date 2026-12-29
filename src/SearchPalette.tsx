@@ -1,3 +1,5 @@
+import type { Tag } from "./tagDraft";
+import { useQuickTags } from "./TaskTags";
 import { ActionIcon } from "./ActionIcon";
 import {
   type FormEvent as ReactFormEvent,
@@ -113,6 +115,8 @@ export function SearchPalette({
   const [quickTaskListId, setQuickTaskListId] = useState("");
   const [quickTaskLane, setQuickTaskLane] = useState<PlanningLaneToken | "">("");
   const [quickTaskPending, setQuickTaskPending] = useState(false);
+  const [quickTaskTags, setQuickTaskTags] = useState<Tag[]>([]);
+  const quickTags = useQuickTags(quickTaskTitle, setQuickTaskTitle, quickTaskTags, setQuickTaskTags, quickTaskPending);
   const [quickTaskError, setQuickTaskError] = useState<string | null>(null);
   const preferences = usePreferenceSettingsProjection(Boolean(fixtureData));
 
@@ -131,7 +135,8 @@ export function SearchPalette({
     setQuery(initialQuery);
     setQuickTaskTitle("");
     setQuickTaskListId("");
-    setQuickTaskLane("");
+    setQuickTaskLane("backlog");
+    setQuickTaskTags([]);
     setQuickTaskPending(quickTaskInFlightRef.current);
     setQuickTaskError(null);
 
@@ -213,6 +218,12 @@ export function SearchPalette({
     else if (mode === "task-create") (quickTaskTitleRef.current ?? dialog)?.focus();
     else (searchInputRef.current ?? dialog)?.focus();
   }, [open, loading, mode, nonmodal]);
+
+  useEffect(() => {
+    if (open && mode === "task-create" && data?.lists.length === 1) {
+      setQuickTaskListId(data.lists[0].id);
+    }
+  }, [open, mode, data]);
 
   const queryToken = normalized(query);
   const matchingLists = useMemo(
@@ -363,6 +374,7 @@ export function SearchPalette({
         listId: quickTaskListId,
         lane: quickTaskLane,
         title: persistedTitle,
+        tags: quickTaskTags,
         estSeconds: automaticEstimate?.seconds ?? null,
         insertAtTop: false,
       });
@@ -587,12 +599,14 @@ export function SearchPalette({
               ref={quickTaskTitleRef}
               type="text"
               value={quickTaskTitle}
-              onChange={(event) => setQuickTaskTitle(event.target.value)}
+              onChange={(event) => quickTags.change(event.currentTarget)}
+              onKeyDown={quickTags.keyDown}
               disabled={quickTaskPending}
               autoComplete="off"
               data-search-task-field="title"
             />
           </label>
+          {quickTags.content}
           <label className="search-palette__field">
             <span>List</span>
             <select

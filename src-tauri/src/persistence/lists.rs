@@ -283,7 +283,7 @@ pub fn duplicate_list(
     let source_tasks = {
         let mut statement = tx.prepare(
             "SELECT title, manual_lane, sort_rank, est_seconds,
-                    schedule_kind, scheduled_local_date, scheduled_local_time, schedule_timezone
+                    schedule_kind, scheduled_local_date, scheduled_local_time, schedule_timezone, id
              FROM tasks
              WHERE list_id = ?1
                AND completed_at IS NULL
@@ -300,6 +300,7 @@ pub fn duplicate_list(
                 row.get::<_, Option<String>>(5)?,
                 row.get::<_, Option<String>>(6)?,
                 row.get::<_, Option<String>>(7)?,
+                row.get::<_, String>(8)?,
             ))
         })?;
         let mut tasks = Vec::new();
@@ -318,6 +319,7 @@ pub fn duplicate_list(
         scheduled_local_date,
         scheduled_local_time,
         schedule_timezone,
+        original_task_id,
     ) in source_tasks
     {
         let task_id = TaskId::generate();
@@ -349,6 +351,7 @@ pub fn duplicate_list(
                 now
             ],
         )?;
+        crate::tags::copy_links(&tx, &original_task_id, &task_id.to_string())?;
     }
 
     let duplicated = get_raw_list(&tx, new_id)?.ok_or(ListStoreError::NotFound(new_id))?;
