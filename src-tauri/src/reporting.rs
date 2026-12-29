@@ -92,6 +92,115 @@ pub struct ReportHistorySnapshot {
     pub time_basis: ReportTimeBasis,
 }
 
+/// Period credit separates located work from legacy/unallocated credit.
+/// Corrections are signed and never manufacture a timed interval.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct ReportPeriodCredit {
+    pub observed_work_seconds: u64,
+    pub unallocated_work_seconds: u64,
+    pub observed_break_seconds: u64,
+    pub unallocated_break_seconds: u64,
+    pub adjustment_seconds: i128,
+}
+
+impl ReportPeriodCredit {
+    pub fn corrected_work_seconds(&self) -> Result<i128, ReportingError> {
+        i128::from(self.observed_work_seconds)
+            .checked_add(i128::from(self.unallocated_work_seconds))
+            .and_then(|seconds| seconds.checked_add(self.adjustment_seconds))
+            .ok_or(ReportingError::AggregationOverflow)
+    }
+}
+
+/// Compute cumulative credit on the original span, then subtract its two
+/// boundary values. Adjacent ranges partition the stored integer seconds
+/// exactly, including fractional-second observations and sampling jitter.
+fn observed_span_credit(
+    span: &crate::persistence::session_intervals::SessionInterval,
+    range: &ValidatedRange,
+) -> Result<u64, ReportingError> {
+    let parse_bound = |value: &Option<String>, field: &'static str| {
+        parse_stored_timestamp(field, value.as_deref().unwrap_or(""))
+    };
+    let start = parse_bound(&span.started_at, "interval.started_at")?;
+    let end = parse_bound(&span.ended_at, "interval.ended_at")?;
+    let nanos = |value: DateTime<FixedOffset>| {
+        i128::from(value.timestamp()) * 1_000_000_000
+            + i128::from(value.timestamp_subsec_nanos())
+    };
+    let start = nanos(start);
+    let end = nanos(end);
+    let length = end - start;
+    if length <= 0 {
+        return Err(ReportingError::CorruptTimestamp {
+            field: "interval.ended_at",
+            value: span.ended_at.clone().unwrap_or_default(),
+        });
+    }
+    let cumulative = |bound: DateTime<FixedOffset>| -> Result<i128, ReportingError> {
+        let elapsed = (nanos(bound) - start).clamp(0, length);
+        i128::from(span.credited_seconds)
+            .checked_mul(elapsed)
+            .map(|scaled| scaled / length)
+            .ok_or(ReportingError::AggregationOverflow)
+    };
+    u64::try_from(cumulative(range.end)? - cumulative(range.start)?)
+        .map_err(|_| ReportingError::AggregationOverflow)
+}
+
+fn session_period_credit(
+    row: &ReportTimeSession,
+    range: &ValidatedRange,
+) -> Result<(u64, u64), ReportingError> {
+    let mut observed = 0u64;
+    for span in row.history.intervals.iter().filter(|span| span.observed) {
+        checked_aggregate_add(&mut observed, observed_span_credit(span, range)?)?;
+    }
+    let start = parse_stored_timestamp("session.started_at", &row.session.started_at)?;
+    let unallocated = if start >= range.start && start < range.end {
+        row.history.unallocated_seconds
+    } else {
+        0
+    };
+    Ok((observed, unallocated))
+}
+
+impl ReportHistorySnapshot {
+    /// Aggregate the canonical snapshot over its original half-open range.
+    /// No per-tag joins or lifetime balances enter these period totals.
+    pub fn period_credit(&self) -> Result<ReportPeriodCredit, ReportingError> {
+        let range = validate_range(&self.range)?;
+        let mut result = ReportPeriodCredit::default();
+        for row in &self.time_basis.sessions {
+            let (observed, unallocated) = session_period_credit(row, &range)?;
+            let (observed_total, unallocated_total) = match row.session.kind {
+                SessionKind::Work => (
+                    &mut result.observed_work_seconds,
+                    &mut result.unallocated_work_seconds,
+                ),
+                SessionKind::Break => (
+                    &mut result.observed_break_seconds,
+                    &mut result.unallocated_break_seconds,
+                ),
+            };
+            checked_aggregate_add(observed_total, observed)?;
+            checked_aggregate_add(unallocated_total, unallocated)?;
+        }
+        for adjustment in &self.time_basis.adjustments {
+            let delta = adjustment.delta_seconds.parse::<i128>().map_err(|_| {
+                ReportingError::CorruptToken {
+                    field: "adjustment.delta_seconds",
+                    value: adjustment.delta_seconds.clone(),
+                }
+            })?;
+            result.adjustment_seconds = result.adjustment_seconds
+                .checked_add(delta)
+                .ok_or(ReportingError::AggregationOverflow)?;
+        }
+        Ok(result)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ReportOverviewSummary {
     pub total_work_days: u64,
@@ -1500,7 +1609,50 @@ mod tests {
         assert_eq!(row.history.intervals[0].credited_seconds, 20);
         assert_eq!(history.time_basis.adjustments.len(), 1);
         assert_eq!(history.time_basis.adjustments[0].delta_seconds, "15");
+        let credit = history.period_credit().unwrap();
+        assert_eq!(credit.observed_work_seconds, 10);
+        assert_eq!(credit.unallocated_work_seconds, 0);
+        assert_eq!(credit.adjustment_seconds, 15);
+        assert_eq!(credit.corrected_work_seconds().unwrap(), 25);
         assert!(!history.time_basis.sessions.iter().any(|row| row.session.id == zero.id));
+    }
+
+    #[test]
+    fn period_credit_partitions_fractional_spans_without_rounding_loss() {
+        use crate::persistence::session_intervals::SessionInterval;
+        let span = SessionInterval {
+            id: 1,
+            started_at: Some("2026-09-29T23:59:58.500Z".into()),
+            ended_at: Some("2026-09-30T00:00:01.500Z".into()),
+            elapsed_ms: Some(3000),
+            credited_seconds: 3,
+            observed: true,
+        };
+        let range = |start: &str, end: &str| {
+            validate_range(&ReportRange {
+                start_at: start.into(),
+                end_at: end.into(),
+                list_ids: vec![],
+            }).unwrap()
+        };
+        let before = range("2026-09-29T00:00:00Z", "2026-09-30T00:00:00Z");
+        let after = range("2026-09-30T00:00:00Z", "2026-10-01T00:00:00Z");
+        assert_eq!(observed_span_credit(&span, &before).unwrap(), 1);
+        assert_eq!(observed_span_credit(&span, &after).unwrap(), 2);
+        let full = range("2026-09-29T00:00:00Z", "2026-10-01T00:00:00Z");
+        assert_eq!(observed_span_credit(&span, &full).unwrap(), 3);
+    }
+
+    #[test]
+    fn period_credit_keeps_negative_corrections_signed_and_breaks_separate() {
+        let credit = ReportPeriodCredit {
+            observed_work_seconds: 10,
+            unallocated_work_seconds: 5,
+            observed_break_seconds: 20,
+            unallocated_break_seconds: 3,
+            adjustment_seconds: -18,
+        };
+        assert_eq!(credit.corrected_work_seconds().unwrap(), -3);
     }
 
     #[test]
