@@ -1,0 +1,166 @@
+name: M11 W4 candidate
+
+# Explicit request only; never publish, merge or execute on the user's desktop.
+# The build checks out the already verified application SHA, not this request commit.
+on:
+  push:
+    branches: ["develop"]
+    paths:
+      - ".github/m11-w4-candidate.json"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: m11-w4-candidate-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  admit-source:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      source_sha: ${{ steps.admit.outputs.source_sha }}
+      source_run_id: ${{ steps.admit.outputs.source_run_id }}
+    steps:
+      - name: Admit exact reviewed source
+        id: admit
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const {owner, repo} = context.repo;
+            if (context.ref !== "refs/heads/develop") throw Error("W4 requires develop");
+            const requestPath = ".github/m11-w4-candidate.json";
+            const {data: file} = await github.rest.repos.getContent({owner, repo, path: requestPath, ref: context.sha});
+            if (file.type !== "file" || file.encoding !== "base64") throw Error("Missing candidate request");
+            const request = JSON.parse(Buffer.from(file.content, "base64").toString("utf8"));
+            const {sourceSha, sourceRunId} = request;
+            if (!/^[a-f0-9]{40}$/.test(sourceSha) || !Number.isSafeInteger(sourceRunId) || sourceRunId <= 0) throw Error("Invalid source identity");
+            const {data: run} = await github.rest.actions.getWorkflowRun({owner, repo, run_id: sourceRunId});
+            if (run.path !== ".github/workflows/develop-source.yml" || run.head_branch !== "develop" ||
+                run.head_sha !== sourceSha || run.status !== "completed" || run.conclusion !== "success") {
+              throw Error("Exact source has no successful develop-source verification");
+            }
+            const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {owner, repo, run_id: sourceRunId, filter: "latest", per_page: 100});
+            for (const name of ["fast-source", "native-source"]) {
+              const match = jobs.filter(j => j.name === name);
+              if (match.length !== 1 || match[0].conclusion !== "success") throw Error("Missing successful source job: " + name);
+            }
+            const {data: comparison} = await github.rest.repos.compareCommitsWithBasehead({owner, repo, basehead: sourceSha + "..." + context.sha});
+            if (!["identical", "ahead"].includes(comparison.status) || !Array.isArray(comparison.files) || comparison.files.length >= 300) throw Error("Cannot establish candidate ancestry");
+            const tracking = new Set(["HANDOFF.md","STATUS.md","TODO.md","docs/m11-windows/IMPLEMENTATION.md","docs/m11-windows/W4-CHECKLIST.md","work-log/2026-12-30-m11-phase3-review.md",requestPath,".github/workflows/m11-w4-candidate.yml"]);
+            for (const changed of comparison.files) {
+              if (!tracking.has(changed.filename) || changed.previous_filename) throw Error("Unverified application change: " + changed.filename);
+            }
+            core.setOutput("source_sha", sourceSha);
+            core.setOutput("source_run_id", String(sourceRunId));
+            core.info("W4 admitted exact source " + sourceSha + " from successful run " + sourceRunId);
+
+  windows-candidate:
+    needs: admit-source
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      NARRO_CI_SOURCE_SHA: ${{ needs.admit-source.outputs.source_sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.admit-source.outputs.source_sha }}
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/work-log/
+            !/reference/
+      - name: Confirm exact source checkout and schema
+        shell: pwsh
+        run: |
+          $actual = (git rev-parse HEAD).Trim()
+          if ($actual -cne $env:NARRO_CI_SOURCE_SHA) { throw "Wrong source checkout" }
+          $schema = Select-String -Path src-tauri/src/persistence/mod.rs -Pattern 'const LATEST_SCHEMA_VERSION: i64 = ([0-9]+);'
+          if ($schema.Matches.Count -ne 1) { throw "Missing unique schema identity" }
+          $version = (Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+          Write-Host "W4 source=$actual schema=$($schema.Matches[0].Groups[1].Value) version=$version"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - name: Prepare verified Windows bundle tools
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/prepare-windows-bundle-tools.py
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6
+        with:
+          workspaces: './src-tauri -> target'
+          save-if: 'false'
+      - run: npm ci
+      - run: npm run prepare:icons
+      - name: Build ordinary comparison release
+        run: npm run ci:bundle:normal
+      - name: Verify packaged Focus runtime
+        run: npm run test:focus-runtime-visual:windows
+      - name: Build exact-source physical observation release
+        shell: pwsh
+        run: |
+          $env:CARGO_TARGET_DIR = Join-Path $PWD "src-tauri/target-physical"
+          $env:NARRO_VALIDATION_SOURCE_SHA = $env:NARRO_CI_SOURCE_SHA
+          npm run ci:bundle:physical
+      - name: Verify physical validation build
+        shell: pwsh
+        run: powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File scripts/verify-physical-validation-build.ps1 -Executable src-tauri/target-physical/release/narro.exe
+      - name: Verify full-stack logging and normal-release separation
+        shell: pwsh
+        run: powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File scripts/verify-physical-session-logging.ps1 -Executable src-tauri/target-physical/release/narro.exe -NormalExecutable src-tauri/target/release/narro.exe
+      - name: Record and independently verify physical package identity
+        shell: pwsh
+        run: |
+          node scripts/write-ci-artifact-manifest.mjs physical
+          if ($LASTEXITCODE -ne 0) { throw "Manifest generation failed" }
+          $manifest = Get-Content artifacts/ci-provenance/physical.json -Raw | ConvertFrom-Json
+          if ($manifest.sourceSha -cne $env:NARRO_CI_SOURCE_SHA -or $manifest.githubRunId -ne $env:GITHUB_RUN_ID -or $manifest.githubRunAttempt -ne [int]$env:GITHUB_RUN_ATTEMPT -or $manifest.kind -ne 'physical' -or $manifest.observationFeatures -notcontains 'physical-observability') { throw "Wrong artifact identity" }
+          foreach ($member in $manifest.files) {
+            $item = Get-Item -LiteralPath $member.path
+            if ($item.Length -ne $member.bytes -or (Get-FileHash -LiteralPath $member.path -Algorithm SHA256).Hash.ToLowerInvariant() -cne $member.sha256) { throw "Manifest mismatch: $($member.path)" }
+          }
+          $identityFiles = @(Get-ChildItem artifacts -Directory -Filter 'physical-logging-probe-*' | Get-ChildItem -Recurse -File -Filter 'process.json')
+          if ($identityFiles.Count -ne 1) { throw "Expected one logging probe identity" }
+          $identity = Get-Content $identityFiles[0].FullName -Raw | ConvertFrom-Json
+          if ($identity.sourceSha -cne $env:NARRO_CI_SOURCE_SHA -or $identity.feature -ne 'physical-observability') { throw "Embedded source/feature mismatch" }
+          $exe = @($manifest.files | Where-Object { $_.path -eq 'src-tauri/target-physical/release/narro.exe' })
+          if ($exe.Count -ne 1) { throw "Missing unique physical executable" }
+          $schema = (Select-String -Path src-tauri/src/persistence/mod.rs -Pattern 'const LATEST_SCHEMA_VERSION: i64 = ([0-9]+);').Matches[0].Groups[1].Value
+          $version = (Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+          $receipt = [ordered]@{sourceSha=$manifest.sourceSha;sourceVerificationRun="${{ needs.admit-source.outputs.source_run_id }}";buildRun=$manifest.githubRunId;attempt=$manifest.githubRunAttempt;version=$version;schemaVersion=[int]$schema;executable=$exe[0];manifestSha256=(Get-FileHash artifacts/ci-provenance/physical.json -Algorithm SHA256).Hash.ToLowerInvariant();physicalHost='NOT RUN'}
+          $receipt | ConvertTo-Json -Depth 6 | Set-Content artifacts/ci-provenance/w4-receipt.json -Encoding utf8
+          Write-Host "W4_RECEIPT $($receipt | ConvertTo-Json -Depth 6 -Compress)"
+      - name: Upload W4 physical candidate (not a release)
+        uses: actions/upload-artifact@v4
+        with:
+          name: narro-m11-w4-physical-windows-x64
+          path: |
+            src-tauri/target-physical/release/narro.exe
+            src-tauri/target-physical/release/bundle/msi/*.msi
+            src-tauri/target-physical/release/bundle/nsis/*.exe
+            scripts/physical-session.mjs
+            scripts/upload-physical-evidence.py
+            artifacts/ci-provenance/physical.json
+            artifacts/ci-provenance/w4-receipt.json
+          if-no-files-found: error
+          retention-days: 30
+      - name: Retain build and observer diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: narro-m11-w4-build-diagnostics
+          path: |
+            artifacts/ci-bundle-downloads/**
+            artifacts/ci-bundle-tools-downloads/*.json
+            artifacts/physical-logging-probe-*/**
+            artifacts/physical-validation-smoke/**
+            artifacts/focus-runtime-visual/**
+          if-no-files-found: warn
+          retention-days: 2
