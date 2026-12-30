@@ -640,6 +640,17 @@ mod tests {
             };
             let source = task("Source");
             let destination = task("Destination");
+            // Outside the selected range, but relevant to the destination's
+            // all-history ordinal. Moving the selected session changes 1 to 2.
+            let earlier = create_manual_work_session(
+                &mut writer,
+                destination,
+                "2026-09-01T09:00:00Z",
+                "2026-09-01T09:00:30Z",
+                30,
+                "2026-09-01T09:01:00Z",
+            )
+            .unwrap();
             let session = create_manual_work_session(
                 &mut writer,
                 source,
@@ -651,7 +662,7 @@ mod tests {
             .unwrap();
             let reader = Connection::open(&db_path).unwrap();
             let range = ReportRange {
-                start_at: "2026-09-01T00:00:00Z".into(),
+                start_at: "2026-09-02T00:00:00Z".into(),
                 end_at: "2026-10-01T00:00:00Z".into(),
                 list_ids: vec![list.id],
             };
@@ -694,24 +705,29 @@ mod tests {
             let detail = load_task_sessions_detail_in_snapshot(&tx, source).unwrap();
             assert_eq!(detail.rows.len(), 1);
             assert_eq!(detail.total_focus_seconds, 60);
+            let old_destination = load_task_sessions_detail_in_snapshot(&tx, destination).unwrap();
+            assert_eq!(old_destination.rows.len(), 1);
+            assert_eq!(old_destination.rows[0].session.id, earlier.id);
+            assert_eq!(old_destination.total_focus_seconds, 30);
             tx.commit().unwrap();
 
             let current = load_sessions_report(&reader, range, false).unwrap();
             assert_eq!(current.rows.len(), 1);
             assert_eq!(current.rows[0].session.id, session.id);
             assert_eq!(current.rows[0].session.task_id, Some(destination));
-            assert_eq!(current.rows[0].task_session_ordinal, Some(1));
+            assert_eq!(current.rows[0].task_session_ordinal, Some(2));
             assert_eq!(current.summary.total_focus_seconds, 60);
             assert!(load_task_sessions_detail(&reader, source)
                 .unwrap()
                 .rows
                 .is_empty());
-            assert_eq!(
-                load_task_sessions_detail(&reader, destination)
-                    .unwrap()
-                    .total_focus_seconds,
-                60
-            );
+            let current_destination = load_task_sessions_detail(&reader, destination).unwrap();
+            assert_eq!(current_destination.total_focus_seconds, 90);
+            assert_eq!(current_destination.rows.len(), 2);
+            assert_eq!(current_destination.rows[0].session.id, session.id);
+            assert_eq!(current_destination.rows[0].task_session_ordinal, Some(2));
+            assert_eq!(current_destination.rows[1].session.id, earlier.id);
+            assert_eq!(current_destination.rows[1].task_session_ordinal, Some(1));
         }
         std::fs::remove_dir_all(dir).unwrap();
     }
