@@ -1,8 +1,8 @@
 {
-  "sourceSha": "fe87b2bfa0ce40cbf59f4d37ac19ab55a8c3c39c",
-  "sourceRunId": 52774317007,
+  "sourceSha": "b1aee019f71538bc172a34b1457e38864a1a7ba1",
+  "sourceRunId": 52782229784,
   "purpose": "M11 phase 4 / W4 bulk physical acceptance V01–V22",
-  "requestRevision": 3,
-  "previousBuildRun": 52767659242,
-  "reason": "D01 packaged QA fixture reconciled with approved 56/110/300px geometry; exact corrected harness source revalidated."
+  "requestRevision": 4,
+  "previousBuildRun": 52777984209,
+  "reason": "Native resting checkpoint/ack allowlist and primary renderer error propagation corrected; exact source CI passed."
 }
