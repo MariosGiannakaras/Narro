@@ -191,3 +191,19 @@ Artifact inspection: diagnostics ZIP contains terminal error and no resting phas
 [b1aee01](https://github.com/MariosGiannakaras/Narro/commit/b1aee019f71538bc172a34b1457e38864a1a7ba1) [52782229784](https://github.com/MariosGiannakaras/Narro/actions/runs/52782229784) PASS: both source jobs and all required steps (TypeScript, frontend/contract, Rust formatting/compile/Clippy/tests, observer, performance self-tests, automated visual fixtures). Checkpoint 12 diagnostic IPC and terminal error propagation revalidated. Renewed W4 request pins this exact source and keeps all 56/110/300px, same-task, count, native geometry and motion assertions. Packaged runtime, physical executable/hash and user-host verdict still pending.
 
 Independently checked the completed source run and every required job step. The new request is a tracking-only delta from the verified source; original W4 admission gate requires exact ancestry and successful fast-source/native-source. No product behavior changes or physical acceptance; main unchanged.
+
+## Checkpoint 13 · Phase 4 complete / phase 5 host handoff
+
+Exact W4 source [b1aee01](https://github.com/MariosGiannakaras/Narro/commit/b1aee019f71538bc172a34b1457e38864a1a7ba1), source CI [52782229784](https://github.com/MariosGiannakaras/Narro/actions/runs/52782229784) PASS; Windows [52791164879](https://github.com/MariosGiannakaras/Narro/actions/runs/52791164879) attempt 1 all gates PASS, including actual packaged 56/110/300px, native motion, physical build, full-stack logging, ordinary-release exclusion. Physical artifact [18259091028](https://github.com/MariosGiannakaras/Narro/actions/runs/52791164879/artifacts/18259091028) independently downloaded: ZIP CRC/SHA256, receipt, manifest SHA256 and all 5/5 manifest member sizes/SHA256 PASS. EXE 19,965,440 bytes, SHA256 `c2375de791b3958101c5ddfcd1fbdd07b8164a34c6a88d0a26e35eeb857cfd04`; v0.1.0, schema 25. Phase 4 complete; user-host admission and V01–V22 remain NOT RUN (0/22).
+
+**Immutable receipt:** source `b1aee019f71538bc172a34b1457e38864a1a7ba1`; trigger `d9454ecfa1f58ae337921cab4784cd34da5e15b5`; source verification run 52782229784; build 52791164879 attempt 1; artifact ID 18259091028; ZIP 19,055,090 bytes; expires 2027-01-29 16:39:57 UTC. ZIP SHA256 `f169945aef621e04063829822f64e23fcc9e85508bad8ca74d3073007f28af65`; manifest SHA256 `bbd1edfa40afe16d30039fbec9b3a3ab8079a04f932b90d99fa38e9da77a56e7`. Independent Python ZIP verification matched API digest, archive CRC, receipt/build/source/attempt/version/schema/feature and each manifest path, size and digest:
+
+| Member | Bytes | SHA-256 |
+|---|---:|---|
+| scripts/physical-session.mjs | 38481 | a26772f3d9053c0977c1ac382b4ce24a38d4b2ecdf2d54287652b1b629854166 |
+| scripts/upload-physical-evidence.py | 6543 | 2eb9912385623e136e2c164c47251f5843883e919f5659c8ec2bf11d90304143 |
+| src-tauri/target-physical/release/bundle/msi/Narro_0.1.0_x64_en-US.msi | 7122944 | 81070b03511723a0c3268921141bd75c177caba8effc5b1be754a5e4aeebcdfa |
+| src-tauri/target-physical/release/bundle/nsis/Narro_0.1.0_x64-setup.exe | 5084258 | 40eee3c19148f9f03acf0770d869cfe3c29399f0ef58e2c43a1fa68929072979 |
+| src-tauri/target-physical/release/narro.exe | 19965440 | c2375de791b3958101c5ddfcd1fbdd07b8164a34c6a88d0a26e35eeb857cfd04 |
+
+Windows CI actual log: “Packaged Focus runtime screenshots, DOM overflow contracts, native HWND/DPI regions, and transition frame captures passed.” Logging lifecycle and ordinary-release exclusion PASS; W4_RECEIPT physicalHost NOT RUN. Additional source run [52791164878](https://github.com/MariosGiannakaras/Narro/actions/runs/52791164878) PASS on request commit. No application changes in this checkpoint. The physical host is not accessible to this GitHub-only agent; matched candidate must be admitted and observed by the host-capable agent. Do not mark any of V01–V22 or D13 PASS based on CI. M12 remains dormant, main unchanged.
