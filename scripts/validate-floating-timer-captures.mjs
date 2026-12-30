@@ -192,6 +192,8 @@ for (const state of ["time-up-compact", "time-up-expanded"]) {
       `${label} must preserve the compact/expanded native bounds`);
     invariant(contract.timeUpLabel?.width > 0 && contract.timeUpLabel?.height > 0 && contract.timeUpLabelFits,
       `${label} Time's Up text must be rendered inside the visible heading, not clipped`);
+    invariant(contract.timeUpClockFits && contract.timeUpLabelClockSeparate,
+      `${label} both status and clock must fit inside the heading without overlapping`);
     invariant(dom.includes('data-floating-action="extend"') && !dom.includes('data-floating-action="pause-resume"'),
       `${label} must keep the Time's Up contextual Extend slot`);
   }

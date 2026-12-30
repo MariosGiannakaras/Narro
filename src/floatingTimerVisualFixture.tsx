@@ -153,6 +153,13 @@ if (!idleRecovery) {
 const timeUpLabelNode = renderedTimer.querySelector<HTMLElement>('[data-floating-time-up-label="true"]');
 const timeUpLabelRect = timeUpLabelNode?.getBoundingClientRect();
 const headingRect = renderedTimer.querySelector(".floating-timer-foundation__heading")?.getBoundingClientRect();
+const timeUpClockRect = renderedTimer.querySelector(".floating-timer-foundation__timer")?.getBoundingClientRect();
+const timeUpClockFits = Boolean(timeUpClockRect && headingRect && timeUpClockRect.width > 0 && timeUpClockRect.height > 0
+  && timeUpClockRect.left >= headingRect.left - 1 && timeUpClockRect.right <= headingRect.right + 1
+  && timeUpClockRect.top >= headingRect.top - 1 && timeUpClockRect.bottom <= headingRect.bottom + 1);
+const timeUpLabelClockSeparate = Boolean(timeUpLabelRect && timeUpClockRect
+  && (timeUpLabelRect.right <= timeUpClockRect.left + 1 || timeUpClockRect.right <= timeUpLabelRect.left + 1
+    || timeUpLabelRect.bottom <= timeUpClockRect.top + 1 || timeUpClockRect.bottom <= timeUpLabelRect.top + 1));
 const timeUpLabelFits = Boolean(timeUpLabelNode && timeUpLabelRect && headingRect
   && timeUpLabelRect.width > 0 && timeUpLabelRect.height > 0
   && getComputedStyle(timeUpLabelNode).visibility === "visible"
@@ -165,6 +172,8 @@ const contract = {
   timeUpLabel: optionalBox('[data-floating-time-up-label="true"]'),
   timeUpLabelText: timeUpLabelNode?.textContent?.trim() ?? null,
   timeUpLabelFits,
+  timeUpClockFits,
+  timeUpLabelClockSeparate,
   timer: box(".floating-timer-foundation"),
   heading: optionalBox(".floating-timer-foundation__heading"),
   title: optionalBox(".floating-timer-foundation__title"),
