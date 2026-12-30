@@ -68,7 +68,8 @@ impl SessionInterval {
             return None;
         }
         let nanos = |value: DateTime<FixedOffset>| {
-            i128::from(value.timestamp()) * 1_000_000_000 + i128::from(value.timestamp_subsec_nanos())
+            i128::from(value.timestamp()) * 1_000_000_000
+                + i128::from(value.timestamp_subsec_nanos())
         };
         let origin = nanos(basis_start);
         let length = nanos(basis_end) - origin;

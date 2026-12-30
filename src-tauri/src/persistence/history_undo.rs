@@ -1047,28 +1047,22 @@ mod tests {
             end_at: end.into(),
             list_ids: vec![],
         };
-        let history = report_history_snapshot(
-            conn,
-            range("2026-09-04T00:00:00Z", "2026-09-06T00:00:00Z"),
-        )
-        .unwrap();
+        let history =
+            report_history_snapshot(conn, range("2026-09-04T00:00:00Z", "2026-09-06T00:00:00Z"))
+                .unwrap();
         let attributed = history.period_attribution("UTC").unwrap();
-        let before = report_history_snapshot(
-            conn,
-            range("2026-09-04T00:00:00Z", "2026-09-05T00:00:00Z"),
-        )
-        .unwrap()
-        .period_credit()
-        .unwrap()
-        .observed_work_seconds;
-        let after = report_history_snapshot(
-            conn,
-            range("2026-09-05T00:00:00Z", "2026-09-06T00:00:00Z"),
-        )
-        .unwrap()
-        .period_credit()
-        .unwrap()
-        .observed_work_seconds;
+        let before =
+            report_history_snapshot(conn, range("2026-09-04T00:00:00Z", "2026-09-05T00:00:00Z"))
+                .unwrap()
+                .period_credit()
+                .unwrap()
+                .observed_work_seconds;
+        let after =
+            report_history_snapshot(conn, range("2026-09-05T00:00:00Z", "2026-09-06T00:00:00Z"))
+                .unwrap()
+                .period_credit()
+                .unwrap()
+                .observed_work_seconds;
         assert_eq!(
             attributed.days["2026-09-04"].credit.observed_work_seconds,
             before

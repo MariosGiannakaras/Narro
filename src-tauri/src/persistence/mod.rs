@@ -123,7 +123,9 @@ fn migrations() -> Migrations<'static> {
         M::up(include_str!("../../migrations/0022_habits.sql")),
         M::up(include_str!("../../migrations/0023_calendar.sql")),
         M::up(include_str!("../../migrations/0024_matrix.sql")),
-        M::up(include_str!("../../migrations/0025_interval_allocation_basis.sql")),
+        M::up(include_str!(
+            "../../migrations/0025_interval_allocation_basis.sql"
+        )),
     ])
 }
 
