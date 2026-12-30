@@ -49,10 +49,11 @@ jobs:
       - name: Rust formatting
         if: always()
         run: npm run check:rust:fmt
-      - name: Upload validated frontend
+      - name: Upload successful frontend build for diagnostics
         id: dist
-        # Formatting is still mandatory, but cannot invalidate an independently green frontend.
-        if: ${{ !cancelled() && steps.frontend.outcome == 'success' }}
+        # A failed contract or formatter still fails this job. The independently
+        # successful fresh build may supply native/visual diagnostics, not acceptance.
+        if: ${{ !cancelled() && steps.frontend.outputs.build_ready == 'true' }}
         uses: actions/upload-artifact@v4
         with:
           name: develop-source-dist
@@ -62,7 +63,8 @@ jobs:
 
   native-source:
     needs: fast-source
-    # Collect native evidence even if the independent formatting step failed.
+    # Collect native evidence after a fresh successful build even if independent
+    # frontend contract tests or formatting failed.
     # The overall workflow still fails whenever any required job fails.
     if: ${{ !cancelled() && needs.fast-source.outputs.frontend_ready == 'true' }}
     runs-on: windows-latest
