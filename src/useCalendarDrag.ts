@@ -70,7 +70,6 @@ export function useCalendarDrag(
       py = e.clientY;
       if (!moved && Math.hypot(px - x, py - y) > 4) {
         moved = true;
-        ignoreClick.current = true;
         paint();
       }
     }
@@ -80,7 +79,10 @@ export function useCalendarDrag(
       py = e.clientY;
       const placement = moved ? locate() : null;
       cancel();
-      if (moved) window.setTimeout(() => { ignoreClick.current = false; }, 0);
+      if (moved) {
+        ignoreClick.current = true;
+        window.setTimeout(() => { ignoreClick.current = false; }, 0);
+      }
       if (!placement) return;
       if (placement === "remove") {
         if (source.kind === "move") drop({ kind: "remove", id: source.block.id });
@@ -97,14 +99,16 @@ export function useCalendarDrag(
       if (e.key === "Escape") {
         e.preventDefault();
         e.stopPropagation();
-        ignoreClick.current = false;
         cancel();
       }
+    }
+    function pointerCancel(e: PointerEvent) {
+      if (e.pointerId === id) cancel();
     }
     function cancel() {
       window.removeEventListener("pointermove", pointerMove);
       window.removeEventListener("pointerup", finish);
-      window.removeEventListener("pointercancel", cancel);
+      window.removeEventListener("pointercancel", pointerCancel);
       window.removeEventListener("keydown", escape, true);
       window.removeEventListener("blur", cancel);
       cancelAnimationFrame(frame);
@@ -114,7 +118,7 @@ export function useCalendarDrag(
     stop.current = cancel;
     window.addEventListener("pointermove", pointerMove);
     window.addEventListener("pointerup", finish);
-    window.addEventListener("pointercancel", cancel);
+    window.addEventListener("pointercancel", pointerCancel);
     window.addEventListener("keydown", escape, true);
     window.addEventListener("blur", cancel);
   }

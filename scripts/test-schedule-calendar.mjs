@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { runInNewContext } from "node:vm";
+import ts from "typescript";
 import { calendarClock, initialDuration, layoutDay, minuteHeight, minuteMs, snapInstant, viewDays } from "../src/calendarLayout.ts";
 import { choose, choicesById, directions, estimateLoad, newPlan, protectedMove, recoverPlan, undoChoice } from "../src/matrixPlan.ts";
 import { calendarMonthDays, calendarMonthLabel, shiftCalendarMonth, validCalendarDate } from "../src/scheduleCalendar.ts";
@@ -29,6 +32,41 @@ assert.deepEqual(viewDays("2026-01-04", "Day", 1, true), ["2026-01-04"]);
 assert.equal(initialDuration(0), 30);
 assert.equal(initialDuration(20 * 60), 20);
 const clock = calendarClock("Europe/Athens");
+// Drive the real pointer listeners. A cancelled drag has no synthesized
+// click, so the next toolbar click must still reach its button.
+const dragJs = ts.transpileModule(readFileSync(new URL("../src/useCalendarDrag.ts", import.meta.url), "utf8"),
+  { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
+for (const end of ["pointercancel", "blur", "keydown", "pointerup", "cleanup"]) {
+  const listeners = new Map(), timers = [];
+  let cleanup;
+  const hooks = { useRef: current => ({ current }), useState: () => [null, () => {}],
+    useEffect: effect => { cleanup = effect(); } };
+  const exports = {};
+  runInNewContext(dragJs, {
+    exports, require: name => name === "react" ? hooks : {},
+    window: {
+      addEventListener: (type, callback) => listeners.set(type, callback),
+      removeEventListener: type => listeners.delete(type),
+      setTimeout: fn => timers.push(fn),
+    },
+    document: { elementFromPoint: () => null },
+    requestAnimationFrame: () => 1, cancelAnimationFrame: () => {},
+  });
+  const drag = exports.useCalendarDrag([], clock, () => assert.fail("unexpected drop"), false);
+  drag.scroller.current = { getBoundingClientRect: () => ({ left:0, top:0, right:300, bottom:300 }) };
+  const pointer = { pointerId:1, button:0, isPrimary:true, clientX:100, clientY:100,
+    stopPropagation() {}, preventDefault() {} };
+  drag.begin(pointer, { kind:"new", at:0 });
+  listeners.get("pointermove")({ ...pointer, clientX:120 });
+  listeners.get("pointercancel")({ ...pointer, pointerId:2 });
+  assert(listeners.has("pointerup"), "unrelated pointer cancelled the drag");
+  if (end === "cleanup") cleanup();
+  else listeners.get(end)({ ...pointer, key:"Escape" });
+  assert.equal(listeners.size, 0);
+  assert.equal(drag.ignoreClick.current, end === "pointerup", end);
+  timers.forEach(fn => fn());
+  assert.equal(drag.ignoreClick.current, false);
+}
 const spring = clock.range("2026-03-29");
 const fall = clock.range("2026-10-25");
 assert.equal(spring.endMs - spring.startMs, 1380 * minuteMs);
