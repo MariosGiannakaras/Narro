@@ -17,6 +17,7 @@ type Props = {
   onEdit: (task: ListBoardTask) => void;
   dayMinutes: number;
   weekMinutes: number;
+  fixtureSnapshot?: MatrixSnapshot;
 };
 type Mode = "matrix" | "quick" | "review";
 const arrows = { asap: "→", later: "←", week: "↑", backlog: "↓" };
@@ -56,10 +57,10 @@ export function MatrixView(props: Props) {
   return <MatrixWorkspace {...props} key={storageKey} storageKey={storageKey} />;
 }
 
-function MatrixWorkspace({ board, tasks, onEdit, dayMinutes, weekMinutes, storageKey }: Props & { storageKey: string }) {
+function MatrixWorkspace({ board, tasks, onEdit, dayMinutes, weekMinutes, storageKey, fixtureSnapshot }: Props & { storageKey: string }) {
   const zone = board.displayTimezone;
-  const [snapshot, setSnapshot] = useState<MatrixSnapshot | null>(null);
-  const [plan, setPlan] = useState<Plan | null>(() => recover(storageKey));
+  const [snapshot, setSnapshot] = useState<MatrixSnapshot | null>(fixtureSnapshot ?? null);
+  const [plan, setPlan] = useState<Plan | null>(() => fixtureSnapshot ? null : recover(storageKey));
   const [mode, setMode] = useState<Mode>("matrix");
   const [fold, setFold] = useState(false);
   const [unsortedOnly, setUnsortedOnly] = useState(true);
@@ -80,10 +81,11 @@ function MatrixWorkspace({ board, tasks, onEdit, dayMinutes, weekMinutes, storag
   const timeout = useRef<number | null>(null);
 
   useLayoutEffect(() => {
-    persistPlan(storageKey, plan);
+    if (!fixtureSnapshot) persistPlan(storageKey, plan);
     choicePending.current = false;
-  }, [plan, storageKey]);
+  }, [plan, storageKey, fixtureSnapshot]);
   useEffect(() => {
+    if (fixtureSnapshot) return;
     const request = ++serial.current;
     if (lock.current) return;
     void getMatrix(zone).then(value => {
@@ -92,17 +94,17 @@ function MatrixWorkspace({ board, tasks, onEdit, dayMinutes, weekMinutes, storag
       if (request === serial.current) setReadError(formatInvokeError(failure));
     });
     return () => { ++serial.current; };
-  }, [board, retry, zone]);
+  }, [board, retry, zone, fixtureSnapshot]);
   useEffect(() => {
-    const listener = listenForBoardInvalidation(refresh);
-    window.addEventListener("focus", refresh);
+    const listener = fixtureSnapshot ? null : listenForBoardInvalidation(refresh);
+    if (!fixtureSnapshot) window.addEventListener("focus", refresh);
     return () => {
       cancelDrag.current?.();
       if (timeout.current !== null) clearTimeout(timeout.current);
       window.removeEventListener("focus", refresh);
-      void listener.then(stop => stop()).catch(() => {});
+      if (listener) void listener.then(stop => stop()).catch(() => {});
     };
-  }, []);
+  }, [fixtureSnapshot]);
   useEffect(() => {
     if (mode !== "matrix") restoreMatrixFocus();
   }, [mode]);
@@ -169,7 +171,7 @@ function MatrixWorkspace({ board, tasks, onEdit, dayMinutes, weekMinutes, storag
     // The user's choice is accepted now, not at the end of the animation.
     // Leaving the workspace during the departing card must not lose the draft.
     choicePending.current = true;
-    persistPlan(storageKey, next);
+    if (!fixtureSnapshot) persistPlan(storageKey, next);
     setPlan(next);
     const advance = () => {
       timeout.current = null;
@@ -199,7 +201,7 @@ function MatrixWorkspace({ board, tasks, onEdit, dayMinutes, weekMinutes, storag
   }
 
   async function commit(undo: boolean) {
-    if (lock.current || disabled || !snapshot || (undo ? !snapshot.undo : !plan || !applying.length || unavailable)) return;
+    if (fixtureSnapshot || lock.current || disabled || !snapshot || (undo ? !snapshot.undo : !plan || !applying.length || unavailable)) return;
     ++serial.current;
     lock.current = true;
     setBusy(true);
@@ -344,7 +346,7 @@ function MatrixWorkspace({ board, tasks, onEdit, dayMinutes, weekMinutes, storag
           onChange={event => setUnsortedOnly(event.target.value === "unsorted")}>
           <option value="unsorted">Unsorted only</option><option value="all">All visible tasks</option>
         </select>}
-        <button ref={opener} type="button" disabled={disabled || (!plan?.queue.length && !queue.length)} onClick={() => {
+        <button ref={opener} type="button" className="matrix-primary" disabled={disabled || (!plan?.queue.length && !queue.length)} onClick={() => {
           if (!snapshot) return;
           if (!plan?.queue.length) setPlan({ ...(plan ?? newPlan(snapshot.version)), queue, index: 0 });
           setMode(plan?.queue.length && plan.index >= plan.queue.length ? "review" : "quick");
@@ -409,7 +411,7 @@ function MatrixWorkspace({ board, tasks, onEdit, dayMinutes, weekMinutes, storag
         </article>;
       })}
       <div className="matrix-bar">
-        <button type="button" disabled={disabled || !applying.length || unavailable} onClick={() => void commit(false)}>
+        <button type="button" className="matrix-primary" disabled={disabled || !applying.length || unavailable} onClick={() => void commit(false)}>
           Apply ({applying.length})</button>
         {choices.size > applying.length && <span>{choices.size - applying.length} skipped</span>}
       </div>

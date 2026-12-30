@@ -829,7 +829,7 @@ Do **not** analyze/fix findings opportunistically while the capture campaign is 
 
 ### User-directed visual revision
 
-- [ ] Complete [R1–R6](docs/m11-windows/VISUAL-REFINEMENT.md); R1 source implemented, R2–R5 partial in parallel (common workspace, shell/Home, wide Board, Search/Settings, Reports, Main Notes/subtasks/overlays, Today Habits visual fixtures PASS in 52853574213, fast-source 121/122 due to stale CDP routing assertion; corrected assertion and added actual Board filter appearance and interaction fixtures, new exact-head CI pending; Calendar/Matrix source changes recorded, actual screenshots outstanding), R6 pending, revised verification 0/6. Do not repeat unaffected functional audits. No physical launch of the historical artifact.
+- [ ] Complete [R1–R6](docs/m11-windows/VISUAL-REFINEMENT.md); R1 source implemented, R2–R5 partial in parallel (CI 52860626538 exact 9c47d40 fast-source 122/122 and visual 27/27 PASS; Board filter actual screenshots reviewed, vertical clipping fixed; actual Calendar Day/Week and Matrix/Review fixtures and planning toolbar/grid refinements added, new exact-head CI pending; Routines and remaining shared typography/motion review outstanding), R6 pending, revised verification 0/6. Do not repeat unaffected functional audits. No physical launch of the historical artifact.
 
 ### M11 shared requirements across the five stages
 

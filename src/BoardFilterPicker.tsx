@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from "react";
 import { Popover } from "./overlayPrimitives";
 import { filterCount, filterGroups, groups, toggleFilter, type BoardFilters } from "./boardFilters";
 import type { Tag } from "./tagDraft";
@@ -11,8 +12,38 @@ export function BoardFilterPicker({ filters, tags, counts, matches, total, chang
   change: (next: BoardFilters) => void;
 }) {
   const active = filterCount(filters);
+  const root = useRef<HTMLDivElement>(null);
   const tagIds = [...new Set([...tags.keys(), ...(filters.Tags ?? [])])];
-  return <div className="board-filters">
+  // The actual Main scrollport can be much shorter than the window (including
+  // a narrow shell). Bound the menu to it, not to the browser viewport.
+  useLayoutEffect(() => {
+    const element = root.current;
+    const main = element?.closest("main");
+    const anchor = element?.closest(".list-board__identity");
+    if (!element || !main || !anchor) return;
+    const measure = () => {
+      const bounds = main.getBoundingClientRect();
+      const row = anchor.getBoundingClientRect();
+      // Leave space for the existing 8px overlay gap and a 4px inset.
+      const below = Math.max(0, Math.floor(bounds.top + main.clientTop + main.clientHeight - row.bottom - 12));
+      const above = Math.max(0, Math.floor(row.top - bounds.top - main.clientTop - 12));
+      const flip = below < 144 && above > below;
+      element.dataset.filterPlacement = flip ? "above" : "below";
+      element.style.setProperty("--board-filter-available-height", (flip ? above : below) + "px");
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(main);
+    observer.observe(anchor);
+    main.addEventListener("scroll", measure, { passive: true });
+    window.addEventListener("resize", measure);
+    return () => {
+      observer.disconnect();
+      main.removeEventListener("scroll", measure);
+      window.removeEventListener("resize", measure);
+    };
+  }, []);
+  return <div className="board-filters" ref={root}>
     <Popover triggerLabel={`Filters, ${active} active`} ariaLabel="Filter tasks"
       trigger={<><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" stroke="currentColor"
         fill="none" strokeWidth="1.5"><path d="M1 3h14M3 8h10M6 13h4" /></svg>Filters{active > 0 && <b>{active}</b>}</>}>

@@ -127,3 +127,28 @@
 .matrix-view .matrix-card:hover,
 .matrix-view .matrix-card:focus-within { border-color: var(--color-border-strong); }
 .matrix-view .matrix-card[data-staged] { border-color: var(--tone); }
+
+/* Fit the five areas in the medium Main content width; on smaller screens
+   retain the existing internal scroll surface instead of shrinking cards
+   below a usable width. Do not change drag/quick-depart animation ownership. */
+@container (min-width: 36rem) and (max-width: 46rem) {
+  .matrix-grid { grid-template-columns: minmax(10rem, .75fr) repeat(2, minmax(12rem, 1fr)); }
+  .matrix-grid[data-fold] { grid-template-columns: 3rem repeat(2, minmax(12rem, 1fr)); }
+}
+.matrix-view .matrix-primary,
+.matrix-view .matrix-primary:hover:not(:disabled) {
+  color: var(--color-accent-on-solid);
+  background: var(--color-accent-solid);
+  border-color: var(--color-accent-solid);
+}
+.matrix-area > header {
+  font-size: var(--font-size-metadata);
+  font-variant-numeric: tabular-nums;
+}
+.matrix-view .matrix-title {
+  font-size: var(--font-size-task-title);
+  line-height: var(--line-height-task-title);
+}
+.matrix-view .matrix-details {
+  font-variant-numeric: tabular-nums;
+}

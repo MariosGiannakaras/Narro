@@ -81,3 +81,13 @@ if (
 }
 
 console.log("Visual fixture harness contract checks passed.");
+
+requireText(source, "function calendarGeometry()", "actual Calendar interactions and block geometry");
+requireText(source, "function matrixGeometry()", "actual Matrix stage/review/discard behavior");
+requireText(source, "fixture={calendarFixtures[mode]}", "deterministic real Calendar read-only data");
+requireText(source, "fixtureSnapshot={matrixFixtureSnapshot}", "deterministic real Matrix read-only data");
+for (const name of ["calendar-day", "calendar-week", "matrix", "matrix-review"]) requireText(capture, '"' + name + '"', "planning visual fixture");
+requireText(validator, "rendered Calendar", "Calendar actual contract validation");
+requireText(validator, "rendered Matrix", "Matrix actual contract validation");
+requireText(read("src/useCalendarData.ts"), "if (fixture || lock.current || readError) return false;", "Calendar fixture cannot invoke native writes");
+requireText(read("src/MatrixView.tsx"), "if (fixtureSnapshot || lock.current || disabled", "Matrix fixture cannot invoke native writes");

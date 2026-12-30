@@ -226,7 +226,11 @@ try {
             "task-card-states",
             "task-recurring-menu",
             "habits",
-            "board-filters"
+            "board-filters",
+            "calendar-day",
+            "calendar-week",
+            "matrix",
+            "matrix-review"
         )
 
         foreach ($fixture in $fixtures) {

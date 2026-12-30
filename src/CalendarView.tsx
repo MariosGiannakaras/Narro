@@ -3,7 +3,8 @@ import type { ListBoardSnapshot, ListBoardTask } from "./listBoardApi";
 import type { CalendarAction, CalendarBlock } from "./calendarApi";
 import { CalendarGrid } from "./CalendarGrid";
 import { calendarClock, initialDuration, shiftDay, viewDays, type CalendarMode } from "./calendarLayout";
-import { useCalendarData, type Request } from "./useCalendarData";
+import { useCalendarData, type CalendarReadFixture, type Request } from "./useCalendarData";
+import { ActionIcon } from "./ActionIcon";
 import { useCalendarDrag } from "./useCalendarDrag";
 import { formatInvokeError } from "./diagnosticApi";
 import "./calendarView.css";
@@ -17,6 +18,7 @@ type Props = {
   onEdit: (task: ListBoardTask) => void;
   onStart: (task: ListBoardTask) => Promise<void>;
   onWeekStartChange: (day: number) => Promise<void>;
+  fixture?: CalendarReadFixture & { now: number; mode: CalendarMode };
 };
 type Placement = Extract<CalendarAction, { kind: "create" | "move" | "add" }>;
 type Draft = Omit<Request, "action"> & { action: Placement };
@@ -27,11 +29,11 @@ function savedMode(): CalendarMode {
 }
 
 export type CalendarCapacity = { weekdays: boolean; working: boolean; from: string; to: string };
-export function CalendarView({ board, tasks, filtersActive, onEdit, onStart, onWeekStartChange, capacity, setCapacity }: Props) {
-  const [mode, setMode] = useState(savedMode);
+export function CalendarView({ board, tasks, filtersActive, onEdit, onStart, onWeekStartChange, capacity, setCapacity, fixture }: Props) {
+  const [mode, setMode] = useState(() => fixture?.mode ?? savedMode());
   const zone = board.displayTimezone;
   const clock = useMemo(() => calendarClock(zone), [zone]);
-  const [now, setNow] = useState(Date.now);
+  const [now, setNow] = useState(() => fixture?.now ?? Date.now());
   const [cursor, setCursor] = useState(() => board.displayToday ?? clock.local(now).day);
   const { weekdays, working, from, to } = capacity;
   const [completed, setCompleted] = useState(false);
@@ -47,7 +49,7 @@ export function CalendarView({ board, tasks, filtersActive, onEdit, onStart, onW
   const starts = board.weekStartsOn ?? 1;
   const days = useMemo(() => viewDays(cursor, mode, starts, weekdays), [cursor, mode, starts, weekdays]);
   const ranges = useMemo(() => days.map(clock.range), [days, clock]);
-  const data = useCalendarData(board, days[0], days[days.length - 1]);
+  const data = useCalendarData(board, days[0], days[days.length - 1], fixture);
   const { snapshot, overlap, save, undo } = data;
   const disabled = !snapshot || data.busy || !!data.readError || !!overlap;
   const visible = new Map(tasks.filter(t => completed || !t.completedAt).map(t => [t.id, t]));
@@ -59,15 +61,16 @@ export function CalendarView({ board, tasks, filtersActive, onEdit, onStart, onW
       : !!e.parentTaskId && visible.has(e.parentTaskId)));
   const hours = working && from && to && from < to ? { from, to } : null;
   useEffect(() => {
-    const tick = window.setInterval(() => setNow(Date.now()), 30000);
+    const tick = fixture ? undefined : window.setInterval(() => setNow(Date.now()), 30000);
     const media = window.matchMedia("(max-width: 1050px)");
     const narrow = () => { if (media.matches) setOpen(false); };
     media.addEventListener("change", narrow);
     return () => { clearInterval(tick); media.removeEventListener("change", narrow); };
-  }, []);
+  }, [fixture]);
   useEffect(() => {
+    if (fixture) return;
     try { localStorage.setItem("narro.calendar.view", mode); } catch { /* session-only */ }
-  }, [mode]);
+  }, [mode, fixture]);
   // React re-enables the trigger in the commit that removes the form.
   useLayoutEffect(() => {
     const dismissed = hadOverlap.current && !overlap;
@@ -137,13 +140,15 @@ export function CalendarView({ board, tasks, filtersActive, onEdit, onStart, onW
     }}>
     <div className="calendar-bar">
       <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>Unscheduled</button>
-      <button type="button" aria-label="Previous period" onClick={() => step(-1)}>‹</button>
-      <button type="button" onClick={() => setCursor(clock.local(Date.now()).day)}>Today</button>
-      <button type="button" aria-label="Next period" onClick={() => step(1)}>›</button>
+      <button type="button" className="calendar-period-icon" aria-label="Previous period" onClick={() => step(-1)}><ActionIcon name="chevron-left" /></button>
+      <button type="button" onClick={() => setCursor(clock.local(fixture?.now ?? Date.now()).day)}>Today</button>
+      <button type="button" className="calendar-period-icon" aria-label="Next period" onClick={() => step(1)}><ActionIcon name="chevron-right" /></button>
       <input type="date" aria-label="Calendar date" value={cursor} min="0002-01-01" max="9998-12-31"
         onChange={e => { if (e.target.value && e.target.validity.valid) setCursor(e.target.value); }} />
-      {modes.map(m => <button key={m} type="button" aria-pressed={mode === m} onClick={() => setMode(m)}>{m}</button>)}
-      <button type="button" disabled={disabled || !!draft} onClick={() => create()}>+ Task</button>
+      <div className="calendar-mode-switch" role="group" aria-label="Calendar period">
+        {modes.map(m => <button key={m} type="button" aria-pressed={mode === m} onClick={() => setMode(m)}>{m}</button>)}
+      </div>
+      <button type="button" className="calendar-primary" disabled={disabled || !!draft} onClick={() => create()}>+ Task</button>
       <details><summary>Options</summary>
         <div className="calendar-options">
           <label>First day <select value={starts} onChange={e => void onWeekStartChange(Number(e.target.value)).catch(report)}>
@@ -187,7 +192,7 @@ export function CalendarView({ board, tasks, filtersActive, onEdit, onStart, onW
         <button type="button" disabled={disabled || !snapshot || (action.kind === "move" && !currentBlock)}
           onClick={() => snapshot && setDraft({ ...draft, version: snapshot.version, zone })}>Use current calendar</button>
       </span>}
-      <button ref={saveButton} disabled={disabled || draft.version !== snapshot?.version} type="submit">Save</button>
+      <button ref={saveButton} className="calendar-primary" disabled={disabled || draft.version !== snapshot?.version} type="submit">Save</button>
       {currentBlock && selected && <>
         <button type="button" disabled={disabled} onClick={() => setDraft({ ...draft, action: { kind:"add",
           taskId:selected.id, updatedAt:selected.updatedAt!, day:action.day, time:action.time,

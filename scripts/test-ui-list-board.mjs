@@ -205,3 +205,7 @@ requireText(fixtures, "function boardFilterGeometry()", "production Board filter
 requireText(fixtures, "sameGroup, crossGroup, cleared, escapeRestored", "OR/AND, reset and keyboard behavior");
 requireText(validator, '"escapeRestored", "finalActive", "surface", "contained", "scrollable"', "strict actual rendered filter acceptance");
 requireText(css, ".board-filters label:has(input:checked)", "stable selected filter row feedback");
+
+requireText(css, "--board-filter-available-height", "filter panel scrollport height bound");
+requireText(fixtures, "rect.bottom <= main.bottom + 1", "actual filter vertical containment");
+requireText(fixtures, "last.bottom <= rect.bottom + 1", "last filter group reachable by panel scroll");

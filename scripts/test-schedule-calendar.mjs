@@ -214,7 +214,7 @@ function matrixChoiceRegression(makeHandlers) {
       memory, sessionStorage, storageKey, plan, newPlan, choose, choicePending, timeout,
       rows: new Map([["a", { taskId:"a", updatedAt:"r1", active:false }]]),
       visible: new Map([["a", {}]]), snapshot: { version:"v1" },
-      lock: { current:false }, disabled:false, mode:"quick",
+      fixtureSnapshot: undefined, lock: { current:false }, disabled:false, mode:"quick",
       setError() {}, setStatus() {}, setPlan: value => { nextPlan = value; },
       setDeparting: value => { departing = value; },
       setMode: value => { modeAfter = value; },

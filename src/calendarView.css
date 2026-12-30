@@ -88,3 +88,56 @@
   outline: 2px solid var(--color-focus-ring);
   outline-offset: -2px;
 }
+
+/* Main planning toolbar: semantic solid primary action and neutral period
+   selection; actual temporal, drag and overlapping-block geometry unchanged. */
+.calendar-view .calendar-mode-switch {
+  display: inline-flex;
+  gap: var(--space-1);
+  padding: var(--space-1);
+  border-radius: var(--radius-control);
+  background: var(--workspace-lane);
+}
+.calendar-view .calendar-mode-switch button {
+  background: transparent;
+  border-color: transparent;
+  color: var(--color-text-secondary);
+}
+.calendar-view .calendar-mode-switch button[aria-pressed="true"] {
+  background: var(--workspace-card);
+  color: var(--color-text-primary);
+  box-shadow: var(--workspace-shadow);
+}
+.calendar-view .calendar-primary,
+.calendar-view .calendar-primary:hover:not(:disabled) {
+  color: var(--color-accent-on-solid);
+  background: var(--color-accent-solid);
+  border-color: var(--color-accent-solid);
+}
+.calendar-view .calendar-period-icon {
+  display: inline-grid;
+  place-items: center;
+  min-width: 2rem;
+  min-height: 2rem;
+}
+.calendar-view .calendar-options {
+  background: var(--workspace-card);
+  border-color: var(--workspace-edge);
+}
+.calendar-body > aside {
+  background: var(--workspace-lane);
+  border: 1px solid var(--workspace-edge);
+}
+.calendar-body > aside h3 {
+  font-size: var(--font-size-metadata);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text-secondary);
+}
+.calendar-view :is(button,input,select,summary):focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: -2px;
+}
+@media (forced-colors: active) {
+  .calendar-view .calendar-mode-switch button[aria-pressed="true"] { border-color: Highlight; }
+  .calendar-body > aside { border-color: CanvasText; }
+}

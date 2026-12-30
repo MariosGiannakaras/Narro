@@ -7,10 +7,12 @@ import type { ListBoardSnapshot } from "./listBoardApi";
 
 export type Request = { action: CalendarAction; version: string; zone: string };
 
-export function useCalendarData(board: ListBoardSnapshot, start: string, end: string) {
+export type CalendarReadFixture = { snapshot: CalendarSnapshot; overlays: CalendarOverlay[] };
+
+export function useCalendarData(board: ListBoardSnapshot, start: string, end: string, fixture?: CalendarReadFixture) {
   const zone = board.displayTimezone;
-  const [snapshot, setSnapshot] = useState<CalendarSnapshot | null>(null);
-  const [overlays, setOverlays] = useState<CalendarOverlay[]>([]);
+  const [snapshot, setSnapshot] = useState<CalendarSnapshot | null>(fixture?.snapshot ?? null);
+  const [overlays, setOverlays] = useState<CalendarOverlay[]>(fixture?.overlays ?? []);
   const [readError, setReadError] = useState("");
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
@@ -25,15 +27,18 @@ export function useCalendarData(board: ListBoardSnapshot, start: string, end: st
   owner.current = zone;
 
   useEffect(() => {
+    if (fixture) return;
     setSnapshot(null);
     setUndo(null);
     setOverlap(null);
     setStatus("");
-  }, [zone]);
+  }, [zone, fixture]);
   useEffect(() => {
+    if (fixture) return;
     setOverlays([]);
-  }, [zone, start, end]);
+  }, [zone, start, end, fixture]);
   useEffect(() => {
+    if (fixture) return;
     const request = ++serial.current;
     if (lock.current) return;
     void Promise.all([getCalendar(zone), listCalendarOverlays(start, end, zone)])
@@ -47,18 +52,19 @@ export function useCalendarData(board: ListBoardSnapshot, start: string, end: st
         if (serial.current === request) setReadError(formatInvokeError(failure));
       });
     return () => { ++serial.current; };
-  }, [board, start, end, retry, zone]);
+  }, [board, start, end, retry, zone, fixture]);
   useEffect(() => {
+    if (fixture) return;
     const listener = listenForBoardInvalidation(refresh);
     window.addEventListener("focus", refresh);
     return () => {
       window.removeEventListener("focus", refresh);
       void listener.then(stop => stop()).catch(() => {});
     };
-  }, []);
+  }, [fixture]);
 
   async function save(request: Request, allowOverlap = false) {
-    if (lock.current || readError) return false;
+    if (fixture || lock.current || readError) return false;
     if (request.zone !== owner.current || request.version !== snapshot?.version) {
       setError("Calendar changed. Review the current blocks before continuing.");
       return false;

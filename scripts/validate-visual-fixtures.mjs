@@ -402,6 +402,40 @@ for (const theme of themes) {
     invariant(filtered.filters?.[check] === true, `${filterLabel} actual filter ${check} failed: ${JSON.stringify(filtered.filters)}`);
   }
 
+  for (const mode of ["day", "week"]) {
+    const label = `calendar-${mode}-${theme}`;
+    validatePng(path.join(outputDirectory, label + ".png"), label);
+    const { dom, contract } = readVisualContract(path.join(outputDirectory, label + ".html"), label);
+    invariant(contract.fixture === "calendar-" + mode && dom.includes('class="calendar-view"'), `${label} real Calendar identity missing`);
+    validateShellContract(contract, label, theme);
+    for (const check of ["initial", "next", "today", "month", "day", "week", "actualVisible", "actualHidden", "habit",
+      "createOpen", "escapeRestored", "primary", "internalScroll", "contained"]) {
+      invariant(contract.calendar?.[check] === true, `${label} rendered Calendar ${check} failed: ${JSON.stringify(contract.calendar)}`);
+    }
+    const c = contract.calendar;
+    invariant(c.finalMode === (mode === "day" ? "Day" : "Week") && c.counts === (mode === "day" ? 1 : 7)
+      && c.blocks?.length === 2 && c.blocks.every(block => block.width > 0 && block.height > 0)
+      && c.blocks.find(block => block.id === "visual-block-review")?.height === 149
+      && c.blocks.find(block => block.id === "visual-block-client")?.height === 99,
+      `${label} final Calendar mode/temporal block geometry differs: ${JSON.stringify(c)}`);
+  }
+
+  for (const mode of ["matrix", "matrix-review"]) {
+    const label = `${mode}-${theme}`;
+    validatePng(path.join(outputDirectory, label + ".png"), label);
+    const { dom, contract } = readVisualContract(path.join(outputDirectory, label + ".html"), label);
+    invariant(contract.fixture === mode && dom.includes('class="matrix-view"'), `${label} real Matrix identity missing`);
+    validateShellContract(contract, label, theme);
+    for (const check of ["initial", "primary", "folded", "unfolded", "staged", "review", "clean", "gridContained", "contained"]) {
+      invariant(contract.matrix?.[check] === true, `${label} rendered Matrix ${check} failed: ${JSON.stringify(contract.matrix)}`);
+    }
+    const m = contract.matrix;
+    invariant(m.finalReview === (mode === "matrix-review") && (mode === "matrix-review"
+      ? m.cardCount === 0 && m.areas.length === 0
+      : m.cardCount === 6 && m.areas.length === 5 && m.areas.every(area => area.width > 0 && area.height > 0)),
+      `${label} final Matrix mode/area geometry differs: ${JSON.stringify(m)}`);
+  }
+
   validateListEditorFixture(theme, "create");
   validateListEditorFixture(theme, "edit");
   validateListBoardFixture(theme, false);

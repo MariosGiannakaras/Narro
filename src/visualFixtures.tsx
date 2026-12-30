@@ -1,4 +1,5 @@
 import { flushSync } from "react-dom";
+import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import "./App.css";
 import { AppShell } from "./AppShell";
@@ -8,6 +9,12 @@ import type { ListBoardSnapshot, ListBoardTask } from "./listBoardApi";
 import { ListEditorModal } from "./ListEditorModal";
 import { TaskCard, type TaskCardFixtureState } from "./TaskCard";
 import { TodayHabitsView } from "./Habits";
+import { CalendarView, type CalendarCapacity } from "./CalendarView";
+import { MatrixView } from "./MatrixView";
+import { boardInventory } from "./boardFilters";
+import type { CalendarReadFixture } from "./useCalendarData";
+import type { CalendarMode } from "./calendarLayout";
+import type { MatrixSnapshot, Priority } from "./matrixApi";
 import { newHabit, type Habit, type Period } from "./habitRules";
 import "./visualFixtures.css";
 
@@ -26,6 +33,10 @@ const fixture = requestedFixture === "app-shell"
   || requestedFixture === "task-recurring-menu"
   || requestedFixture === "habits"
   || requestedFixture === "board-filters"
+  || requestedFixture === "calendar-day"
+  || requestedFixture === "calendar-week"
+  || requestedFixture === "matrix"
+  || requestedFixture === "matrix-review"
   ? requestedFixture
   : "foundation";
 const wideBoard = fixture === "list-board-wide";
@@ -476,6 +487,60 @@ function HabitsFixture() {
   </section>} />;
 }
 
+const planningBoard: ListBoardSnapshot = {
+  ...listBoardFixtureSnapshot, displayToday: "2026-09-08", weekStartsOn: 1,
+};
+const planningTasks = boardInventory(planningBoard);
+const calendarFixtureReads: CalendarReadFixture = {
+  snapshot: {
+    version: "visual-calendar-v1", lists: [{ id: planningBoard.target.id!, title: "Work" }],
+    blocks: [
+      { id: "visual-block-review", taskId: planningBoard.today.tasks[0].id,
+        startMs: Date.parse("2026-09-08T05:00:00Z"), endMs: Date.parse("2026-09-08T06:30:00Z"),
+        day: "2026-09-08", time: "08:00", offset: "+03:00", minutes: 90 },
+      { id: "visual-block-client", taskId: planningBoard.today.tasks[1].id,
+        startMs: Date.parse("2026-09-08T06:30:00Z"), endMs: Date.parse("2026-09-08T07:30:00Z"),
+        day: "2026-09-08", time: "09:30", offset: "+03:00", minutes: 60 },
+    ],
+  },
+  overlays: [
+    { id: "visual-habit", kind: "habit", listId: planningBoard.target.id!, title: "Practice",
+      day: "2026-09-08", startMs: null, minute: null, durationMinutes: 10,
+      taskId: null, parentTaskId: null, completed: false, color: "#48d6c5" },
+    { id: "visual-actual", kind: "actual", listId: planningBoard.target.id!, title: "Project review",
+      day: "2026-09-08", startMs: Date.parse("2026-09-08T05:00:00Z"), minute: 480,
+      durationMinutes: 25, taskId: planningBoard.today.tasks[0].id, parentTaskId: null, completed: false, color: "#48d6c5" },
+  ],
+};
+const calendarFixtureNow = Date.parse("2026-09-08T05:30:00Z");
+const planningPriorities: (Priority | null)[] = [null, null, "asap", "week", "later", "backlog"];
+const matrixFixtureSnapshot: MatrixSnapshot = {
+  version: "visual-matrix-v1", undo: null,
+  rows: planningTasks.filter(task => !task.completedAt).map((task, index) => {
+    const lane = index < 2 ? "backlog" : index < 4 ? "this_week" : "today";
+    return { taskId: task.id, listId: task.listId, updatedAt: "2026-09-08T07:00:00Z",
+      priority: planningPriorities[index], manualLane: lane, effectiveLane: lane,
+      active: false, protectedLane: index === 4 };
+  }),
+};
+const ignorePlanningWrite = async () => { throw new Error("Read-only visual fixture cannot perform native writes."); };
+const calendarFixtures = {
+  Day: { ...calendarFixtureReads, now: calendarFixtureNow, mode: "Day" as const },
+  Week: { ...calendarFixtureReads, now: calendarFixtureNow, mode: "Week" as const },
+};
+
+function CalendarPlanningFixture({ mode }: { mode: Extract<CalendarMode, "Day" | "Week"> }) {
+  const [capacity, setCapacity] = useState<CalendarCapacity>({ weekdays: false, working: true, from: "08:00", to: "17:00" });
+  return <AppShell fixtureMode homeContent={<CalendarView board={planningBoard} tasks={planningTasks}
+    filtersActive={false} capacity={capacity} setCapacity={setCapacity} onEdit={fixtureAction}
+    onStart={ignorePlanningWrite} onWeekStartChange={ignorePlanningWrite} fixture={calendarFixtures[mode]} />} />;
+}
+
+function MatrixPlanningFixture() {
+  return <AppShell fixtureMode homeContent={<MatrixView board={planningBoard} tasks={planningTasks}
+    dayMinutes={480} weekMinutes={2400} onEdit={fixtureAction} fixtureSnapshot={matrixFixtureSnapshot} />} />;
+}
+
 function VisualFixtureSurface() {
   if (fixture === "app-shell") {
     return <AppShell fixtureMode homeContent={<ShellPlaceholderFixture />} />;
@@ -517,6 +582,8 @@ function VisualFixtureSurface() {
   if (fixture === "task-recurring-menu") return <RecurringParentMenuFixture />;
   if (fixture === "habits") return <HabitsFixture />;
   if (fixture === "board-filters") return <ListBoardFixture aggregate={false} showFilters />;
+  if (fixture === "calendar-day" || fixture === "calendar-week") return <CalendarPlanningFixture mode={fixture === "calendar-day" ? "Day" : "Week"} />;
+  if (fixture === "matrix" || fixture === "matrix-review") return <MatrixPlanningFixture />;
   return <FoundationFixtureSurface />;
 }
 
@@ -596,10 +663,121 @@ function boardFilterGeometry() {
   reference.remove();
   const rect = panel.getBoundingClientRect();
   const main = panel.closest("main")!.getBoundingClientRect();
+  panel.scrollTop = panel.scrollHeight;
+  const last = panel.querySelector("fieldset:last-child")!.getBoundingClientRect();
+  const bottomReachable = panel.scrollTop > 0 && last.bottom <= rect.bottom + 1;
+  panel.scrollTop = 0;
   return { initial, one, sameGroup, crossGroup, cleared, escapeRestored, finalActive, surface,
     contained: panel.scrollWidth <= panel.clientWidth + 1 && rect.left >= main.left - 1
-      && rect.right <= main.right + 1 && rect.width > 0 && rect.height > 0,
-    scrollable: panel.scrollHeight > panel.clientHeight };
+      && rect.right <= main.right + 1 && rect.top >= main.top - 1 && rect.bottom <= main.bottom + 1
+      && rect.width > 0 && rect.height > 0,
+    scrollable: panel.scrollHeight > panel.clientHeight && bottomReachable };
+}
+
+function semanticPrimary(button: HTMLButtonElement) {
+  const reference = document.createElement("span");
+  reference.style.cssText = "position:absolute;visibility:hidden;background:var(--color-accent-solid);color:var(--color-accent-on-solid);";
+  document.body.append(reference);
+  const style = getComputedStyle(button), expected = getComputedStyle(reference);
+  const matches = style.backgroundColor === expected.backgroundColor && style.color === expected.color;
+  reference.remove();
+  return matches;
+}
+
+function calendarGeometry() {
+  const root = document.querySelector<HTMLElement>(".calendar-view")!;
+  const date = root.querySelector<HTMLInputElement>('[aria-label="Calendar date"]')!;
+  const period = root.querySelector<HTMLElement>(".calendar-mode-switch")!;
+  const button = (label: string) => Array.from(root.querySelectorAll<HTMLButtonElement>("button"))
+    .find(el => el.textContent === label)!;
+  const click = (el: HTMLElement) => flushSync(() => el.click());
+  const grid = () => root.querySelector<HTMLElement>(".calendar-grid")!;
+  const mode = () => grid().dataset.mode;
+  const initialMode = fixture === "calendar-day" ? "Day" : "Week";
+  const initial = date.value === planningBoard.displayToday && mode() === initialMode
+    && period.querySelector('[aria-pressed="true"]')?.textContent === initialMode;
+  click(root.querySelector<HTMLButtonElement>('[aria-label="Next period"]')!);
+  const next = date.value === (initialMode === "Day" ? "2026-09-09" : "2026-09-15");
+  click(button("Today"));
+  const today = date.value === planningBoard.displayToday;
+  click(button("Month"));
+  const month = mode() === "Month" && root.querySelectorAll(".calendar-month-cell").length === 42;
+  click(button("Day"));
+  const day = mode() === "Day" && root.querySelectorAll("[data-calendar-day]").length === 1;
+  click(button("Week"));
+  const week = mode() === "Week" && root.querySelectorAll("[data-calendar-day]").length === 7;
+  click(button(initialMode));
+  const options = root.querySelector<HTMLDetailsElement>(".calendar-bar details")!;
+  const summary = options.querySelector("summary")!;
+  click(summary);
+  const actual = Array.from(options.querySelectorAll("label")).find(label => label.textContent?.includes("Actual sessions"))!.querySelector("input")!;
+  click(actual);
+  const actualVisible = options.open && !!root.querySelector('[data-kind="actual"]');
+  click(actual);
+  const actualHidden = !root.querySelector('[data-kind="actual"]');
+  click(summary);
+  const habit = !!root.querySelector('[data-kind="habit"]');
+  // Exercise actual add form and Escape; no save or native API call.
+  const primary = button("+ Task");
+  primary.focus();
+  click(primary);
+  const draft = root.querySelector<HTMLInputElement>('input[aria-label="Task title"]')!;
+  const createOpen = !!draft && document.activeElement === draft;
+  flushSync(() => draft.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })));
+  const escapeRestored = !root.querySelector("form") && document.activeElement === primary;
+  const scroll = root.querySelector<HTMLElement>(".calendar-scroll")!;
+  const main = root.closest("main")!.getBoundingClientRect();
+  const viewport = scroll.getBoundingClientRect();
+  const blocks = Array.from(root.querySelectorAll<HTMLElement>("[data-calendar-block]")).map(block => ({
+    id: block.dataset.calendarBlock, height: Math.round(block.getBoundingClientRect().height),
+    width: Math.round(block.getBoundingClientRect().width),
+  }));
+  const counts = root.querySelectorAll("[data-calendar-day]").length;
+  return { initial, next, today, month, day, week, actualVisible, actualHidden, habit, createOpen, escapeRestored,
+    primary: semanticPrimary(primary), blocks, counts,
+    finalMode: mode(), scrollWidth: scroll.scrollWidth, clientWidth: scroll.clientWidth,
+    internalScroll: scroll.scrollHeight > scroll.clientHeight && (initialMode === "Day" || scroll.scrollWidth > scroll.clientWidth),
+    contained: viewport.left >= main.left - 1 && viewport.right <= main.right + 1 && viewport.width > 0 && viewport.height > 0 };
+}
+
+function matrixGeometry() {
+  const root = document.querySelector<HTMLElement>(".matrix-view")!;
+  const button = (label: string) => Array.from(root.querySelectorAll<HTMLButtonElement>("button"))
+    .find(el => el.textContent === label)!;
+  const click = (el: HTMLElement) => flushSync(() => el.click());
+  const grid = () => root.querySelector<HTMLElement>(".matrix-grid")!;
+  const initial = root.querySelectorAll("[data-matrix-area]").length === 5 && root.querySelectorAll(".matrix-card").length === 6;
+  const primary = semanticPrimary(button("Quick Prioritize"));
+  const fold = root.querySelector<HTMLButtonElement>('[data-matrix-area="unsorted"] button[aria-expanded]')!;
+  click(fold);
+  const folded = grid().dataset.fold === "true" && fold.getAttribute("aria-expanded") === "false"
+    && root.querySelectorAll('[data-matrix-area="unsorted"] .matrix-card').length === 0;
+  click(fold);
+  const unfolded = !grid().hasAttribute("data-fold") && root.querySelectorAll('[data-matrix-area="unsorted"] .matrix-card').length === 2;
+  const select = root.querySelector<HTMLSelectElement>('[data-matrix-area="unsorted"] select')!;
+  const taskTitle = select.getAttribute("aria-label")!.replace("Priority for ", "");
+  flushSync(() => { select.value = "asap"; select.dispatchEvent(new Event("change", { bubbles: true })); });
+  const staged = Array.from(root.querySelectorAll('[data-matrix-area="asap"] .matrix-card[data-staged="true"]'))
+    .some(card => card.querySelector(".matrix-title")?.textContent === taskTitle);
+  click(button("Review (1)"));
+  const review = root.querySelector(".matrix-review")?.textContent?.includes(taskTitle) === true
+    && button("Apply (1)").disabled === false && semanticPrimary(button("Apply (1)"));
+  if (fixture !== "matrix-review") {
+    click(button("Back to Matrix"));
+    click(button("Discard draft"));
+  }
+  const clean = fixture === "matrix-review" || root.querySelectorAll(".matrix-card[data-staged]").length === 0;
+  const main = root.closest("main")!.getBoundingClientRect();
+  const rect = root.getBoundingClientRect();
+  const areas = Array.from(root.querySelectorAll<HTMLElement>("[data-matrix-area]")).map(area => ({
+    key: area.dataset.matrixArea, width: Math.round(area.getBoundingClientRect().width),
+    height: Math.round(area.getBoundingClientRect().height),
+  }));
+  return { initial, primary, folded, unfolded, staged, review, clean,
+    finalReview: !!root.querySelector(".matrix-review"), areas,
+    gridContained: fixture === "matrix-review" || grid().scrollWidth <= grid().clientWidth + 1,
+    contained: rect.left >= main.left - 1 && rect.right <= main.right + 1 && rect.width > 0,
+    cardCount: root.querySelectorAll(".matrix-card").length };
 }
 
 function habitsGeometry() {
@@ -937,7 +1115,11 @@ const visualContract = fixture === "app-shell"
                   parentCard: readVisualNode('[data-task-recurring-menu-fixture="true"] .list-board-task', ["width", "height", "borderRadius"]),
                   menu: readVisualNode('[data-task-recurring-menu-fixture="true"] .overlay-menu[data-open="true"]', ["width", "height", "borderRadius"]),
                 }
-              : fixture === "board-filters" ? {
+              : fixture === "calendar-day" || fixture === "calendar-week" ? {
+                fixture, theme, viewport: captureViewport, ...shellContract(), calendar: calendarGeometry(),
+              } : fixture === "matrix" || fixture === "matrix-review" ? {
+                fixture, theme, viewport: captureViewport, ...shellContract(), matrix: matrixGeometry(),
+              } : fixture === "board-filters" ? {
                 fixture, theme, viewport: captureViewport, ...shellContract(), filters: boardFilterGeometry(),
               } : fixture === "habits" ? {
                 fixture, theme, viewport: captureViewport, ...shellContract(), habits: habitsGeometry(),

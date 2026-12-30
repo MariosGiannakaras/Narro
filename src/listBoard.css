@@ -1613,10 +1613,15 @@
 .board-filters .overlay-popover {
   left: 0;
   width: min(320px, calc(100vw - 5rem));
-  max-height: min(60vh, 32rem);
+  max-height: min(60vh, 32rem, var(--board-filter-available-height, 60vh));
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 0 var(--space-3) var(--space-2);
+}
+.board-filters[data-filter-placement="above"] .overlay-popover {
+  inset-block-start: auto;
+  inset-block-end: calc(100% + var(--space-2));
+  transform-origin: bottom left;
 }
 .board-filters__heading {
   position: sticky;
