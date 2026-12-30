@@ -40,15 +40,28 @@ for (const state of ["enabled", "removed", "disabled", "left-calendar"]) {
   const body = {}, outside = {}, doc = { body, activeElement:body };
   let disabled = true, layout;
   const opener = { focus() { if (!disabled) doc.activeElement = opener; } };
-  const root = { contains: node => node === opener && state !== "removed", focus() { doc.activeElement = root; } };
+  const cancel = { focus() { doc.activeElement = cancel; } };
+  const save = { focus() { doc.activeElement = save; } };
+  const root = { contains: node => node === cancel || node === save || (node === opener && state !== "removed"),
+    focus() { doc.activeElement = root; } };
   const context = { document:doc, trigger:{ current:opener }, calendar:{ current:root }, draft:{},
+    overlap:null, hadOverlap:{ current:false }, overlapCancel:{ current:cancel }, saveButton:{ current:save },
     setDraft: next => { context.draft = next; }, useLayoutEffect: fn => { layout = fn; } };
   const close = runInNewContext(callbacks + "\nclose", context);
   layout();
-  close();
-  assert.equal(doc.activeElement, body);
-  disabled = state === "disabled";
   if (state === "left-calendar") doc.activeElement = outside;
+  context.overlap = {};
+  layout();
+  assert.equal(doc.activeElement, state === "left-calendar" ? outside : cancel);
+  context.overlap = null;
+  if (doc.activeElement === cancel) doc.activeElement = body;
+  layout();
+  assert.equal(doc.activeElement, state === "left-calendar" ? outside : save);
+  assert.equal(context.trigger.current, opener);
+  close();
+  assert.equal(doc.activeElement, state === "left-calendar" ? outside : save);
+  disabled = state === "disabled";
+  if (doc.activeElement === save) doc.activeElement = body;
   layout();
   assert.equal(doc.activeElement, state === "enabled" ? opener : state === "left-calendar" ? outside : root);
   assert.equal(context.trigger.current, null);

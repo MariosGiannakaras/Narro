@@ -41,6 +41,9 @@ export function CalendarView({ board, tasks, filtersActive, onEdit, onStart, onW
   const [draft, setDraft] = useState<Draft | null>(null);
   const trigger = useRef<HTMLElement | null>(null);
   const calendar = useRef<HTMLElement | null>(null);
+  const overlapCancel = useRef<HTMLButtonElement | null>(null);
+  const saveButton = useRef<HTMLButtonElement | null>(null);
+  const hadOverlap = useRef(false);
   const starts = board.weekStartsOn ?? 1;
   const days = useMemo(() => viewDays(cursor, mode, starts, weekdays), [cursor, mode, starts, weekdays]);
   const ranges = useMemo(() => days.map(clock.range), [days, clock]);
@@ -67,14 +70,19 @@ export function CalendarView({ board, tasks, filtersActive, onEdit, onStart, onW
   }, [mode]);
   // React re-enables the trigger in the commit that removes the form.
   useLayoutEffect(() => {
-    if (draft || !trigger.current) return;
-    const target = trigger.current;
-    trigger.current = null;
+    const dismissed = hadOverlap.current && !overlap;
+    hadOverlap.current = !!overlap;
+    if (!overlap && !dismissed && (draft || !trigger.current)) return;
+    const target = overlap ? overlapCancel.current : draft ? saveButton.current : trigger.current;
+    if (!draft && !overlap) trigger.current = null;
     const root = calendar.current;
     if (!root || (document.activeElement !== document.body && !root.contains(document.activeElement))) return;
-    if (root.contains(target)) target.focus({ preventScroll: true });
-    if (document.activeElement !== target || !root.contains(target)) root.focus({ preventScroll: true });
-  }, [draft]);
+    if (target && root.contains(target)) {
+      target.focus({ preventScroll: true });
+      if (document.activeElement === target) return;
+    }
+    root.focus({ preventScroll: true });
+  }, [draft, overlap]);
   const close = () => setDraft(null);
   async function commit(request: Request, allow = false) {
     if (await save(request, allow)) close();
@@ -160,7 +168,7 @@ export function CalendarView({ board, tasks, filtersActive, onEdit, onStart, onW
       <button type="button" onClick={() => { data.setError(""); data.refresh(); }}>Refresh</button></div>}
     {overlap && <div className="calendar-bar" role="alert">This overlaps another block.
       <button type="button" disabled={data.busy} onClick={() => void commit(overlap,true)}>Allow overlap</button>
-      <button type="button" autoFocus disabled={data.busy} onClick={() => data.setOverlap(null)}>Cancel</button></div>}
+      <button type="button" ref={overlapCancel} disabled={data.busy} onClick={() => data.setOverlap(null)}>Cancel</button></div>}
     {draft && action && <form className="calendar-bar" onSubmit={e => { e.preventDefault(); void commit(draft); }}>
       {action.kind === "create" ? <>
         <input disabled={disabled} autoFocus required aria-label="Task title" placeholder="Task title" value={action.title}
@@ -179,7 +187,7 @@ export function CalendarView({ board, tasks, filtersActive, onEdit, onStart, onW
         <button type="button" disabled={disabled || !snapshot || (action.kind === "move" && !currentBlock)}
           onClick={() => snapshot && setDraft({ ...draft, version: snapshot.version, zone })}>Use current calendar</button>
       </span>}
-      <button disabled={disabled || draft.version !== snapshot?.version} type="submit">Save</button>
+      <button ref={saveButton} disabled={disabled || draft.version !== snapshot?.version} type="submit">Save</button>
       {currentBlock && selected && <>
         <button type="button" disabled={disabled} onClick={() => setDraft({ ...draft, action: { kind:"add",
           taskId:selected.id, updatedAt:selected.updatedAt!, day:action.day, time:action.time,
