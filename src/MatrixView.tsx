@@ -211,7 +211,7 @@ function MatrixWorkspace({ board, tasks, onEdit, dayMinutes, weekMinutes, storag
     let dest: MatrixArea | null = null;
     let ghost: HTMLElement | null = null;
     function move(e: PointerEvent) {
-      if (e.pointerId !== pointer) return;
+      if (cancelDrag.current !== cancel || e.pointerId !== pointer) return;
       const dx = e.clientX - startX, dy = e.clientY - startY;
       const distance = Math.hypot(dx, dy);
       if (!ghost && distance < 5) return;
@@ -237,9 +237,10 @@ function MatrixWorkspace({ board, tasks, onEdit, dayMinutes, weekMinutes, storag
       setTarget(dest);
     }
     function cancel() {
+      if (cancelDrag.current !== cancel) return;
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", release);
-      window.removeEventListener("pointercancel", cancel);
+      window.removeEventListener("pointercancel", cancelPointer);
       window.removeEventListener("blur", cancel);
       window.removeEventListener("keydown", escape, true);
       card.style.opacity = "";
@@ -247,20 +248,23 @@ function MatrixWorkspace({ board, tasks, onEdit, dayMinutes, weekMinutes, storag
         const copy = ghost;
         if (!dest && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
           copy.animate([{ transform: copy.style.transform }, { transform: "none", opacity: 0 }], { duration: 190 })
-            .finished.finally(() => copy.remove());
+            .finished.then(() => copy.remove(), () => copy.remove());
         } else copy.remove();
       }
       cancelDrag.current = null;
       setTarget(null);
     }
+    function cancelPointer(e: PointerEvent) {
+      if (e.pointerId === pointer) cancel();
+    }
     function release(e: PointerEvent) {
-      if (e.pointerId !== pointer) return;
+      if (cancelDrag.current !== cancel || e.pointerId !== pointer) return;
       move(e);
       cancel();
       if (dest && (mode === "quick" || dest !== areaFor(id))) select(id, dest);
     }
     function escape(e: KeyboardEvent) {
-      if (e.key !== "Escape") return;
+      if (cancelDrag.current !== cancel || e.key !== "Escape") return;
       e.preventDefault();
       e.stopPropagation();
       dest = null;
@@ -269,7 +273,7 @@ function MatrixWorkspace({ board, tasks, onEdit, dayMinutes, weekMinutes, storag
     cancelDrag.current = cancel;
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", release);
-    window.addEventListener("pointercancel", cancel);
+    window.addEventListener("pointercancel", cancelPointer);
     window.addEventListener("blur", cancel);
     window.addEventListener("keydown", escape, true);
   }

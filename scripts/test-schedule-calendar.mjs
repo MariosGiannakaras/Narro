@@ -137,3 +137,64 @@ assert.equal(choicesById(next).size, 1);
 const choices = choicesById(choose(next, fixed, "backlog"));
 assert.deepEqual(estimateLoad([{ id: "a", estSeconds: 240 }, { id: "b", estSeconds: 120 }, { id: "a", estSeconds: 240 }],
   new Map([["a", row], ["b", fixed]]), choices), { today: 2, week: 6 });
+
+// Exercise Matrix's actual drag handler, including delayed callbacks from a
+// retired owner. A foreign pointer must not cancel the user's active drag.
+function matrixDragRegression(makeDrag) {
+  for (const end of ["pointercancel", "blur", "keydown", "pointerup", "cleanup"]) {
+    const listeners = new Map(), selected = [], cancelDrag = { current: null };
+    let removed = 0, target = null;
+    const ghost = { inert: false, classList: { add() {} }, style: { setProperty() {} }, dataset: {},
+      remove() { removed++; }, animate() { return { finished: Promise.reject(new Error("animation cancelled")) }; } };
+    const card = { style: {}, getBoundingClientRect: () => ({ left: 0, top: 0, width: 100 }),
+      cloneNode: () => ghost };
+    const context = {
+      disabled: false, cancelDrag, rows: new Map([["a", { active: false }]]), mode: "matrix",
+      workspace: { current: { append() {} } },
+      window: {
+        addEventListener: (type, handler) => listeners.set(type, handler),
+        removeEventListener: (type, handler) => { if (listeners.get(type) === handler) listeners.delete(type); },
+        matchMedia: () => ({ matches: true }),
+      },
+      document: { elementFromPoint: () => ({ closest: () => ({ dataset: { matrixArea: "asap" } }) }) },
+      setTarget: value => { target = value; }, areaFor: () => "unsorted",
+      select: (id, area) => selected.push([id, area]),
+    };
+    const drag = makeDrag(context);
+    const pointer = { pointerId: 1, button: 0, isPrimary: true, clientX: 0, clientY: 0,
+      target: { closest: () => null }, currentTarget: card, preventDefault() {}, stopPropagation() {} };
+    drag(pointer, "a");
+    const retiredMove = listeners.get("pointermove"), retiredRelease = listeners.get("pointerup");
+    retiredMove({ ...pointer, clientX: 70 });
+    assert.equal(target, "asap");
+    listeners.get("pointercancel")({ ...pointer, pointerId: 2 });
+    assert.equal(listeners.size, 5, "unrelated pointer cancelled Matrix drag");
+    retiredRelease({ ...pointer, pointerId: 2, clientX: 70 });
+    assert.equal(selected.length, 0);
+    if (end === "cleanup") cancelDrag.current();
+    else listeners.get(end)({ ...pointer, clientX: 70, key: "Escape" });
+    assert.equal(listeners.size, 0, end);
+    assert.equal(target, null, end);
+    assert.equal(card.style.opacity, "", end);
+    assert.equal(removed, 1, end);
+    assert.equal(selected.length, end === "pointerup" ? 1 : 0, end);
+    if (end === "pointerup") assert.deepEqual(selected[0], ["a", "asap"]);
+    // A callback already queued for the first drag must not mutate a new one.
+    drag({ ...pointer, pointerId: 3 }, "a");
+    retiredMove({ ...pointer, clientX: 70 });
+    retiredRelease({ ...pointer, clientX: 70 });
+    assert.equal(listeners.size, 5);
+    assert.equal(target, null);
+    assert.equal(selected.length, end === "pointerup" ? 1 : 0);
+    cancelDrag.current();
+    assert.equal(listeners.size, 0);
+  }
+}
+
+const matrixView = readFileSync(new URL("../src/MatrixView.tsx", import.meta.url), "utf8");
+const matrixDragSource = matrixView.slice(matrixView.indexOf("  function drag("), matrixView.indexOf("  function area("));
+assert(matrixDragSource.includes("function drag("), "Matrix drag handler missing");
+const matrixDragJs = ts.transpileModule(matrixDragSource,
+  { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
+matrixDragRegression(context => runInNewContext(matrixDragJs + "\n drag", context));
+console.log("Matrix drag owner and retirement regression: PASS");
