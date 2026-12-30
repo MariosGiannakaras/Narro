@@ -198,3 +198,58 @@ const matrixDragJs = ts.transpileModule(matrixDragSource,
   { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
 matrixDragRegression(context => runInNewContext(matrixDragJs + "\n drag", context));
 console.log("Matrix drag owner and retirement regression: PASS");
+
+// A Quick Prioritize choice must survive navigation before the 190ms
+// visual transition ends. Exercise the actual selection and persistence
+// functions, with a controllable animation timer and in-memory storage.
+function matrixChoiceRegression(makeHandlers) {
+  for (const reduced of [false, true]) {
+    const memory = new Map(), values = new Map(), timers = [];
+    const storageKey = "narro.matrix.draft.test";
+    const sessionStorage = { setItem: (key, value) => values.set(key, value), removeItem: key => values.delete(key) };
+    const plan = newPlan("v1", ["a", "b"]);
+    const choicePending = { current: false }, timeout = { current: null };
+    let nextPlan = plan, departing = null, modeAfter = "quick", focusCalls = 0;
+    const context = {
+      memory, sessionStorage, storageKey, plan, newPlan, choose, choicePending, timeout,
+      rows: new Map([["a", { taskId:"a", updatedAt:"r1", active:false }]]),
+      visible: new Map([["a", {}]]), snapshot: { version:"v1" },
+      lock: { current:false }, disabled:false, mode:"quick",
+      setError() {}, setStatus() {}, setPlan: value => { nextPlan = value; },
+      setDeparting: value => { departing = value; },
+      setMode: value => { modeAfter = value; },
+      restoreMatrixFocus() { focusCalls++; },
+      workspace: { current: { focus() { focusCalls++; } } },
+      window: { matchMedia: () => ({ matches:reduced }), setTimeout(fn) { timers.push(fn); return timers.length; } },
+    };
+    const select = makeHandlers(context);
+    select("a", "asap");
+    // Simulate leaving immediately: only persisted data survives remount.
+    assert.equal(nextPlan.index, 1, "accepted choice waits for animation");
+    assert.equal(memory.get(storageKey)?.index, 1, "accepted choice lost on interruption");
+    assert.equal(recoverPlan(values.get(storageKey))?.decisions[0]?.choice.priority, "asap");
+    assert.equal(choicePending.current, true);
+    select("a", "backlog"); // second same-render event cannot replace the accepted choice
+    assert.equal(nextPlan.decisions.length, 1);
+    assert.equal(nextPlan.decisions[0].choice.priority, "asap");
+    if (!reduced) {
+      assert.equal(departing.id, "a");
+      assert.equal(departing.direction, "asap");
+      assert.equal(timers.length, 1);
+      assert.equal(focusCalls, 0);
+      timers[0]();
+    } else assert.equal(timers.length, 0);
+    assert.equal(departing, null);
+    assert.equal(modeAfter, "quick");
+    assert.equal(nextPlan.index, 1);
+    assert.equal(focusCalls, 1);
+  }
+}
+
+const matrixPersistence = matrixView.slice(matrixView.indexOf("function persistPlan("), matrixView.indexOf("function details("));
+const matrixSelection = matrixView.slice(matrixView.indexOf("  function select("), matrixView.indexOf("  function navigate("));
+assert(matrixPersistence.includes("function persistPlan(") && matrixSelection.includes("function select("));
+const matrixChoiceJs = ts.transpileModule(matrixPersistence + "\n" + matrixSelection,
+  { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
+matrixChoiceRegression(context => runInNewContext(matrixChoiceJs + "\n select", context));
+console.log("Matrix accepted choice survives interrupted animation: PASS");

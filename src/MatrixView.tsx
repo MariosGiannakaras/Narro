@@ -3,6 +3,7 @@ import { boardInventory } from "./boardFilters";
 import { listenForBoardInvalidation } from "./boardInvalidation";
 import { durationLabel } from "./calendarLayout";
 import { formatInvokeError } from "./diagnosticApi";
+import { restoreAvailableFocus } from "./focusReturn";
 import type { ListBoardSnapshot, ListBoardTask } from "./listBoardApi";
 import { applyMatrix, getMatrix, undoMatrix, type MatrixChoice, type MatrixSnapshot, type Priority } from "./matrixApi";
 import { choose, choicesById, directions, estimateLoad, newPlan, priorities, priorityNames, protectedMove, recoverPlan,
@@ -24,6 +25,14 @@ const memory = new Map<string, Plan>();
 function recover(key: string) {
   try { return memory.get(key) ?? recoverPlan(sessionStorage.getItem(key)); }
   catch { return memory.get(key) ?? null; }
+}
+
+function persistPlan(key: string, value: Plan | null) {
+  if (value) memory.set(key, value); else memory.delete(key);
+  try {
+    if (value) sessionStorage.setItem(key, JSON.stringify(value));
+    else sessionStorage.removeItem(key);
+  } catch { /* The in-memory draft still spans workspace switches. */ }
 }
 
 function details(task: ListBoardTask) {
@@ -66,15 +75,13 @@ function MatrixWorkspace({ board, tasks, onEdit, dayMinutes, weekMinutes, storag
   const workspace = useRef<HTMLElement>(null);
   const cancelDrag = useRef<(() => void) | null>(null);
   const [target, setTarget] = useState<MatrixArea | null>(null);
-  const [departing, setDeparting] = useState<Priority | null>(null);
+  const [departing, setDeparting] = useState<{ id: string; direction: Priority } | null>(null);
+  const choicePending = useRef(false);
   const timeout = useRef<number | null>(null);
 
   useLayoutEffect(() => {
-    if (plan) memory.set(storageKey, plan); else memory.delete(storageKey);
-    try {
-      if (plan) sessionStorage.setItem(storageKey, JSON.stringify(plan));
-      else sessionStorage.removeItem(storageKey);
-    } catch { /* The in-memory draft still spans workspace switches. */ }
+    persistPlan(storageKey, plan);
+    choicePending.current = false;
   }, [plan, storageKey]);
   useEffect(() => {
     const request = ++serial.current;
@@ -110,7 +117,7 @@ function MatrixWorkspace({ board, tasks, onEdit, dayMinutes, weekMinutes, storag
   const areaFor = (id: string): MatrixArea =>
     (choices.has(id) ? choices.get(id)?.priority : rows.get(id)?.priority) ?? "unsorted";
   const queue = [...visible.keys()].filter(id => !rows.get(id)?.active && (!unsortedOnly || areaFor(id) === "unsorted"));
-  const currentId = plan?.queue[plan.index];
+  const currentId = departing?.id ?? plan?.queue[plan.index];
   const current = currentId ? visible.get(currentId) : undefined;
   const unavailable = [...choices.values()].some(choice => !visible.has(choice.taskId) || rows.get(choice.taskId)?.active
     || rows.get(choice.taskId)?.updatedAt !== choice.updatedAt);
@@ -118,9 +125,14 @@ function MatrixWorkspace({ board, tasks, onEdit, dayMinutes, weekMinutes, storag
     const row = rows.get(choice.taskId);
     return row && (!protectedMove(row, choice.priority) || choice.manualOnly);
   });
+  function restoreMatrixFocus(preferred: HTMLElement | null = null) {
+    const root = workspace.current;
+    if (!root?.isConnected || (document.activeElement !== document.body && !root.contains(document.activeElement))) return;
+    restoreAvailableFocus(preferred, root);
+  }
   function exit() {
     setMode("matrix");
-    requestAnimationFrame(() => opener.current?.focus());
+    requestAnimationFrame(() => restoreMatrixFocus(opener.current));
   }
   function reset() {
     setPlan(null);
@@ -129,7 +141,7 @@ function MatrixWorkspace({ board, tasks, onEdit, dayMinutes, weekMinutes, storag
     exit();
   }
   function reviewCurrent() {
-    if (!snapshot || !plan) return;
+    if (!snapshot || !plan || lock.current || choicePending.current || timeout.current !== null) return;
     // Nothing is written here. Rebuild only from visible, still-actionable
     // IDs and require fresh manual-placement consent for every conflict.
     const decisions = plan.decisions.flatMap(({ choice, index }) => {
@@ -144,7 +156,8 @@ function MatrixWorkspace({ board, tasks, onEdit, dayMinutes, weekMinutes, storag
   }
   function select(id: string, area: MatrixArea) {
     const row = rows.get(id);
-    if (!snapshot || disabled || !row || row.active || !visible.has(id)) return;
+    if (!snapshot || disabled || lock.current || choicePending.current || timeout.current !== null
+      || !row || row.active || !visible.has(id)) return;
     const previous = plan ?? newPlan(snapshot.version);
     const next = choose(previous, row, area === "unsorted" ? null : area);
     setError("");
@@ -153,28 +166,32 @@ function MatrixWorkspace({ board, tasks, onEdit, dayMinutes, weekMinutes, storag
       setPlan({ ...next, index: previous.index });
       return;
     }
+    // The user's choice is accepted now, not at the end of the animation.
+    // Leaving the workspace during the departing card must not lose the draft.
+    choicePending.current = true;
+    persistPlan(storageKey, next);
+    setPlan(next);
     const advance = () => {
       timeout.current = null;
       setDeparting(null);
-      setPlan(next);
       if (next.index === next.queue.length) setMode("review");
-      else workspace.current?.focus();
+      else restoreMatrixFocus();
     };
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) advance();
     else {
-      setDeparting(area);
+      setDeparting({ id, direction: area });
       timeout.current = window.setTimeout(advance, 190);
     }
   }
   function navigate(step: number) {
-    if (!plan || disabled) return;
+    if (!plan || disabled || choicePending.current || timeout.current !== null) return;
     const index = Math.max(0, Math.min(plan.index + step, plan.queue.length));
     setPlan({ ...plan, index });
     setMode(index === plan.queue.length ? "review" : "quick");
     workspace.current?.focus();
   }
   function undoSelection() {
-    if (!plan || disabled || !plan.decisions.length) return;
+    if (!plan || disabled || choicePending.current || timeout.current !== null || !plan.decisions.length) return;
     const previous = undoChoice(plan);
     setPlan(previous);
     if (previous.queue[previous.index]) setMode("quick");
@@ -311,7 +328,7 @@ function MatrixWorkspace({ board, tasks, onEdit, dayMinutes, weekMinutes, storag
       ? { ...item, choice: { ...choice, manualOnly: enabled } } : item) });
   };
   return <section className="matrix-view" aria-label="Matrix" tabIndex={-1} ref={workspace} onKeyDown={event => {
-    if (event.defaultPrevented || busy || departing || event.altKey || event.metaKey || event.ctrlKey) return;
+    if (event.defaultPrevented || event.nativeEvent.isComposing || busy || departing || event.altKey || event.metaKey || event.ctrlKey) return;
     if (event.key === "Escape" && mode !== "matrix") {
       event.preventDefault(); event.stopPropagation(); exit(); return;
     }
@@ -347,7 +364,7 @@ function MatrixWorkspace({ board, tasks, onEdit, dayMinutes, weekMinutes, storag
     {status && <p role="status">{status}</p>}
     {(error || readError) && <p role="alert">{error} {readError} <button type="button" onClick={refresh}>Refresh</button></p>}
     {(changed || unavailable) && !readError && <p role="alert">Tasks, filters or the schedule changed. Nothing will be applied until reviewed.
-      <button type="button" disabled={busy} onClick={reviewCurrent}>Rebuild preview without unavailable or hidden tasks</button>
+      <button type="button" disabled={busy || !!departing} onClick={reviewCurrent}>Rebuild preview without unavailable or hidden tasks</button>
     </p>}
     {mode === "matrix" && snapshot && <div className="matrix-grid" data-fold={fold || undefined}>
       {area("unsorted")}{area("asap")}{area("later")}{area("week")}{area("backlog")}
@@ -355,7 +372,7 @@ function MatrixWorkspace({ board, tasks, onEdit, dayMinutes, weekMinutes, storag
     {mode === "quick" && plan && <div className="matrix-quick">
       <div className="matrix-bar">
         <button type="button" disabled={disabled || !plan.index} onClick={() => navigate(-1)}>Previous</button>
-        <span role="status">{plan.index + 1}/{plan.queue.length}</span>
+        <span role="status">{departing ? plan.index : plan.index + 1}/{plan.queue.length}</span>
         <button type="button" disabled={disabled} onClick={() => navigate(1)}>Skip</button>
       </div>
       <div className="matrix-compass">
@@ -363,7 +380,7 @@ function MatrixWorkspace({ board, tasks, onEdit, dayMinutes, weekMinutes, storag
           data-direction={key} data-target={key === target || undefined} onClick={() => current && select(current.id, key)}>
           {arrows[key]} {priorityNames[key]}
         </button>)}
-        <article className="matrix-card matrix-current" key={currentId} inert={!!departing} data-direction={departing ?? undefined}
+        <article className="matrix-card matrix-current" key={currentId} inert={!!departing} data-direction={departing?.direction}
           onPointerDown={event => current && drag(event, current.id)}>
           {current ? <>
             <button type="button" className="matrix-title" disabled={!!departing} onClick={() => onEdit(current)}>{current.title}</button>
