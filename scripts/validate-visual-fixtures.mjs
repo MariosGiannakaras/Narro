@@ -26,7 +26,7 @@ function stableJson(value) {
   return JSON.stringify(value);
 }
 
-function validatePng(screenshotPath, label) {
+function validatePng(screenshotPath, label, expected = expectedCapture) {
   invariant(fs.existsSync(screenshotPath), `${label} screenshot is missing`);
   invariant(fs.statSync(screenshotPath).size > 10_000, `${label} screenshot is unexpectedly small`);
 
@@ -36,7 +36,7 @@ function validatePng(screenshotPath, label) {
   invariant(png.length >= 24, `${label} PNG is missing its IHDR dimensions`);
   const width = png.readUInt32BE(16);
   const height = png.readUInt32BE(20);
-  invariant(width === expectedCapture.width && height === expectedCapture.height, `${label} screenshot dimensions are ${width}x${height}, expected ${expectedCapture.width}x${expectedCapture.height}`);
+  invariant(width === expected.width && height === expected.height, `${label} screenshot dimensions are ${width}x${height}, expected ${expected.width}x${expected.height}`);
 }
 
 function readVisualContract(domPath, label) {
@@ -49,10 +49,15 @@ function readVisualContract(domPath, label) {
   return { dom, contract: JSON.parse(match[1]) };
 }
 
-function validateShellContract(shell, label, theme) {
+function validateShellContract(shell, label, theme, wide = false) {
   invariant(shell.theme === theme, `${label} contract theme differs`);
-  invariant(shell.viewport?.width === expectedCapture.width && shell.viewport?.height === expectedCapture.height, `${label} viewport contract differs`);
-  invariant(shell.shell?.width === 960 && shell.shell?.height === 560, `${label} shell geometry differs from 960x560 fixture contract`);
+  if (wide) {
+    invariant(shell.viewport?.width === 1920 && shell.viewport?.height === 1080, `${label} wide viewport contract differs`);
+    invariant(shell.shell?.width === 1800 && shell.shell?.height === 960, `${label} wide shell geometry differs`);
+  } else {
+    invariant(shell.viewport?.width === expectedCapture.width && shell.viewport?.height === expectedCapture.height, `${label} viewport contract differs`);
+    invariant(shell.shell?.width === 960 && shell.shell?.height === 560, `${label} shell geometry differs from 960x560 fixture contract`);
+  }
   invariant(shell.sidebar?.width === 208, `${label} sidebar width differs from 208px contract`);
   invariant(shell.primaryNav?.height === 56, `${label} primary navigation height differs from 56px contract`);
   const chrome = shell.titleBar;
@@ -131,16 +136,16 @@ function validateListEditorFixture(theme, mode) {
   });
 }
 
-function validateListBoardFixture(theme, aggregate) {
-  const fixtureName = aggregate ? "list-board-all" : "list-board";
+function validateListBoardFixture(theme, aggregate, wide = false) {
+  const fixtureName = wide ? "list-board-wide" : aggregate ? "list-board-all" : "list-board";
   const label = `${fixtureName}-${theme}`;
   const screenshotPath = path.join(outputDirectory, `${label}.png`);
   const domPath = path.join(outputDirectory, `${label}.html`);
-  validatePng(screenshotPath, label);
+  validatePng(screenshotPath, label, wide ? { width: 1920, height: 1080 } : expectedCapture);
 
   const { dom, contract } = readVisualContract(domPath, label);
   invariant(contract.fixture === fixtureName, `${label} contract fixture identity differs`);
-  validateShellContract(contract, label, theme);
+  validateShellContract(contract, label, theme, wide);
   invariant(dom.includes('data-list-board="main"'), `${label} list-board identity is missing`);
   invariant(dom.includes('data-board-lane-count="4"'), `${label} four-lane contract is missing`);
   invariant(
@@ -182,9 +187,23 @@ function validateListBoardFixture(theme, aggregate) {
   invariant(dom.includes('data-completed="true"'), `${label} Done projection does not contain a completed task`);
   invariant(dom.includes("Est:"), `${label} lane/task estimate metadata is missing`);
 
-  invariant(Array.isArray(contract.foldedSides) && contract.foldedSides.length === 2
-    && contract.foldedSides.every(side => side.folded && side.expanded === "false"
-      && side.width > 0 && side.hiddenTasks), `${label} default folded side lanes must hide their task geometry`);
+  if (wide) {
+    const geometry = contract.wideGeometry;
+    invariant(geometry?.overflow === false && geometry.columns?.length === 4,
+      `${label} wide Board has horizontal overflow or missing columns`);
+    invariant(geometry.columns.map(column => column.title).join(",") === "Backlog,This Week,Today,Done",
+      `${label} wide Board column order differs`);
+    invariant(geometry.columns.every(column => !column.folded && column.contained
+      && column.width >= 320 && column.width <= 380 && column.height > 0
+      && column.cards.length > 0 && column.cards.every(card => card.contained && !card.overflow && card.width > 0 && card.height > 0)),
+      `${label} wide Board lane/card containment differs: ${JSON.stringify(geometry)}`);
+    invariant(new Set(geometry.columns.map(column => column.height)).size === 1,
+      `${label} wide Board lanes do not share a stable height`);
+  } else {
+    invariant(Array.isArray(contract.foldedSides) && contract.foldedSides.length === 2
+      && contract.foldedSides.every(side => side.folded && side.expanded === "false"
+        && side.width > 0 && side.hiddenTasks), `${label} default folded side lanes must hide their task geometry`);
+  }
   // The individual and aggregate production-Board fixtures deliberately exercise
   // singular (1 task) and plural (2 tasks) Done date headings at the same narrow
   // four-column shell width. Check actual rendered children/geometry, not only
@@ -250,6 +269,7 @@ function validateListBoardFixture(theme, aggregate) {
       borderRadius: contract.firstLane.borderRadius,
     },
     foldedSides: contract.foldedSides,
+    ...(wide ? { wideGeometry: contract.wideGeometry } : {}),
     firstTask: {
       width: contract.firstTask.width,
       height: contract.firstTask.height,
@@ -354,6 +374,7 @@ for (const theme of themes) {
   validateListEditorFixture(theme, "edit");
   validateListBoardFixture(theme, false);
   validateListBoardFixture(theme, true);
+  validateListBoardFixture(theme, true, true);
 }
 
 invariant(
@@ -373,7 +394,7 @@ for (const mode of ["create", "edit"]) {
   );
 }
 
-for (const fixtureName of ["list-board", "list-board-all"]) {
+for (const fixtureName of ["list-board", "list-board-all", "list-board-wide"]) {
   invariant(
     stableJson(listBoardGeometry.get(`${fixtureName}-light`))
       === stableJson(listBoardGeometry.get(`${fixtureName}-dark`)),

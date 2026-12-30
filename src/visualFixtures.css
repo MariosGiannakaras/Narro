@@ -189,3 +189,9 @@ body.visual-fixture-body {
   opacity: 1;
   visibility: visible;
 }
+
+/* Preserve standard narrow captures and exercise four expanded desktop lanes. */
+.visual-fixture-body--wide-board .app-shell--fixture {
+  width: 1800px;
+  height: 960px;
+}

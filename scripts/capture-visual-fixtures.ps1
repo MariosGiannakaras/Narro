@@ -52,6 +52,7 @@ function Capture-Theme {
         [string]$DomPath,
         [int]$VirtualTimeBudgetMs = 0,
         [int]$ViewportHeight = 720,
+        [int]$ViewportWidth = 1280,
         [string]$ReadyMarker = "",
         [int]$ReadyMaxAttempts = 4,
         [switch]$ReducedMotion,
@@ -78,7 +79,7 @@ function Capture-Theme {
             "--hide-scrollbars",
             "--no-first-run",
             "--force-device-scale-factor=1",
-            "--window-size=1280,$ViewportHeight",
+            "--window-size=$ViewportWidth,$ViewportHeight",
             "--user-data-dir=$profilePath",
             "--screenshot=$ScreenshotPath",
             "--dump-dom",
@@ -214,6 +215,7 @@ try {
             "list-editor-edit",
             "list-board",
             "list-board-all",
+            "list-board-wide",
             "task-card-states",
             "task-recurring-menu"
         )
@@ -228,7 +230,10 @@ try {
                 -Theme $fixtureLabel `
                 -Url $fixtureUrl `
                 -ScreenshotPath $fixtureScreenshot `
-                -DomPath $fixtureDom
+                -DomPath $fixtureDom `
+                -ViewportWidth $(if ($fixture -eq 'list-board-wide') { 1920 } else { 1280 }) `
+                -ViewportHeight $(if ($fixture -eq 'list-board-wide') { 1080 } else { 720 }) `
+                -ReadyMarker 'data-visual-fixture-ready="true"'
         }
 
         foreach ($listSettingsMode in @("archive", "archived", "delete")) {

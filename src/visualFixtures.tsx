@@ -19,13 +19,18 @@ const fixture = requestedFixture === "app-shell"
   || requestedFixture === "list-editor-edit"
   || requestedFixture === "list-board"
   || requestedFixture === "list-board-all"
+  || requestedFixture === "list-board-wide"
   || requestedFixture === "task-card-states"
   || requestedFixture === "task-recurring-menu"
   ? requestedFixture
   : "foundation";
-const captureViewport = { width: 1280, height: 720 } as const;
+const wideBoard = fixture === "list-board-wide";
+const captureViewport = wideBoard
+  ? { width: window.innerWidth, height: window.innerHeight }
+  : { width: 1280, height: 720 };
 document.documentElement.dataset.theme = theme;
 document.body.classList.add("visual-fixture-body");
+if (wideBoard) document.body.classList.add("visual-fixture-body--wide-board");
 
 const homeFixtureSnapshot: HomeSnapshot = {
   pendingCount: 8,
@@ -471,7 +476,7 @@ function VisualFixtureSurface() {
   if (fixture === "list-editor-create") return <ListEditorFixture mode="create" />;
   if (fixture === "list-editor-edit") return <ListEditorFixture mode="edit" />;
   if (fixture === "list-board") return <ListBoardFixture aggregate={false} />;
-  if (fixture === "list-board-all") return <ListBoardFixture aggregate />;
+  if (fixture === "list-board-all" || fixture === "list-board-wide") return <ListBoardFixture aggregate />;
   if (fixture === "task-card-states") return <TaskCardStatesFixture />;
   if (fixture === "task-recurring-menu") return <RecurringParentMenuFixture />;
   return <FoundationFixtureSurface />;
@@ -651,12 +656,33 @@ const boardContract = () => ({
   })(),
   foldedSides: ["Backlog", "Done"].map(lane => {
     const node = document.querySelector<HTMLElement>(`[data-board-lane="${lane}"]`)!;
-    const toggle = node.querySelector<HTMLButtonElement>(".list-board-lane__toggle")!;
-    return { lane, folded: node.dataset.folded === "true", expanded: toggle.getAttribute("aria-expanded"),
+    const toggle = node.querySelector<HTMLButtonElement>(".list-board-lane__toggle");
+    return { lane, folded: node.dataset.folded === "true", expanded: toggle?.getAttribute("aria-expanded") ?? null,
       width: node.getBoundingClientRect().width, hiddenTasks: Array.from(node.querySelectorAll(".list-board-task")).every(
         task => task.getBoundingClientRect().width === 0 && task.getBoundingClientRect().height === 0) };
   }),
 });
+
+function wideBoardGeometry() {
+  const grid = document.querySelector<HTMLElement>(".list-board__lanes")!;
+  const bounds = grid.getBoundingClientRect();
+  const lanes = Array.from(grid.querySelectorAll<HTMLElement>(":scope > .list-board-lane"));
+  return {
+    overflow: grid.scrollWidth > grid.clientWidth + 1,
+    columns: lanes.map(lane => {
+      const rect = lane.getBoundingClientRect();
+      return { title: lane.dataset.boardLane, width: Math.round(rect.width),
+        height: Math.round(rect.height), folded: lane.dataset.folded === "true",
+        contained: rect.left >= bounds.left - 1 && rect.right <= bounds.right + 1,
+        cards: Array.from(lane.querySelectorAll<HTMLElement>(".list-board-task")).map(card => {
+          const box = card.getBoundingClientRect();
+          return { width: Math.round(box.width), height: Math.round(box.height),
+            contained: box.left >= rect.left - 1 && box.right <= rect.right + 1,
+            overflow: card.scrollWidth > card.clientWidth + 1 };
+        }) };
+    }),
+  };
+}
 
 function measureExpandedDoneHeadingGeometry() {
   const toggle = document.querySelector<HTMLButtonElement>('[data-board-lane="Done"] .list-board-lane__toggle');
@@ -726,14 +752,15 @@ const visualContract = fixture === "app-shell"
             canvas: readVisualNode("body", ["backgroundColor", "color"]),
             ...modalContract(),
           }
-        : fixture === "list-board" || fixture === "list-board-all"
+        : fixture === "list-board" || fixture === "list-board-all" || fixture === "list-board-wide"
           ? {
               fixture,
               theme,
               viewport: captureViewport,
               canvas: readVisualNode("body", ["backgroundColor", "color"]),
               ...boardContract(),
-              doneHeadings: measureExpandedDoneHeadingGeometry(),
+              doneHeadings: wideBoard ? readDoneHeadingGeometry() : measureExpandedDoneHeadingGeometry(),
+              ...(wideBoard ? { wideGeometry: wideBoardGeometry() } : {}),
             }
           : fixture === "task-card-states"
             ? {
