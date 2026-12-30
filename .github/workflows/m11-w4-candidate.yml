@@ -99,6 +99,16 @@ jobs:
           save-if: 'false'
       - run: npm ci
       - run: npm run prepare:icons
+      # tauri.ci.conf.json disables beforeBuildCommand. The separate
+      # source-verification runner's dist does not exist on this checkout.
+      - name: Build exact-source frontend for comparison release
+        run: npm run build
+      - name: Verify ordinary frontend packaging inputs
+        shell: pwsh
+        run: |
+          foreach ($required in @("dist/index.html", "dist/focus.html")) {
+            if (-not (Test-Path -LiteralPath $required -PathType Leaf)) { throw "Missing exact-source frontend output: $required" }
+          }
       - name: Build ordinary comparison release
         run: npm run ci:bundle:normal
       - name: Verify packaged Focus runtime
