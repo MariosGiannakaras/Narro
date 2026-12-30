@@ -42,6 +42,8 @@ jobs:
       - run: npm ci
       - name: TypeScript compile
         run: npx --no-install tsc --noEmit
+      - name: Frontend diagnostic admission self-test
+        run: node scripts/test-develop-frontend-verification.mjs
       - name: Frontend and contract suite
         id: frontend
         if: success()
