@@ -272,6 +272,20 @@ try {
                 -VirtualTimeBudgetMs 800
         }
 
+        # The production Main Search is modeless; retain the historical modal captures.
+        foreach ($searchMode in @("empty", "results")) {
+            $searchLabel = "search-palette-main-$searchMode-$theme"
+            $searchUrl = "$baseUrl/search-palette-fixture.html?theme=$theme&mode=$searchMode&presentation=nonmodal"
+            Capture-Theme `
+                -EdgePath $edge `
+                -Theme $searchLabel `
+                -Url $searchUrl `
+                -ScreenshotPath (Join-Path $outputPath "$searchLabel.png") `
+                -DomPath (Join-Path $outputPath "$searchLabel.html") `
+                -VirtualTimeBudgetMs 800 `
+                -ReadyMarker 'data-search-palette-fixture-ready="true"'
+        }
+
         $reorderLabel = "task-reorder-$theme"
         $reorderUrl = "$baseUrl/task-reorder-fixture.html?theme=$theme"
         $reorderScreenshot = Join-Path $outputPath "$reorderLabel.png"

@@ -6,6 +6,7 @@ import { TASK_HISTORY_REPORT_EVENT } from "./taskHistoryNavigation";
 import { invoke } from "@tauri-apps/api/core";
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ArchivePanel } from "./ArchivePanel";
+import { ActionIcon, type ActionIconName } from "./ActionIcon";
 import { listenForBoardInvalidation } from "./boardInvalidation";
 import { formatInvokeError } from "./diagnosticApi";
 import { restoreAvailableFocus } from "./focusReturn";
@@ -103,12 +104,16 @@ function NavButton({
   label,
   onNavigate,
   className = "",
+  icon,
+  expanded,
 }: {
   destination: AppDestination;
   activeDestination: AppDestination;
   label: string;
   onNavigate: (destination: AppDestination) => void;
   className?: string;
+  icon?: ActionIconName;
+  expanded?: boolean;
 }) {
   const active = destination === activeDestination;
 
@@ -117,10 +122,14 @@ function NavButton({
       type="button"
       className={`app-shell__nav-button ${className}`.trim()}
       aria-current={active ? "page" : undefined}
+      aria-label={icon ? label : undefined}
+      aria-expanded={expanded}
+      aria-keyshortcuts={destination === "search" ? "Control+F" : undefined}
+      title={icon ? (destination === "search" ? `${label} (Ctrl+F)` : label) : undefined}
       data-app-destination={destination}
       onClick={() => onNavigate(destination)}
     >
-      {label}
+      {icon ? <ActionIcon name={icon} size={20} /> : label}
     </button>
   );
 }
@@ -491,6 +500,8 @@ export function AppShell({ children, fixtureMode = false, homeContent }: AppShel
                 destination="search"
                 activeDestination={activeDestination}
                 label="Search"
+                icon="search"
+                expanded={searchOpen}
                 onNavigate={handleNavigate}
                 className="app-shell__utility-button"
               />
@@ -498,6 +509,7 @@ export function AppShell({ children, fixtureMode = false, homeContent }: AppShel
                 destination="settings"
                 activeDestination={preferencesOpen ? "settings" : activeDestination}
                 label="Settings"
+                icon="settings"
                 onNavigate={handleNavigate}
                 className="app-shell__utility-button"
               />

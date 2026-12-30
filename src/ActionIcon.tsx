@@ -10,7 +10,7 @@ export type ActionIconName =
   | "arrow-left" | "arrow-right" | "arrow-up" | "arrow-down"
   | "plus" | "close" | "check" | "circle" | "circle-check" | "more" | "play"
   | "edit-list" | "copy-list" | "folder" | "archive-list"
-  | "list" | "notes" | "settings" | "home" | "rocket"
+  | "list" | "notes" | "search" | "settings" | "home" | "rocket"
   | "calendar" | "download" | "undo" | "redo" | "trash" | "chart";
 
 export function ActionIcon({ name, size = 16 }: { name: ActionIconName; size?: number }) {
@@ -57,6 +57,7 @@ export function ActionIcon({ name, size = 16 }: { name: ActionIconName; size?: n
     case "more": return <svg {...common}><circle cx="5" cy="12" r="1" /><circle cx="12" cy="12" r="1" /><circle cx="19" cy="12" r="1" /></svg>;
     case "list": return <svg {...common}><path d="M8 6h13M8 12h13M8 18h13" /><path d="M3 6h.01M3 12h.01M3 18h.01" strokeWidth="3" /></svg>;
     case "notes": return <svg {...common}><path d="M6 3h9l4 4v14H6zM15 3v5h4M9 12h7M9 16h7" /></svg>;
+    case "search": return <svg {...common}><circle cx="11" cy="11" r="6.5" /><path d="m16 16 4 4" /></svg>;
     case "settings": return <svg {...common}><path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z" /><path d="m19.4 15 .1.1 1.4 1.1-1.5 2.6-1.7-.7a8 8 0 0 1-2.2 1.2l-.3 1.8h-3l-.3-1.8a8 8 0 0 1-2.2-1.2l-1.7.7-1.5-2.6 1.4-1.1a8 8 0 0 1 0-2.6l-1.4-1.1 1.5-2.6 1.7.7a8 8 0 0 1 2.2-1.2l.3-1.8h3l.3 1.8a8 8 0 0 1 2.2 1.2l1.7-.7 1.5 2.6-1.4 1.1a8 8 0 0 1 0 2.6" transform="translate(-1.5 -1.5)" /></svg>;
     case "home": return <svg {...common}><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1zM9 21v-8h6v8" /></svg>;
     case "rocket": return <svg {...common}><path d="M5 16c-2 1-2 4-2 5 1 0 4 0 5-2M9 15l-2-2c0-4 6-10 14-10 0 8-6 14-10 14l-2-2Zm6-6h.01M7 13l-4-1 3-5 4-1m4 11 1 4 5-3 1-4" /></svg>;

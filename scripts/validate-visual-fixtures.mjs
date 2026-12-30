@@ -60,6 +60,15 @@ function validateShellContract(shell, label, theme, wide = false) {
   }
   invariant(shell.sidebar?.width === 208, `${label} sidebar width differs from 208px contract`);
   invariant(shell.primaryNav?.height === 56, `${label} primary navigation height differs from 56px contract`);
+  const utility = shell.utilityControls;
+  invariant(utility?.controls?.map(control => control.destination).join(",") === "search,settings"
+    && utility.controls.every(control => control.contained && control.centered
+      && control.width === 40 && control.height === 40 && control.iconWidth === 20 && control.iconHeight === 20
+      && control.text === "" && control.iconHidden && control.iconNonfocusable
+      && control.label === (control.destination === "search" ? "Search" : "Settings")
+      && control.tooltip === (control.destination === "search" ? "Search (Ctrl+F)" : "Settings"))
+    && utility.separate, `${label} icon-only Search/Settings target or accessibility geometry differs: ${JSON.stringify(utility)}`);
+  invariant(utility.controls[0].expanded === "false", `${label} closed Search utility must expose its actual state`);
   const chrome = shell.titleBar;
   invariant(chrome?.height === 28 && chrome.fillsShell && chrome.belowChrome && chrome.dragWidth > 100 && chrome.canvasMatch,
     `${label} custom title bar must fit above workspace, use its canvas color and retain a usable drag region`);
@@ -374,7 +383,7 @@ for (const theme of themes) {
   validateListEditorFixture(theme, "edit");
   validateListBoardFixture(theme, false);
   validateListBoardFixture(theme, true);
-  validateListBoardFixture(theme, true, true);
+  validateListBoardFixture(theme, false, true);
 }
 
 invariant(

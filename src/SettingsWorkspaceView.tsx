@@ -57,8 +57,8 @@ export function SettingsWorkspaceView({ groups, onRequestClose }: {
       <header className="theme-settings__header theme-settings__workspace-header">
         <h1 ref={headingRef} id="theme-settings-title" tabIndex={-1} className="type-page-title">Preferences</h1>
         <button type="button" className="theme-settings__shortcut-entry motion-interactive"
-          data-preferences-close="true" aria-label="Close Preferences" onClick={onRequestClose}>
-          <ActionIcon name="close" />
+          data-preferences-close="true" aria-label="Close Preferences" title="Close Preferences" onClick={onRequestClose}>
+          <ActionIcon name="close" size={20} />
         </button>
       </header>
       <div className="theme-settings__workspace-layout">

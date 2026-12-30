@@ -14,9 +14,9 @@ assert.ok(markerFrom >= 0 && markerTo > markerFrom);
 const floatingMarkers = new Function(source.slice(markerFrom, markerTo) + "\nreturn floatingMarkers;")();
 function makeComplete(kind, href, events = []) {
   const fixtureUrl = new URL(href);
-  return new Function("options", "fixtureUrl", "integration", "events", "floatingMarkers",
+  return new Function("options", "fixtureUrl", "integration", "events", "floatingMarkers", "wideBoard", "viewport",
     source.slice(from, to) + "\nreturn complete;")(
-    { kind, url: href }, fixtureUrl, false, events, floatingMarkers);
+    { kind, url: href }, fixtureUrl, false, events, floatingMarkers, kind === "wide-board", { width: 1920, height: 1080 });
 }
 const complete = makeComplete("shortcuts", url);
 assert.equal(complete(null), false);
@@ -58,11 +58,12 @@ const stateEnd = source.indexOf("\nfunction complete(value) {", stateStart);
 assert.ok(stateStart >= 0 && stateEnd > stateStart);
 const observationSource = source.slice(stateStart, stateEnd);
 const observe = async (doc, href, kind = "shortcuts") => {
-  const state = new Function("evaluate", "floatingLifecycle", "floatingMarkers", "floatingState",
+  const wide = kind === "wide-board";
+  const state = new Function("evaluate", "floatingLifecycle", "floatingMarkers", "floatingState", "wideBoard",
     observationSource + "\nreturn state;")(
     expression => new Function("document", "location", "innerWidth", "innerHeight",
-      "return " + expression)(doc, { href }, 1000, 700),
-    kind === "floating-lifecycle", floatingMarkers, new URL(href).searchParams.get("state"));
+      "return " + expression)(doc, { href }, wide ? 1920 : 1000, wide ? 1080 : 700),
+    kind === "floating-lifecycle", floatingMarkers, new URL(href).searchParams.get("state"), wide);
   return state();
 };
 const preHtml = await observe({
@@ -109,3 +110,25 @@ for (const state of ["cycle", "idle-recovery", "compact-focus"]) {
   assert.throws(() => failed(observation), /controlled renderer error/);
 }
 console.log("Shortcut, Preferences and Floating lifecycle readiness, identity and failure rejection PASS.");
+
+// Exercise the real wide Board readiness predicate and DOM observer in both themes.
+for (const theme of ["light", "dark"]) {
+  const href = "http://127.0.0.1:4173/visual-fixtures.html?theme=" + theme + "&fixture=list-board-wide";
+  const predicate = makeComplete("wide-board", href);
+  const contract = { fixture: "list-board-wide", theme,
+    viewport: { width: 1920, height: 1080 }, shell: { width: 1800, height: 960 } };
+  const doc = { documentElement: { dataset: {} }, getElementById: () => null,
+    activeElement: null, readyState: "loading" };
+  assert.equal(predicate(await observe(doc, href, "wide-board")), false);
+  doc.documentElement.dataset.visualFixtureReady = "true";
+  assert.throws(() => predicate({ url: href, dataset: doc.documentElement.dataset }), /identity\/geometry mismatch/);
+  doc.getElementById = id => id === "visual-contract" ? { textContent: JSON.stringify(contract) } : null;
+  const observed = await observe(doc, href, "wide-board");
+  assert.deepEqual(observed.viewport, [1920, 1080]);
+  assert.equal(predicate(observed), true);
+  assert.equal(predicate({ ...observed, url }), false);
+  assert.throws(() => predicate({ ...observed, wideBoardContract: { ...contract, theme: theme === "light" ? "dark" : "light" } }), /identity\/geometry mismatch/);
+  assert.throws(() => predicate({ ...observed, wideBoardContract: { ...contract, viewport: { width: 1920, height: 1040 } } }), /identity\/geometry mismatch/);
+  assert.throws(() => predicate({ ...observed, wideBoardContract: { ...contract, shell: { width: 960, height: 560 } } }), /identity\/geometry mismatch/);
+}
+console.log("Wide Board actual viewport, readiness and theme/fixture identity contracts PASS.");

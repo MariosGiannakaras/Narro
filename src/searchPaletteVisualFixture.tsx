@@ -9,6 +9,7 @@ import type { SearchPaletteData } from "./searchPaletteApi";
 const params = new URLSearchParams(window.location.search);
 const theme = params.get("theme") === "dark" ? "dark" : "light";
 const requestedMode = params.get("mode");
+const nonmodal = params.get("presentation") === "nonmodal";
 const mode = requestedMode === "results"
   || requestedMode === "no-results"
   || requestedMode === "task-create"
@@ -17,6 +18,7 @@ const mode = requestedMode === "results"
 
 document.documentElement.dataset.theme = theme;
 document.body.classList.add("visual-fixture-body");
+if (nonmodal) document.body.classList.add("search-palette-fixture--main");
 
 const homeSnapshot: HomeSnapshot = {
   pendingCount: 5,
@@ -87,6 +89,7 @@ function FixtureSurface() {
       />
       <SearchPalette
         open
+        presentation={nonmodal ? "nonmodal" : "modal"}
         fixtureData={searchData}
         initialMode={initialMode}
         initialQuery={initialQuery}
@@ -143,8 +146,24 @@ requestAnimationFrame(() => requestAnimationFrame(() => {
       && Boolean(optionStyle && optionStyle.borderTopWidth !== '0px' && optionStyle.borderTopStyle === 'solid')
       && Boolean(optionStyle && iconStyle.color !== optionStyle.color);
   });
-  contract.textContent = JSON.stringify({ mode, theme, viewport: window.innerWidth, layoutPass, horizontal, geometry,
-    viewportContainmentPass, upperPlacementPass, quickHeadingCasePass, unboxedActionGlyphsPass,
+  const backdrop = palette.closest<HTMLElement>(".search-palette-backdrop")!;
+  const toolbar = document.querySelector<HTMLElement>(".app-shell__topbar")!;
+  const close = palette.querySelector<HTMLButtonElement>(".search-palette__close");
+  const utilities = Array.from(toolbar.querySelectorAll<HTMLButtonElement>(".app-shell__utility-button"));
+  const utilitiesReachable = utilities.length === 2 && utilities.every(button => {
+    const rect = button.getBoundingClientRect();
+    const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+    return Boolean(hit && button.contains(hit));
+  });
+  const mainUtilityPass = !nonmodal || (palette.getAttribute("aria-modal") === null
+    && getComputedStyle(backdrop).pointerEvents === "none"
+    && getComputedStyle(palette).pointerEvents === "auto"
+    && paletteRect.top >= toolbar.getBoundingClientRect().bottom - 1
+    && utilitiesReachable
+    && (mode === "task-create" || Boolean(close && close.getAttribute("aria-label") === "Close search" && close.querySelector("svg"))));
+  contract.textContent = JSON.stringify({ mode, theme, presentation: nonmodal ? "nonmodal" : "modal",
+    viewport: window.innerWidth, layoutPass, horizontal, geometry,
+    viewportContainmentPass, upperPlacementPass, quickHeadingCasePass, unboxedActionGlyphsPass, mainUtilityPass,
     paletteGeometry: paletteRect.toJSON() });
   document.body.appendChild(contract);
   document.documentElement.dataset.searchPaletteFixtureReady = "true";

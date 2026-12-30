@@ -71,12 +71,7 @@ function HighlightedMatch({ text, query }: { text: string; query: string }) {
 }
 
 function SearchIcon() {
-  return (
-    <svg className="search-palette__search-icon" viewBox="0 0 24 24" aria-hidden="true">
-      <circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" strokeWidth="1.8" />
-      <path d="m16 16 4 4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-    </svg>
-  );
+  return <span className="search-palette__search-icon" aria-hidden="true"><ActionIcon name="search" size={20} /></span>;
 }
 
 export function SearchPalette({
@@ -429,7 +424,7 @@ export function SearchPalette({
             spellCheck={false}
           />
           <kbd className="search-palette__shortcut" aria-label="Control F">Ctrl+F</kbd>
-          {nonmodal ? <button type="button" className="search-palette__close motion-interactive" aria-label="Close search" onClick={dismiss} disabled={quickTaskPending}>×</button> : null}
+          {nonmodal ? <button type="button" className="search-palette__close motion-interactive" aria-label="Close search" title="Close search" onClick={dismiss} disabled={quickTaskPending}><ActionIcon name="close" size={18} /></button> : null}
         </div>
 
         <div className="search-palette__body">

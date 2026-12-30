@@ -594,6 +594,32 @@ const shellContract = () => ({
   sidebar: readVisualNode(".app-shell__sidebar", ["width", "height", "backgroundColor"]),
   workspace: readVisualNode(".app-shell__workspace", ["width", "height", "backgroundColor"]),
   primaryNav: readVisualNode(".app-shell__primary-nav", ["height", "backgroundColor"]),
+  utilityControls: (() => {
+    const group = document.querySelector<HTMLElement>(".app-shell__utilities")!;
+    const bounds = group.getBoundingClientRect();
+    const buttons = Array.from(group.querySelectorAll<HTMLButtonElement>("button"));
+    const rects = buttons.map(button => button.getBoundingClientRect());
+    return {
+      separate: rects.length === 2 && rects[0].right <= rects[1].left,
+      controls: buttons.map((button, index) => {
+        const rect = rects[index];
+        const svg = button.querySelector("svg");
+        const icon = svg?.getBoundingClientRect();
+        return {
+          destination: button.dataset.appDestination, label: button.getAttribute("aria-label"),
+          tooltip: button.title, expanded: button.getAttribute("aria-expanded"),
+          text: button.textContent?.trim(), width: rect.width, height: rect.height,
+          iconWidth: icon?.width, iconHeight: icon?.height,
+          iconHidden: svg?.getAttribute("aria-hidden") === "true",
+          iconNonfocusable: svg?.getAttribute("focusable") === "false",
+          centered: Boolean(icon && Math.abs((icon.left + icon.right) - (rect.left + rect.right)) <= 2
+            && Math.abs((icon.top + icon.bottom) - (rect.top + rect.bottom)) <= 2),
+          contained: rect.left >= bounds.left - 1 && rect.right <= bounds.right + 1
+            && rect.top >= bounds.top - 1 && rect.bottom <= bounds.bottom + 1,
+        };
+      }),
+    };
+  })(),
   titleBar: (() => {
     const bar = document.querySelector<HTMLElement>("[data-main-titlebar]");
     if (!bar) throw new Error("Main custom title bar missing");
