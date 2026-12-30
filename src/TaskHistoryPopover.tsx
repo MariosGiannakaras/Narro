@@ -156,9 +156,10 @@ export function TaskHistoryPopover({ taskId, value, unavailable = false, timeZon
   const date = (iso: string) => new Intl.DateTimeFormat(undefined, { timeZone: zone, dateStyle: "medium" }).format(new Date(iso));
   const clock = (iso: string) => new Intl.DateTimeFormat(undefined, { timeZone: zone, hour: "2-digit", minute: "2-digit", second: "2-digit" }).format(new Date(iso));
   const sessions = [...(history?.sessions ?? [])];
-  const missingEditedRow = edit && edit.kind !== "add" && !!history
-    && !sessions.some(row => row.session.id === edit.row.session.id);
-  if (missingEditedRow && edit && edit.kind !== "add") sessions.push(edit.row);
+  const editedRow = edit && edit.kind !== "add" ? edit.row : null;
+  const missingEditedRow = editedRow && history
+    && !sessions.some(row => row.session.id === editedRow.session.id) ? editedRow : null;
+  if (missingEditedRow) sessions.push(missingEditedRow);
   sessions.sort((a,b) => Date.parse(b.session.startedAt) - Date.parse(a.session.startedAt));
   const board = surface === "board";
   return <>
