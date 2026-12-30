@@ -6,10 +6,19 @@ const subStart = subtasks.indexOf("  const runMutation = async (");
 const subEnd = subtasks.indexOf("  const model: TaskSubtasksModel =",subStart);
 assert(subStart>=0&&subEnd>subStart,"Real Focus subtask mutation path is required");
 const s=subtasks.slice(subStart,subEnd);
+const guardStart = subtasks.indexOf("  const draftInteractionBlocked = () =>");
+const guardEnd = subtasks.indexOf("  const changeCreate = ",guardStart);
+assert(guardStart>=0 && guardEnd>guardStart,"Actual shared draft admission guard required");
+const guard = subtasks.slice(guardStart,guardEnd);
+assert(guard.includes("interactionPending || contentInert || pending")
+  && guard.includes("mutationInFlightRef.current")
+  && guard.includes("committedRefreshBlockedRef.current")
+  && guard.includes("!snapshot?.mutable"));
+const admission = "if (fixtureMode || draftInteractionBlocked()) return;";
 assert(subtasks.includes("const mutationInFlightRef = useRef(false);")
-  && s.includes("pending || mutationInFlightRef.current")
+  && s.includes(admission)
   && s.indexOf("mutationInFlightRef.current = true;")<s.indexOf("await mutation();")
-  && s.indexOf("mutationInFlightRef.current = true;")>s.indexOf("pending || mutationInFlightRef.current")
+  && s.indexOf("mutationInFlightRef.current = true;")>s.indexOf(admission)
   && s.includes("} finally {\n      mutationInFlightRef.current = false;"),
   "Subtask mutations must claim synchronously and release even if write/refetch fails");
 assert(s.includes("await refreshSubtasksAndBoard();")&&s.includes("handleCommittedRefreshFailure(failure);"),

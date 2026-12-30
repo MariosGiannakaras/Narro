@@ -37,12 +37,14 @@ assert(subtaskBody.includes("mutationInFlightRef.current = true;")
   && subtaskBody.includes("await mutation();")
   && subtaskBody.includes("await refreshSubtasksAndBoard();")
   && subtaskBody.includes("mutationInFlightRef.current = false;"));
-const subtaskExecutable = actualJs(subtaskBody,
-  ["handleCommittedRefreshFailure", "runMutation"]);
+const subtaskGuard = extract("src/FocusLiveSubtasks.tsx",
+  "  const draftInteractionBlocked = () =>", "  const changeCreate = ");
+const subtaskExecutable = actualJs(subtaskGuard + subtaskBody,
+  ["draftInteractionBlocked", "handleCommittedRefreshFailure", "runMutation"]);
 function subtasks({ refresh } = {}) {
   const calls = { pending: [], errors: [], blocked: [], refreshes: 0 };
   const ctx = {
-    fixtureMode: false, interactionPending: false, pending: false,
+    fixtureMode: false, interactionPending: false, contentInert: false, pending: false,
     mutationInFlightRef: { current: false },
     committedRefreshBlockedRef: { current: false },
     refreshBlocked: false, snapshot: { mutable: true },
@@ -60,6 +62,23 @@ function subtasks({ refresh } = {}) {
   };
   const actual = vm.runInNewContext(subtaskExecutable, ctx, { timeout: 3000 });
   return { ...actual, ctx, calls };
+}
+// Actual guard and handler reject pending/inert transitions without entering
+// persistence or changing the rendered pending state. No draft is consumed.
+{
+  const h = subtasks();
+  let writes = 0;
+  for (const field of ["interactionPending", "contentInert"]) {
+    h.ctx[field] = true;
+    assert.equal(h.draftInteractionBlocked(), true);
+    await h.runMutation(async () => { writes++; });
+    assert.equal(writes, 0);
+    assert.deepEqual(h.calls.pending, []);
+    h.ctx[field] = false;
+  }
+  assert.equal(h.draftInteractionBlocked(), false);
+  await h.runMutation(async () => { writes++; });
+  assert.equal(writes, 1);
 }
 // First committed subtask operation must own the entire separately awaited
 // authoritative board/subtask refresh, not only its SQLite write phase.

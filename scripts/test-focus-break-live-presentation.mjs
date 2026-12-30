@@ -59,7 +59,7 @@ assert(panel.includes("const doneTasks = board.done.tasks;")
 const liveActions = fs.readFileSync("src/FocusLiveActions.tsx", "utf8");
 assert.match(
   liveActions,
-  /<div hidden=\{timerState === "break"\} inert=\{timerState === "break"\}>\s*<FocusLiveSubtasks[\s\S]*?interactionPending=\{timerState === "break"\}[\s\S]*?<\/div>/,
+  /<div hidden=\{timerState === "break"\} inert=\{timerState === "break"\}>\s*<FocusLiveSubtasks[\s\S]*?interactionPending=\{busy \|\| timerState === "break"\}[\s\S]*?<\/div>/,
   "Keep the interrupted work draft mounted but hidden/inert and block subtask mutations during Break",
 );
 console.log("U21 Focus Break presentation is view-only and the suspended task stays noninteractive.");
