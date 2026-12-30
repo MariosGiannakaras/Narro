@@ -330,3 +330,42 @@
 .task-notes__editor-footer {
   flex-wrap: wrap;
 }
+
+/* Main Notes use the same local control hierarchy as the task card. Keep
+   native Focus and the resizable editor's dimensions/ownership unchanged. */
+.app-shell .task-notes__toolbar-button {
+  background: transparent;
+  border-color: transparent;
+  transition: color var(--motion-duration-hover-focus) var(--motion-ease-enter),
+    background-color var(--motion-duration-hover-focus) var(--motion-ease-enter),
+    border-color var(--motion-duration-hover-focus) var(--motion-ease-enter);
+}
+.app-shell .task-notes__toolbar-button:hover:not(:disabled),
+.app-shell .task-notes__toolbar-button:focus-visible {
+  background: var(--color-surface-interactive-hover);
+  color: var(--color-text-primary);
+}
+.app-shell .task-notes__toolbar-button[aria-pressed="true"] {
+  border-color: var(--color-accent-solid);
+  background: var(--color-surface-interactive);
+  color: var(--color-accent-solid);
+}
+.app-shell .task-notes__editor,
+.app-shell .task-notes__viewer {
+  border-color: var(--workspace-edge);
+  background: var(--workspace-card);
+}
+.app-shell .task-notes__save,
+.app-shell .task-notes__save:hover:not(:disabled),
+.app-shell .task-notes__save:active:not(:disabled) {
+  color: var(--color-accent-on-solid);
+  background: var(--color-accent-solid);
+}
+.app-shell .task-notes__editor:focus-visible {
+  outline-color: var(--color-focus-ring);
+}
+@media (forced-colors: active) {
+  .app-shell .task-notes__editor,
+  .app-shell .task-notes__viewer { border-color: CanvasText; }
+  .app-shell .task-notes__toolbar-button[aria-pressed="true"] { border-color: Highlight; }
+}

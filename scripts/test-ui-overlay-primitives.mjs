@@ -49,3 +49,7 @@ for (const [needle, label] of [
 requireText(appCss, '@import "./overlayPrimitives.css";', "primitive stylesheet import");
 
 console.log("Overlay primitive contract checks passed.");
+
+requireText(css, ".app-shell .overlay-popover,", "neutral overlay roles scoped to Main");
+requireText(css, ".app-shell .overlay-menu__item[data-destructive=", "destructive menu feedback retains its semantic color");
+requireText(css, "background: var(--workspace-card);", "Main overlay shared surface role");

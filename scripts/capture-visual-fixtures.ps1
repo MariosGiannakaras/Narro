@@ -75,7 +75,7 @@ function Capture-Theme {
             return
         }
         if ($Theme -like "focus-editor-m7-integration-*") {
-            & node (Join-Path $PSScriptRoot "capture-ready-fixture-cdp.mjs") "--edge=$EdgePath" "--url=$Url" "--profile=$profilePath" "--png=$ScreenshotPath" "--html=$DomPath" "--kind=m7-integration"
+            & node (Join-Path $PSScriptRoot "capture-m7-fixture-retry.mjs") "--edge=$EdgePath" "--url=$Url" "--profile=$profilePath" "--png=$ScreenshotPath" "--html=$DomPath" "--kind=m7-integration"
             if ($LASTEXITCODE -ne 0) { throw "M7 integration actual-readiness capture failed for '$Theme'; retained DOM/PNG/diagnostics identify the first failure." }
             return
         }

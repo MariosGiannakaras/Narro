@@ -159,3 +159,8 @@ requireText(packageJson, '"test:ui-task-subtasks"', "subtask frontend preflight 
 requireText(packageJson, "validate-task-subtask-captures.mjs", "subtask Windows capture validator");
 
 console.log("Task subtasks production contract checks passed.");
+
+requireText(css, '.app-shell .list-board-task__subtask-row[data-subtask-completed="true"] .list-board-task__subtask-check',
+  "Main completed subtask semantic feedback follows committed row state");
+requireText(css, ".app-shell .list-board-task__subtask-create button:not(.list-board-task__subtask-clear)",
+  "solid primary subtask submission excludes the clear icon");

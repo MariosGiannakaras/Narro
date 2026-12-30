@@ -1,7 +1,7 @@
 .task-notes-visual-fixture {
   display: grid;
   gap: var(--space-5);
-  width: min(1120px, calc(100vw - 4rem));
+  width: min(1120px, 100%);
   margin: 0 auto;
   padding: var(--space-5) 0 var(--space-6);
 }
@@ -41,4 +41,12 @@
   .task-notes-visual-fixture__grid {
     grid-template-columns: 1fr;
   }
+}
+
+/* Show the two real cards in the available Main content width, not in an
+   oversized child clipped by the historical 960px fixture shell. */
+.task-notes-fixture--main .app-shell--fixture {
+  width: 100%;
+  height: 100vh;
+  margin: 0;
 }

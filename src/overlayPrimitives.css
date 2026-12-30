@@ -160,3 +160,28 @@
     transform: none;
   }
 }
+
+/* Main workspace only: preserve the established Focus/Timer surfaces,
+   menu anchors, focus ownership, open transforms and overlay geometry. */
+.app-shell .overlay-popover,
+.app-shell .overlay-menu {
+  border-color: var(--workspace-edge);
+  background: var(--workspace-card);
+}
+.app-shell .overlay-menu__item {
+  background: transparent;
+  transition: background-color var(--motion-duration-hover-focus) var(--motion-ease-enter),
+    color var(--motion-duration-hover-focus) var(--motion-ease-enter);
+}
+.app-shell .overlay-menu__item:hover:not(:disabled),
+.app-shell .overlay-menu__item:focus-visible {
+  background: var(--color-surface-interactive-hover);
+}
+.app-shell .overlay-menu__item[data-destructive="true"]:hover:not(:disabled),
+.app-shell .overlay-menu__item[data-destructive="true"]:focus-visible {
+  background: var(--color-destructive-surface);
+}
+@media (forced-colors: active) {
+  .app-shell .overlay-popover,
+  .app-shell .overlay-menu { border-color: CanvasText; }
+}

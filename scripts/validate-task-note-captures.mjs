@@ -39,7 +39,9 @@ function validatePng(filePath, label) {
 function readContract(dom, label) {
   const contractMatch = dom.match(/<script id="task-notes-visual-contract" type="application\/json">([\s\S]*?)<\/script>/);
   invariant(contractMatch, `${label} geometry contract is missing`);
-  return JSON.parse(contractMatch[1]);
+  const contract = JSON.parse(contractMatch[1]);
+  invariant(contract.horizontalContainment === true, `${label} Notes cards must fit the actual Main workspace width`);
+  return contract;
 }
 
 function validateSharedDom(dom, label) {

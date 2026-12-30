@@ -11,7 +11,7 @@ const searchParams = new URLSearchParams(window.location.search);
 const theme = searchParams.get("theme") === "dark" ? "dark" : "light";
 const presentation = searchParams.get("presentation") === "large" ? "large" : "compact";
 document.documentElement.dataset.theme = theme;
-document.body.classList.add("visual-fixture-body");
+document.body.classList.add("visual-fixture-body", "task-notes-fixture--main");
 
 const LIST_ID = "21111111-1111-4111-8111-111111111111";
 const EDITABLE_TASK_ID = "31111111-1111-4111-8111-111111111111";
@@ -223,7 +223,17 @@ const geometry = (selector: string): Geometry => {
 const largeSurface = presentation === "large"
   ? requireElement<HTMLElement>('[data-task-note-presentation="large"]')
   : null;
+const main = requireElement<HTMLElement>(".app-shell__content");
+const mainBounds = main.getBoundingClientRect();
+const visibleCards = Array.from(document.querySelectorAll<HTMLElement>(".task-notes-visual-fixture__item .list-board-task"));
+const horizontalContainment = visibleCards.length === 2 && main.scrollWidth <= main.clientWidth + 1
+  && visibleCards.every(card => {
+    const bounds = card.getBoundingClientRect();
+    return bounds.left >= mainBounds.left - 1 && bounds.right <= mainBounds.right + 1;
+  });
+if (!horizontalContainment) throw new Error("Notes fixture card content exceeds the Main workspace width.");
 const contract = {
+  horizontalContainment,
   fixture: "task-notes",
   theme,
   presentation,

@@ -229,3 +229,9 @@ assert.equal(openNoteDraft("ack", "v1", rich, shared).sharedConflict, true);
 ack.acknowledge(newerAck);
 ack.detach(() => assert.fail("acknowledged copy must not be resurrected on detach"));
 assert.equal(openNoteDraft("ack", "v1", saved, { revision: "r9", draft: { base: "v1", document: rich } }).sharedConflict, false);
+
+requireText(read("src/taskNotes.css"), ".app-shell .task-notes__save", "Main-only Notes primary action");
+requireText(read("src/taskNotes.css"), "background: var(--workspace-card);", "shared Notes canvas surface");
+requireText(read("src/taskNotesVisualFixture.css"), "width: min(1120px, 100%);", "fit actual Main content, not viewport width");
+requireText(read("src/taskNotesVisualFixture.tsx"), "horizontalContainment", "actual two-card containment evidence");
+requireText(read("scripts/validate-task-note-captures.mjs"), "contract.horizontalContainment === true", "reject clipped Notes captures");

@@ -1849,3 +1849,28 @@
     background: CanvasText;
   }
 }
+
+/* Main inline subtasks: quiet neutral rows, visible committed completion
+   and consistent primary submission. Keep reserved action tracks unchanged. */
+.app-shell .list-board-task__subtask-row {
+  background: color-mix(in srgb, var(--workspace-card) 75%, var(--color-surface-interactive));
+}
+.app-shell .list-board-task__subtask-row[data-subtask-completed="true"] .list-board-task__subtask-check {
+  color: var(--color-success);
+}
+.app-shell .list-board-task__subtask-title-input,
+.app-shell .list-board-task__subtask-create input {
+  background: var(--workspace-card);
+}
+.app-shell .list-board-task__subtask-create button:not(.list-board-task__subtask-clear),
+.app-shell .list-board-task__subtask-create button:not(.list-board-task__subtask-clear):hover:not(:disabled) {
+  color: var(--color-accent-on-solid);
+  background: var(--color-accent-solid);
+}
+.app-shell .list-board-task__subtask-check,
+.app-shell .list-board-task__subtask-action,
+.app-shell .list-board-task__subtask-title {
+  transition: color var(--motion-duration-hover-focus) var(--motion-ease-enter),
+    background-color var(--motion-duration-hover-focus) var(--motion-ease-enter),
+    border-color var(--motion-duration-hover-focus) var(--motion-ease-enter);
+}
