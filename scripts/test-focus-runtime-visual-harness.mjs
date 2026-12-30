@@ -49,7 +49,8 @@ invariant(
     && capture.includes('"-StopFile", stopFile')
     && capture.includes("settled = await waitCheckpoint(endPhase)")
     && capture.includes('fs.writeFileSync(stopFile, "settled\\n")')
-    && capture.indexOf("settled = await waitCheckpoint(endPhase)") < capture.indexOf("Promise.all([sequenceFinished, motionFinished])"),
+    && capture.indexOf("Promise.allSettled([sequenceFinished, motionFinished])") < capture.indexOf("settled = await waitCheckpoint(endPhase)")
+    && capture.indexOf("const [sequenceResult, motionResult] = await probeResults") < capture.indexOf("if (settleFailure) throw settleFailure;"),
   "transition probes must stay alive until the renderer emits the real end checkpoint",
 );
 invariant(
@@ -123,6 +124,48 @@ invariant(validator.includes('resting.dom.floatingTaskId === compact.dom.floatin
   && validator.includes('capture.dom.floatingSubtaskTotal === count')
   && validator.includes('capture.dom.floatingResting === isResting'),
   "D01 validator must reject a wrong task or wrong state even when dimensions match");
+
+// Cross-language phase contract: every renderer checkpoint/ack must be
+// accepted by its corresponding native command, including the new resting phase.
+const writeCommand = rust.slice(rust.indexOf("fn focus_runtime_capture_checkpoint("),
+  rust.indexOf("fn focus_runtime_capture_acknowledged("));
+const ackCommand = rust.slice(rust.indexOf("fn focus_runtime_capture_acknowledged("),
+  rust.indexOf("fn focus_runtime_capture_seed_timer_placement("));
+for (const [pattern, command] of [[/await checkpoint\("([^"]+)"/g, writeCommand],
+  [/await waitForCaptureAck\("([^"]+)"/g, ackCommand]]) {
+  const phases = [...driver.matchAll(pattern)].map(match => match[1]);
+  invariant(phases.includes("timer-resting"), "resting checkpoint/ack missing");
+  const allowlist = command.match(/if !matches!\(\s*phase\.as_str\(\),([\s\S]*?)\) \{/);
+  invariant(allowlist, "native phase allowlist missing");
+  for (const phase of phases) invariant(allowlist[1].includes(`"${phase}"`), `native command rejects renderer phase ${phase}`);
+}
+invariant(!ackCommand.match(/if !matches!\(\s*phase\.as_str\(\),([\s\S]*?)\) \{/)[1].includes('"complete"'),
+  "terminal checkpoint must not require acknowledgment");
+
+// Execute the actual polling function with deterministic fake files and clock.
+// Terminal renderer errors must escape immediately, incomplete writes may retry.
+const pollSource = capture.slice(capture.indexOf("async function waitCheckpoint("), capture.indexOf("async function captureSettled("));
+const makePoll = new Function("fs", "checkpointPath", "Date", "sleep", pollSource + "\nreturn waitCheckpoint;");
+async function runCheckpointCase(mode) {
+  let now = 0, sleeps = 0;
+  const fs = {
+    existsSync: name => mode === "terminal" ? name === "complete"
+      : mode === "early-complete" ? name === "complete"
+      : mode === "partial" ? name === "timer-resting" : false,
+    readFileSync: name => mode === "terminal" ? JSON.stringify({ phase: "complete", error: "FOCUS_RUNTIME_CAPTURE_INVALID_PHASE" })
+      : mode === "early-complete" ? JSON.stringify({ phase: "complete", snapshot: {} })
+      : sleeps === 0 ? "{" : JSON.stringify({ phase: name, snapshot: { ready: true } }),
+  };
+  const wait = makePoll(fs, name => name, { now: () => now }, async ms => { now += ms; sleeps++; });
+  let result, failure;
+  try { result = await wait("timer-resting", 100); } catch (error) { failure = error; }
+  if (mode === "terminal") invariant(failure?.message.includes("FOCUS_RUNTIME_CAPTURE_INVALID_PHASE") && sleeps === 0, "terminal renderer error was retried/masked");
+  else if (mode === "early-complete") invariant(failure?.message.includes("completed without required checkpoint") && sleeps === 0, "missing required phase was masked");
+  else if (mode === "partial") invariant(result?.snapshot.ready && sleeps === 1, "partial checkpoint write did not recover");
+  else invariant(failure?.message.includes("did not become ready within 100ms") && sleeps === 4, "missing checkpoint did not time out");
+}
+for (const mode of ["terminal", "early-complete", "partial", "missing"]) await runCheckpointCase(mode);
+invariant(driver.includes('typeof error === "object" ? JSON.stringify(error)'), "structured native error must retain its code/message");
 
 const ciWindows = ciConfig.app?.windows ?? [];
 invariant(ciWindows.length === 2, "CI config must preserve both production window definitions when overriding the windows array");

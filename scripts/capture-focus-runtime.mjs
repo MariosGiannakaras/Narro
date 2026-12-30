@@ -59,19 +59,32 @@ function acknowledge(phase) {
 }
 
 async function waitCheckpoint(phase, timeoutMs = 30000) {
-  return waitUntil(`Focus runtime checkpoint ${phase}`, () => {
-    const file = checkpointPath(phase);
-    if (fs.existsSync(file)) {
-      const payload = JSON.parse(fs.readFileSync(file, "utf8"));
-      if (payload.error) throw new Error(payload.error);
-      return payload;
+  const deadline = Date.now() + timeoutMs;
+  let lastReadError;
+  // A checkpoint can be observed while the native writer is still writing.
+  // Retry read/parse errors, not an explicit terminal renderer failure.
+  function readCheckpoint(candidate) {
+    const file = checkpointPath(candidate);
+    if (!fs.existsSync(file)) return null;
+    try {
+      return JSON.parse(fs.readFileSync(file, "utf8"));
+    } catch (error) {
+      lastReadError = error;
+      return null;
     }
-    if (phase !== "complete" && fs.existsSync(checkpointPath("complete"))) {
-      const complete = JSON.parse(fs.readFileSync(checkpointPath("complete"), "utf8"));
-      if (complete.error) throw new Error(complete.error);
+  }
+  while (Date.now() < deadline) {
+    const complete = readCheckpoint("complete");
+    if (complete?.error) throw new Error(`Renderer failed while waiting for ${phase}: ${complete.error}`);
+    const payload = phase === "complete" ? complete : readCheckpoint(phase);
+    if (payload?.error) throw new Error(`Renderer failed at ${phase}: ${payload.error}`);
+    if (payload?.phase === phase && payload.snapshot) return payload;
+    if (complete && phase !== "complete") {
+      throw new Error(`Renderer completed without required checkpoint ${phase}`);
     }
-    return null;
-  }, timeoutMs);
+    await sleep(25);
+  }
+  throw new Error(`Focus runtime checkpoint ${phase} did not become ready within ${timeoutMs}ms${lastReadError ? `: ${lastReadError}` : ""}`);
 }
 
 async function captureSettled(name, phase, presentation, width, height) {
@@ -139,13 +152,15 @@ async function captureTransition(name, startPhase, startPresentation, endPhase, 
     });
   });
 
-  await waitUntil(`native transition probes ${name}`, () =>
-    fs.existsSync(readyFile) && fs.existsSync(motionReadyFile));
-  acknowledge(startPhase);
-
+  // Attach rejection handlers before awaiting readiness or renderer settlement.
+  // Always stop/drain both owned samplers, including readiness failures.
+  const probeResults = Promise.allSettled([sequenceFinished, motionFinished]);
   let settled;
   let settleFailure;
   try {
+    await waitUntil(`native transition probes ${name}`, () =>
+      fs.existsSync(readyFile) && fs.existsSync(motionReadyFile));
+    acknowledge(startPhase);
     settled = await waitCheckpoint(endPhase);
   } catch (error) {
     settleFailure = error;
@@ -153,8 +168,12 @@ async function captureTransition(name, startPhase, startPresentation, endPhase, 
     fs.writeFileSync(stopFile, "settled\n");
   }
 
-  const [sequenceJson, motionJson] = await Promise.all([sequenceFinished, motionFinished]);
+  const [sequenceResult, motionResult] = await probeResults;
   if (settleFailure) throw settleFailure;
+  if (sequenceResult.status === "rejected") throw sequenceResult.reason;
+  if (motionResult.status === "rejected") throw motionResult.reason;
+  const sequenceJson = sequenceResult.value;
+  const motionJson = motionResult.value;
 
   const frames = JSON.parse(sequenceJson.trim().split(/\r?\n/).filter(Boolean).at(-1));
   const motionSamples = JSON.parse(motionJson.trim().split(/\r?\n/).filter(Boolean).at(-1));

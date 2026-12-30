@@ -187,7 +187,10 @@ export function startFocusRuntimeVisualDriver() {
     await waitForCaptureAck("panel-returned");
     await checkpoint("complete");
   })().catch(async (error: unknown) => {
-    const message = error instanceof Error ? error.stack ?? error.message : String(error);
+    // Tauri rejects with structured CommandError objects, not always Error.
+    // Preserve the actual code/message instead of "[object Object]".
+    const message = error instanceof Error ? error.stack ?? error.message
+      : error !== null && typeof error === "object" ? JSON.stringify(error) : String(error);
     try {
       await invoke("focus_runtime_capture_checkpoint", {
         phase: "complete",

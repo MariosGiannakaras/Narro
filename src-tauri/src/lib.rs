@@ -1990,6 +1990,7 @@ fn focus_runtime_capture_checkpoint(phase: String, snapshot: String) -> CommandR
         phase.as_str(),
         "panel"
             | "panel-to-timer-start"
+            | "timer-resting"
             | "timer-compact"
             | "timer-expanded"
             | "timer-to-panel-start"
@@ -2029,6 +2030,7 @@ fn focus_runtime_capture_acknowledged(phase: String) -> CommandResult<bool> {
         phase.as_str(),
         "panel"
             | "panel-to-timer-start"
+            | "timer-resting"
             | "timer-compact"
             | "timer-expanded"
             | "timer-to-panel-start"
