@@ -52,7 +52,7 @@ function readVisualContract(domPath, label) {
 function validateShellContract(shell, label, theme, wide = false) {
   invariant(shell.theme === theme, `${label} contract theme differs`);
   if (wide) {
-    invariant(shell.viewport?.width === 1920 && shell.viewport?.height === 1080, `${label} wide viewport contract differs`);
+    invariant(shell.viewport?.width === 1920 && shell.viewport?.height === 1080, `${label} wide viewport contract differs: ${JSON.stringify(shell.viewport)}`);
     invariant(shell.shell?.width === 1800 && shell.shell?.height === 960, `${label} wide shell geometry differs`);
   } else {
     invariant(shell.viewport?.width === expectedCapture.width && shell.viewport?.height === expectedCapture.height, `${label} viewport contract differs`);

@@ -58,3 +58,9 @@ User directs parallel execution. Independent source slices on guarded develop; n
 ### R2 parallel checkpoint C — wide Board capture
 
 R2 additional source checkpoint: actual production-component wide Board fixture at 1920×1080 with a 1800×960 shell. Existing narrow captures, strict fold/geometry assertions and default 1280×720 unchanged. Added all-four-column order, width, equal-height, card containment, no horizontal overflow and light/dark geometry parity assertions. New fixture must pass CI before acceptance; no actual screenshot claimed.
+
+### Parallel checkpoint D — exact wide viewport, Habits and Settings
+
+CI 52810724133 on 316194f7: fast-source 121/122; visual 25/27. Failed: stale expanded Done source assertion, stale uppercase Add task capture assertion, wide CSS viewport mismatch. Also found wide fixture mounted aggregate while validator expected individual. Corrected exact contracts, route wide capture through existing CDP device-metrics/ready-state harness at 1920×1080; preserve strict geometry and narrow coverage. R4/R5: Habit card/controls and authoritative completed feedback, Settings workspace nav neutral roles and token-based local feedback; no new native/state mutation or Focus geometry. Source definitions only, new CI pending.
+
+The previous wide PNG dimensions passed before the DOM viewport assertion failed; an outer Edge window size is not sufficient evidence for the CSS viewport. CDP now requires both actual viewport and contract identity before capture, with the existing screenshot dimension/column/containment checks unchanged. The individual Work target matches the validator and permits real pending-lane creation labels at both widths. Habit success is derived from committed period progress; busy alone is not success. Settings changes are scoped to workspace navigation. No new functional substep credited. R1 source complete; R2–R5 partial, R6 pending; 0/6 accepted, W4 0/22.

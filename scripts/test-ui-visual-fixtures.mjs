@@ -13,6 +13,7 @@ const css = read("src/visualFixtures.css");
 const vite = read("vite.config.ts");
 const capture = read("scripts/capture-visual-fixtures.ps1");
 const validator = read("scripts/validate-visual-fixtures.mjs");
+const readyCapture = read("scripts/capture-ready-fixture-cdp.mjs");
 
 for (const baseline of ["tests/visual-fixtures/light.json", "tests/visual-fixtures/dark.json"]) {
   const parsed = JSON.parse(read(baseline));
@@ -43,6 +44,11 @@ for (const [haystack, needle, label] of [
   [capture, '[int]$ViewportWidth = 1280', "unchanged standard capture width"],
   [capture, '"list-board-wide"', "wide production Board capture"],
   [source, "wideBoardGeometry()", "rendered wide Board geometry"],
+  [source, 'if (fixture === "list-board" || fixture === "list-board-wide") return <ListBoardFixture aggregate={false} />;', "wide and narrow individual Board share actual target"],
+  [capture, '"--kind=wide-board"', "wide capture uses actual CDP viewport rather than outer window size"],
+  [readyCapture, "wideBoard ? { width: 1920, height: 1080 }", "wide CSS viewport"],
+  [readyCapture, 'command("Emulation.setDeviceMetricsOverride", { ...viewport, deviceScaleFactor: 1, mobile: false })', "exact CSS viewport before fixture navigation"],
+  [readyCapture, "contract.viewport?.width !== viewport.width || contract.viewport?.height !== viewport.height", "actual wide fixture identity and viewport admission"],
   [validator, "wide Board lane/card containment differs", "strict wide Board containment"],
   [capture, "--user-data-dir=", "isolated Edge profile"],
   [capture, "--screenshot=", "real screenshot capture"],

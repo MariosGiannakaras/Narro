@@ -123,7 +123,8 @@ function TodayGroup(props: TodayProps) {
             p.slot || "Anytime", p.label].filter(Boolean).join(" · ")}</div>
         </div>
         <span aria-live="polite">{amount(progress(p), p.unit)}/{amount(p.target, p.unit)}</span>
-        <button type="button" disabled={done || busy} aria-label={`Check in ${p.name} ${p.slot}`}
+        <button type="button" disabled={done || busy} data-habit-completed={done || undefined}
+          aria-label={done ? `${p.name} ${p.slot} completed` : `Check in ${p.name} ${p.slot}`}
           onClick={() => void change(habit, { kind: "check", slot: p.slot, revision: p.revision })}>
           {done ? "✓" : p.unit === "count" ? "+1" : "Check in"}
         </button>

@@ -187,3 +187,9 @@ invariant(panel.includes('role="group" aria-label="Theme"'), "Theme segmented co
 await import("./test-ready-fixture-startup.mjs");
 await import("./test-shortcut-fixture-readiness.mjs");
 console.log("Theme settings/runtime contract: PASS");
+
+const workspaceStyle = await read("src/themeSettingsPanel.css");
+const workspaceView = await read("src/SettingsWorkspaceView.tsx");
+invariant(workspaceView.includes('aria-current={section === id ? "page" : undefined}'), "workspace navigation selected state remains semantic");
+invariant(/\.theme-settings__workspace-nav > button\[aria-current="page"\]\s*\{[^}]*background: var\(--workspace-card\)/.test(workspaceStyle), "workspace nav uses shared neutral card role");
+invariant(workspaceStyle.includes("transition: color var(--motion-duration-hover-focus)"), "local workspace navigation feedback uses shared reduced-motion-aware token");

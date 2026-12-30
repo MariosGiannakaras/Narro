@@ -67,6 +67,13 @@ function Capture-Theme {
     New-Item -ItemType Directory -Path $profilePath -Force | Out-Null
 
     try {
+        if ($Theme -like "list-board-wide-*") {
+            # Window-size alone includes headless browser chrome on some Edge hosts.
+            # CDP fixes the actual CSS viewport and PNG to the same 1920x1080 extent.
+            & node (Join-Path $PSScriptRoot "capture-ready-fixture-cdp.mjs") "--edge=$EdgePath" "--url=$Url" "--profile=$profilePath" "--png=$ScreenshotPath" "--html=$DomPath" "--kind=wide-board"
+            if ($LASTEXITCODE -ne 0) { throw "Wide Board actual-viewport capture failed for '$Theme'; retained DOM/PNG/diagnostics identify the first failure." }
+            return
+        }
         if ($Theme -like "focus-editor-m7-integration-*") {
             & node (Join-Path $PSScriptRoot "capture-ready-fixture-cdp.mjs") "--edge=$EdgePath" "--url=$Url" "--profile=$profilePath" "--png=$ScreenshotPath" "--html=$DomPath" "--kind=m7-integration"
             if ($LASTEXITCODE -ne 0) { throw "M7 integration actual-readiness capture failed for '$Theme'; retained DOM/PNG/diagnostics identify the first failure." }

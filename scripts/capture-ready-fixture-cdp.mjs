@@ -15,11 +15,15 @@ const options = Object.fromEntries(process.argv.slice(2).map((arg) => {
 for (const key of ["edge", "url", "profile", "png", "html", "kind"]) {
   if (!options[key]) throw new Error(`Missing --${key}`);
 }
-if (!["preferences", "shortcuts", "print", "m7-integration", "floating-lifecycle"].includes(options.kind)) throw new Error("Unknown ready-fixture kind");
+if (!["preferences", "shortcuts", "print", "m7-integration", "floating-lifecycle", "wide-board"].includes(options.kind)) throw new Error("Unknown ready-fixture kind");
 const fixtureUrl = new URL(options.url);
 if (fixtureUrl.hostname !== "127.0.0.1" || fixtureUrl.protocol !== "http:") throw new Error("Fixture must be local HTTP");
 if (options.kind === "shortcuts" && (fixtureUrl.pathname !== "/theme-settings-fixture.html"
   || fixtureUrl.searchParams.get("shortcutsDialog") !== "1")) throw new Error("Shortcut capture requires the dedicated fixture identity");
+const wideBoard = options.kind === "wide-board";
+if (wideBoard && (fixtureUrl.pathname !== "/visual-fixtures.html"
+  || fixtureUrl.searchParams.get("fixture") !== "list-board-wide"
+  || !["light", "dark"].includes(fixtureUrl.searchParams.get("theme")))) throw new Error("Wide Board capture requires exact fixture and theme identity");
 const floatingLifecycle = options.kind === "floating-lifecycle";
 const floatingState = fixtureUrl.searchParams.get("state");
 const floatingMarkers = {
@@ -42,6 +46,7 @@ const deadline = Date.now() + (integration ? 60_000 : 25_000);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const viewport = options.kind === "shortcuts"
   ? { width: 1000, height: 700 }
+  : wideBoard ? { width: 1920, height: 1080 }
   : floatingLifecycle ? { width: 420, height: 380 }
   : { width: 1280, height: integration ? 1080 : 720 };
 const clip = { x: 0, y: 0, ...viewport, scale: 1 };
@@ -117,7 +122,8 @@ async function state() {
   return evaluate(`({dataset:{...(document.documentElement?.dataset ?? {})},rootChildren:document.getElementById('root')?.childElementCount,
     readyState:document.readyState,url:location.href,viewport:[innerWidth,innerHeight],focus:document.activeElement?.outerHTML.slice(0,300),
     floatingContract: ${floatingLifecycle ? `Boolean(document.getElementById(${JSON.stringify(floatingMarkers[floatingState][1])}))` : "false"},
-    contract:document.getElementById('focus-editor-contract') ? JSON.parse(document.getElementById('focus-editor-contract').textContent) : null})`);
+    contract:document.getElementById('focus-editor-contract') ? JSON.parse(document.getElementById('focus-editor-contract').textContent) : null,
+    wideBoardContract: ${wideBoard ? "document.getElementById('visual-contract') ? JSON.parse(document.getElementById('visual-contract').textContent) : null" : "null"}})`);
 }
 function complete(value) {
   if (value?.url !== options.url) return false;
@@ -133,6 +139,16 @@ function complete(value) {
   }
   if (d.themeSettingsModalCloseGeometryPass === "false") {
     throw new Error("Rendered modal close icon is not centered in its actual 2rem hitbox");
+  }
+  if (wideBoard) {
+    if (d.visualFixtureReady !== "true") return false;
+    const contract = value.wideBoardContract;
+    if (contract?.fixture !== "list-board-wide" || contract.theme !== fixtureUrl.searchParams.get("theme")
+      || contract.viewport?.width !== viewport.width || contract.viewport?.height !== viewport.height
+      || contract.shell?.width !== 1800 || contract.shell?.height !== 960) {
+      throw new Error(`Wide Board completion identity/geometry mismatch: ${JSON.stringify({ viewport: contract?.viewport, shell: contract?.shell })}`);
+    }
+    return true;
   }
   if (options.kind === "floating-lifecycle") {
     const marker = floatingMarkers[fixtureUrl.searchParams.get("state")];

@@ -475,8 +475,8 @@ function VisualFixtureSurface() {
   }
   if (fixture === "list-editor-create") return <ListEditorFixture mode="create" />;
   if (fixture === "list-editor-edit") return <ListEditorFixture mode="edit" />;
-  if (fixture === "list-board") return <ListBoardFixture aggregate={false} />;
-  if (fixture === "list-board-all" || fixture === "list-board-wide") return <ListBoardFixture aggregate />;
+  if (fixture === "list-board" || fixture === "list-board-wide") return <ListBoardFixture aggregate={false} />;
+  if (fixture === "list-board-all") return <ListBoardFixture aggregate />;
   if (fixture === "task-card-states") return <TaskCardStatesFixture />;
   if (fixture === "task-recurring-menu") return <RecurringParentMenuFixture />;
   return <FoundationFixtureSurface />;

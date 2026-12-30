@@ -120,7 +120,7 @@ for (const [haystack, needle, label] of [
   [capture, '"list-board"', "individual board Edge capture"],
   [capture, '"list-board-all"', "aggregate board Edge capture"],
   [validator, "validateListBoardFixture", "captured board validation"],
-  [fixtures, "doneHeadings: measureExpandedDoneHeadingGeometry()", "real expanded Done heading geometry capture"],
+  [fixtures, "doneHeadings: wideBoard ? readDoneHeadingGeometry() : measureExpandedDoneHeadingGeometry()", "real wide and narrow expanded Done heading geometry capture"],
   [fixtures, "const geometry = readDoneHeadingGeometry();", "measure actual rendered date headings"],
   [fixtures, 'toggle.getAttribute("aria-expanded") !== "true"', "measure only after opening Done"],
   [fixtures, 'throw new Error("Done did not restore folded state")', "restore default folded Done"],

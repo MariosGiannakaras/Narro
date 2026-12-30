@@ -19,6 +19,11 @@ function occurrenceCount(value, needle) {
   return value.split(needle).length - 1;
 }
 
+function addTaskLabels(dom) {
+  return Array.from(dom.matchAll(/<button\b[^>]*\bdata-board-add-task="([^"]+)"[^>]*>([\s\S]*?)<\/button>/g),
+    ([, lane, markup]) => ({ lane, label: markup.replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim() }));
+}
+
 for (const theme of themes) {
   const individual = readDom(`list-board-${theme}`);
   invariant(
@@ -32,11 +37,21 @@ for (const theme of themes) {
     );
   }
   invariant(!individual.includes('data-board-add-task="done"'), `list-board-${theme} must not expose Done task creation`);
-  invariant(occurrenceCount(individual, "ADD TASK") === 3, `list-board-${theme} Add Task labels differ from the three pending lanes`);
+  const labels = addTaskLabels(individual);
+  invariant(labels.length === 3 && labels.map(({ lane }) => lane).join(",") === "backlog,thisWeek,today"
+    && labels.every(({ label }) => label === "+ Add task"),
+  `list-board-${theme} Add task visible labels differ from the three pending lanes: ${JSON.stringify(labels)}`);
 
   const aggregate = readDom(`list-board-all-${theme}`);
   invariant(!aggregate.includes("data-board-add-task="), `list-board-all-${theme} must keep aggregate task creation read-only`);
-  invariant(!aggregate.includes("ADD TASK"), `list-board-all-${theme} must not expose Add Task labels`);
+  invariant(addTaskLabels(aggregate).length === 0 && !/>\s*Add task\s*<\//.test(aggregate),
+    `list-board-all-${theme} must not expose Add task labels`);
+
+  const wide = readDom(`list-board-wide-${theme}`);
+  const wideLabels = addTaskLabels(wide);
+  invariant(wideLabels.length === 3 && wideLabels.map(({ lane }) => lane).join(",") === "backlog,thisWeek,today"
+    && wideLabels.every(({ label }) => label === "+ Add task") && !wide.includes('data-board-add-task="done"'),
+  `list-board-wide-${theme} pending-lane creation differs from the individual Board: ${JSON.stringify(wideLabels)}`);
 
   const taskCards = readDom(`task-card-states-${theme}`);
   invariant(

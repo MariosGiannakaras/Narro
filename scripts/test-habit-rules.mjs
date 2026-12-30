@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { amount, copyTimes, daysFor, describe, newHabit, progress } from "../src/habitRules.ts";
 
 const daily = newHabit("2026-12-29");
@@ -17,3 +18,15 @@ assert.equal(amount(95, "seconds"), "1m 35s");
 assert.equal(progress({ checked: 1, seconds: 300, unit: "count" }), 1);
 assert.equal(progress({ checked: 300, seconds: 300, unit: "seconds" }), 300);
 assert.equal(progress({ checked: 0, seconds: 120, unit: "seconds" }), 120);
+
+// Completed feedback is based on the committed period projection; a pending
+// write only disables the action. The existing progress tests cover both units.
+const habitView = readFileSync(new URL("../src/Habits.tsx", import.meta.url), "utf8");
+const habitCss = readFileSync(new URL("../src/habits.css", import.meta.url), "utf8");
+assert.ok(habitView.includes("const done = progress(p) >= p.target;"));
+assert.ok(habitView.includes("disabled={done || busy} data-habit-completed={done || undefined}"));
+assert.ok(habitView.includes("aria-label={done ? `${p.name} ${p.slot} completed`"));
+assert.match(habitCss, /button\[data-habit-completed="true"\]:disabled\s*\{[^}]*color: var\(--color-success\)/);
+assert.ok(habitCss.includes("var(--motion-duration-hover-focus)"));
+assert.ok(habitCss.includes("@media (forced-colors: active)"));
+console.log("Habit rules and committed completion visual-state contracts: PASS");
