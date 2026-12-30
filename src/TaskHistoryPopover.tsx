@@ -1,6 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { formatInvokeError } from "./diagnosticApi";
+import { restoreAvailableFocus } from "./focusReturn";
 import { listenForBoardInvalidation } from "./boardInvalidation";
 import { getTaskTimeHistory, deleteReportSession, type TaskTimeHistory, type SessionHistoryRow } from "./reportsApi";
 import { formatExactDuration } from "./taskDuration";
@@ -24,6 +25,8 @@ export function TaskHistoryPopover({ taskId, value, unavailable = false, timeZon
   const id = useId();
   const trigger = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
+  const editOpener = useRef<HTMLButtonElement | null>(null);
+  const previousEdit = useRef<Edit | null>(null);
   const alive = useRef(false);
   const revision = useRef(0);
   const busy = useRef(false);
@@ -41,16 +44,55 @@ export function TaskHistoryPopover({ taskId, value, unavailable = false, timeZon
     if (busy.current) return;
     ++revision.current;
     setOpen(false); setEdit(null); setHistory(null); setError(null); setFeedback("");
-    if (restore) trigger.current?.focus();
+    editOpener.current = null;
+    if (restore) restoreAvailableFocus(trigger.current);
   };
   const setBusy = (v: boolean) => { busy.current = v; setPending(v); };
+  const beginEdit = (next: Edit, opener: HTMLButtonElement) => {
+    if (busy.current) return;
+    editOpener.current = opener;
+    setEdit(next);
+  };
+  useLayoutEffect(() => {
+    const previous = previousEdit.current;
+    previousEdit.current = edit;
+    const root = panel.current;
+    if (!open || !root || (!edit && !previous)) return;
+    if (document.activeElement !== document.body && !root.contains(document.activeElement)) {
+      if (!edit) editOpener.current = null;
+      return;
+    }
+    if (edit) {
+      const first = root.querySelector<HTMLElement>(
+        edit.kind === "delete" ? '[aria-label="Confirm session deletion"] button:not(:disabled)'
+          : '[data-session-history-editor] input:not(:disabled)',
+      );
+      restoreAvailableFocus(first, root);
+    } else {
+      restoreAvailableFocus(editOpener.current, root);
+      editOpener.current = null;
+    }
+  }, [open, edit]);
   useEffect(() => {
     if (!open) return;
     let disposed = false;
     let stop: (() => void) | undefined;
-    void listenForBoardInvalidation(() => { if (!disposed) setReadAttempt(n => n + 1); })
-      .then(fn => { if (disposed) fn(); else stop = fn; }).catch(() => {});
-    return () => { disposed = true; stop?.(); };
+    const refresh = () => {
+      if (!disposed) setReadAttempt(n => n + 1);
+    };
+    void listenForBoardInvalidation(refresh)
+      .then(fn => {
+        if (disposed) fn();
+        else { stop = fn; refresh(); }
+      }).catch(() => { /* Focus and visibility recovery remain available. */ });
+    const resume = () => { if (!document.hidden) refresh(); };
+    window.addEventListener("focus", resume);
+    document.addEventListener("visibilitychange", resume);
+    return () => {
+      disposed = true; stop?.();
+      window.removeEventListener("focus", resume);
+      document.removeEventListener("visibilitychange", resume);
+    };
   }, [open]);
   useEffect(() => {
     if (!open) return;
@@ -113,7 +155,11 @@ export function TaskHistoryPopover({ taskId, value, unavailable = false, timeZon
   };
   const date = (iso: string) => new Intl.DateTimeFormat(undefined, { timeZone: zone, dateStyle: "medium" }).format(new Date(iso));
   const clock = (iso: string) => new Intl.DateTimeFormat(undefined, { timeZone: zone, hour: "2-digit", minute: "2-digit", second: "2-digit" }).format(new Date(iso));
-  const sessions = [...(history?.sessions ?? [])].sort((a,b) => Date.parse(b.session.startedAt) - Date.parse(a.session.startedAt));
+  const sessions = [...(history?.sessions ?? [])];
+  const missingEditedRow = edit && edit.kind !== "add" && !!history
+    && !sessions.some(row => row.session.id === edit.row.session.id);
+  if (missingEditedRow && edit && edit.kind !== "add") sessions.push(edit.row);
+  sessions.sort((a,b) => Date.parse(b.session.startedAt) - Date.parse(a.session.startedAt));
   const board = surface === "board";
   return <>
     <button ref={trigger} type="button" disabled={disabled} draggable={false}
@@ -130,7 +176,7 @@ export function TaskHistoryPopover({ taskId, value, unavailable = false, timeZon
       onKeyDown={e => { e.stopPropagation(); if (e.key === "Escape" && !e.defaultPrevented && !e.nativeEvent.isComposing && !busy.current) { e.preventDefault(); if (edit) setEdit(null); else close(); } }}>
       <header><strong>Time Taken · {history ? formatExactDuration(history.timeTakenSeconds) : value}</strong><button type="button" aria-label="Close history" disabled={pending} onClick={() => close()}>×</button></header>
       <div className="task-history-popover__actions">
-        <button type="button" disabled={pending || !!edit || !history} onClick={() => setEdit({kind:"add"})}>Add session</button>
+        <button type="button" disabled={pending || !!edit || !history} onClick={event => beginEdit({kind:"add"}, event.currentTarget)}>Add session</button>
         {onAdjustTotal && <button type="button" disabled={pending || !!edit} onClick={() => { close(); onAdjustTotal(); }}>Adjust total</button>}
         <button type="button" disabled={pending || !!edit} onClick={() => void navigate()}>View in Reports</button>
       </div>
@@ -140,13 +186,14 @@ export function TaskHistoryPopover({ taskId, value, unavailable = false, timeZon
         onCommitted={() => { if (alive.current) { setFeedback("History restored."); setReadAttempt(n => n + 1); } }} />
       {error && <div role="alert">{error} <button type="button" disabled={pending} onClick={() => setReadAttempt(n => n+1)}>Refresh</button></div>}
       {feedback && <span role="status">{feedback}</span>}
+      {missingEditedRow && <p role="alert">This session changed or was removed elsewhere. Your editor remains open; cancel to refresh the selection.</p>}
       {!history && !error && <p role="status">Loading history…</p>}
       {edit?.kind === "add" && <SessionIntervalEditor key="add" taskId={taskId} timeZone={zone} onCancel={() => setEdit(null)} onCommitted={committed} onPendingChange={setBusy} />}
       {sessions.map((row,i) => <div key={row.session.id} className="task-history-popover__row">
         {(i===0 || date(sessions[i-1].session.startedAt)!==date(row.session.startedAt)) && <h4>{date(row.session.startedAt)}</h4>}
         <div><strong>{clock(row.session.startedAt)} – {row.session.endedAt ? clock(row.session.endedAt) : "Active"}</strong><span className="timer-numerals">{formatExactDuration(row.session.durationSeconds)}</span></div>
         <small>{row.originalSource === "focus" ? "Timer" : row.originalSource === "manual" ? "Manual" : "Unknown origin"}{row.session.source === "edit" ? " · Edited" : ""}{row.requiresContinuousReplacement ? " · Non-contiguous or uncertain" : ""}{row.unallocatedSeconds !== "0" ? ` · Unallocated ${formatExactDuration(row.unallocatedSeconds)}` : ""}</small>
-        {row.session.endedAt && <div className="task-history-popover__actions"><button type="button" disabled={pending || !!edit} onClick={() => setEdit({kind:"edit",row})}>Edit</button><button type="button" disabled={pending || !!edit} onClick={() => setEdit({kind:"delete",row})}>Delete</button></div>}
+        {row.session.endedAt && <div className="task-history-popover__actions"><button type="button" disabled={pending || !!edit} onClick={event => beginEdit({kind:"edit",row}, event.currentTarget)}>Edit</button><button type="button" disabled={pending || !!edit} onClick={event => beginEdit({kind:"delete",row}, event.currentTarget)}>Delete</button></div>}
         {edit?.kind === "edit" && edit.row.session.id === row.session.id && <SessionIntervalEditor key={edit.row.session.updatedAt} taskId={taskId} history={edit.row} timeZone={zone} onCancel={() => setEdit(null)} onCommitted={committed} onPendingChange={setBusy} />}
         {edit?.kind === "delete" && edit.row.session.id === row.session.id && <div role="group" aria-label="Confirm session deletion"><p>Delete this session?</p><button disabled={pending} onClick={() => setEdit(null)}>Cancel</button> <button disabled={pending} onClick={() => void remove(edit.row)}>Delete session</button></div>}
       </div>)}

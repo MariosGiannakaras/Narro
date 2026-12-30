@@ -213,6 +213,35 @@ export async function runHistoryUndoRegression(container: HTMLElement) {
       mainHost.querySelector<HTMLButtonElement>('[data-task-metric="time_taken"]')!.click();
       const panel = () => document.querySelector<HTMLElement>(".task-history-popover");
       await waitFor(() => panel()?.querySelector(".task-history-popover__row"),"mounted history loads exact row");
+      // Recovery without a native event: refresh on window focus, while keeping
+      // the currently opened history and its exact task owner.
+      historyRows = [];
+      window.dispatchEvent(new Event("focus"));
+      await waitFor(() => panel()?.textContent?.includes("No recorded sessions."),"history missed-event focus recovery");
+      historyRows = [row];
+      window.dispatchEvent(new Event("focus"));
+      await waitFor(() => panel()?.querySelector(".task-history-popover__row"),"history focus read restores current row");
+      const editButton = Array.from(panel()!.querySelectorAll<HTMLButtonElement>("button")).find(b => b.textContent?.trim() === "Edit")!;
+      editButton.focus();
+      editButton.click();
+      await waitFor(() => panel()?.querySelector('[data-session-history-editor] input') === document.activeElement,"nested history editor receives focus");
+      const field = document.activeElement as HTMLInputElement;
+      const previousValue = field.value;
+      historyRows = [];
+      await emitBoardInvalidated();
+      await waitFor(() => panel()?.textContent?.includes("This session changed or was removed elsewhere."),"external removal retains captured editor");
+      check(field.isConnected && field.value === previousValue && document.activeElement === field,"refresh discarded captured editor");
+      field.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true,cancelable:true}));
+      await waitFor(() => !panel()?.querySelector('[data-session-history-editor]') && document.activeElement === panel(),"removed opener falls back to history panel");
+      historyRows = [row];
+      await emitBoardInvalidated();
+      await waitFor(() => panel()?.querySelector(".task-history-popover__row"),"history row returned");
+      const deleteButton = Array.from(panel()!.querySelectorAll<HTMLButtonElement>("button")).find(b => b.textContent?.trim() === "Delete")!;
+      deleteButton.focus();
+      deleteButton.click();
+      await waitFor(() => panel()?.querySelector('[aria-label="Confirm session deletion"] button') === document.activeElement,"confirmation receives focus");
+      document.activeElement!.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true,cancelable:true}));
+      await waitFor(() => !panel()?.querySelector('[aria-label="Confirm session deletion"]') && document.activeElement === deleteButton,"nested Escape restores actual opener");
       clickText(panel()!,"Delete");
       await waitFor(() => panel()?.querySelector('[aria-label="Confirm session deletion"]'),"inline delete confirmation");
       clickText(panel()!,"Delete session");
@@ -260,7 +289,7 @@ export async function runHistoryUndoRegression(container: HTMLElement) {
     } finally { flushSync(() => pop.unmount()); }
     await waitFor(() => listeners.size === 0,"popover listeners cleaned");
     return { historyUndoLatestToken: true, historyUndoStaleRead: true, historyUndoSingleFlight: true,
-      historyUndoLostEventRecovery: true, historyUndoMountedDeleteRestore: true, historySplitMoveSharedEditor: true, historyUndoListenerCleanup: true };
+      historyUndoLostEventRecovery: true, historyUndoMountedDeleteRestore: true, historySplitMoveSharedEditor: true, historyUndoListenerCleanup: true, historyPopoverFocusRecovery: true };
   } finally {
     if (rootsMounted) flushSync(() => { main.unmount(); focus.unmount(); });
     mainHost.remove(); focusHost.remove();
