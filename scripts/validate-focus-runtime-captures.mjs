@@ -70,6 +70,7 @@ function validateSettled(name, presentation, logicalHeight) {
   validateNative(metadata.native, name, presentation, logicalHeight);
   const size = pngSize(path.join(outputDirectory, `${name}.png`));
   invariant(size.width === 340 && size.height === logicalHeight, `${name}.png must be 340x${logicalHeight}, got ${size.width}x${size.height}`);
+  return metadata;
 }
 
 function validateTransition(name, startPresentation, endPresentation) {
@@ -153,8 +154,18 @@ function validateTransition(name, startPresentation, endPresentation) {
 invariant(fs.existsSync(outputDirectory), `output directory is missing: ${outputDirectory}`);
 readJson("manifest.json");
 validateSettled("focus-panel-runtime", "panel", 700);
-validateSettled("floating-timer-runtime", "timerCompact", 110);
-validateSettled("floating-timer-expanded-runtime", "timerExpanded", 300);
+const resting = validateSettled("floating-timer-resting-runtime", "timerCompact", 56);
+const compact = validateSettled("floating-timer-runtime", "timerCompact", 110);
+const expanded = validateSettled("floating-timer-expanded-runtime", "timerExpanded", 300);
+invariant(resting.dom.floatingTaskId && resting.dom.floatingTaskId === compact.dom.floatingTaskId
+  && compact.dom.floatingTaskId === expanded.dom.floatingTaskId, "Timer geometry captures must preserve active task identity");
+for (const [capture, count, isResting] of [[resting, "0", "true"], [compact, "1", "false"], [expanded, "1", "false"]]) {
+  invariant(capture.dom.floatingSubtaskTotal === count && capture.dom.floatingResting === isResting
+    && capture.dom.transitionPending === "false" && capture.dom.floatingResizePending === "false"
+    && capture.dom.floatingSubtasksLoading !== "true", `${capture.name} captured wrong subtask/settled geometry state`);
+}
+invariant(resting.dom.floatingRegionExpanded === "false" && compact.dom.floatingRegionExpanded === "false"
+  && expanded.dom.floatingRegionExpanded === "true", "Timer DOM region state differs from expected presentation");
 validateTransition("panel-to-timer-runtime", "panel", "timerCompact");
 validateTransition("timer-to-panel-runtime", "timerCompact", "panel");
 console.log("Packaged Focus runtime screenshots, DOM overflow contracts, native HWND/DPI regions, and transition frame captures passed.");

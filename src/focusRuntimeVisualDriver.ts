@@ -1,13 +1,13 @@
 import { invoke } from "@tauri-apps/api/core";
 import { applyFocusSurfacePresentation } from "./focusSurfaceModeApi";
 import type { HomeSnapshot } from "./HomeDashboard";
-import { createListBoardTask } from "./listBoardApi";
+import { createListBoardTask, createListBoardSubtask } from "./listBoardApi";
 import { createListFromEditor } from "./listEditorApi";
 import { startTimerTask } from "./timerSessionApi";
 
 const sleep = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms));
 
-async function seedActiveRuntimeFocus(): Promise<void> {
+async function seedActiveRuntimeFocus(): Promise<{ taskId: string; listId: string }> {
   const listTitle = "CI Focus Runtime";
   await createListFromEditor({
     title: listTitle,
@@ -26,6 +26,7 @@ async function seedActiveRuntimeFocus(): Promise<void> {
     insertAtTop: true,
   });
   await startTimerTask(taskId, { kind: "est_countdown", est_ms: 3_600_000 });
+  return { taskId, listId: list.id };
 }
 
 
@@ -64,6 +65,11 @@ function runtimeSnapshot() {
       to: coordinator?.getAttribute("data-focus-geometry-motion-to") ?? null,
       phase: coordinator?.getAttribute("data-focus-geometry-motion-phase") ?? null,
     },
+    floatingResting: document.querySelector(".floating-timer-foundation")?.getAttribute("data-floating-resting") ?? null,
+    floatingTaskId: document.querySelector(".floating-timer-foundation")?.getAttribute("data-floating-live-task-id") ?? null,
+    floatingResizePending: document.querySelector(".floating-timer-foundation")?.getAttribute("data-floating-resize-pending") ?? null,
+    floatingSubtaskTotal: document.querySelector("[data-floating-subtask-progress]")?.getAttribute("aria-valuemax") ?? null,
+    floatingSubtasksLoading: document.querySelector("[data-floating-subtasks]")?.getAttribute("data-floating-subtasks-loading") ?? null,
     floatingExpanded: document.querySelector(".floating-timer-foundation")?.getAttribute("data-floating-expanded") ?? null,
     floatingRegionExpanded: document.querySelector(".floating-timer-foundation")?.getAttribute("data-floating-region-expanded") ?? null,
     visibleTextLength: (document.body?.innerText ?? "").trim().length,
@@ -78,10 +84,34 @@ async function waitForPresentation(presentation: "panel" | "timerCompact" | "tim
   while (performance.now() < deadline) {
     const snapshot = runtimeSnapshot();
     if (snapshot.hydrated === "true" && snapshot.presentation === presentation
-      && snapshot.activePresentation === activePresentation) return snapshot;
+      && snapshot.activePresentation === activePresentation
+      && snapshot.transitionPending === "false") return snapshot;
     await sleep(25);
   }
   throw new Error(`Focus presentation ${presentation} did not settle for packaged runtime capture`);
+}
+
+// Verify the actual projected task/count and acknowledged native resting state,
+// not just the requested presentation. The external harness independently checks HWND.
+async function waitForTimerGeometry(
+  presentation: "timerCompact" | "timerExpanded",
+  taskId: string,
+  count: number,
+  resting: boolean,
+) {
+  const deadline = performance.now() + 8_000;
+  while (performance.now() < deadline) {
+    const snapshot = runtimeSnapshot();
+    if (snapshot.hydrated === "true" && snapshot.presentation === presentation
+      && snapshot.activePresentation === "timer" && snapshot.transitionPending === "false"
+      && snapshot.floatingResizePending === "false" && snapshot.floatingTaskId === taskId
+      && snapshot.floatingSubtaskTotal === String(count) && snapshot.floatingResting === String(resting)
+      && snapshot.floatingExpanded === String(presentation === "timerExpanded")
+      && snapshot.floatingRegionExpanded === String(presentation === "timerExpanded")
+      && snapshot.floatingSubtasksLoading !== "true") return snapshot;
+    await sleep(25);
+  }
+  throw new Error(`Timer geometry ${presentation} / ${count} subtasks / resting=${resting} did not settle: ${JSON.stringify(runtimeSnapshot())}`);
 }
 
 async function checkpoint(phase: string, snapshot = runtimeSnapshot()) {
@@ -107,7 +137,7 @@ export function startFocusRuntimeVisualDriver() {
   started = true;
   void (async () => {
     await sleep(250);
-    await seedActiveRuntimeFocus();
+    const { taskId, listId } = await seedActiveRuntimeFocus();
     await sleep(100);
     // The normal entry path must start with a visible Main. Verify the
     // return through the native Home boundary before starting Timer fixtures.
@@ -134,16 +164,21 @@ export function startFocusRuntimeVisualDriver() {
     const compactButton = document.querySelector<HTMLButtonElement>('[data-focus-compact-control="true"]');
     if (!compactButton) throw new Error("Compact view button missing");
     compactButton.click();
-    await checkpoint("timer-compact", await waitForPresentation("timerCompact"));
+    await checkpoint("timer-resting", await waitForTimerGeometry("timerCompact", taskId, 0, true));
+    await waitForCaptureAck("timer-resting");
+
+    // D01: a real persisted subtask must grow the same active Timer from
+    // 56px resting to the 110px summary without replacing its task.
+    await createListBoardSubtask({ taskId, listId, title: "Runtime geometry subtask" });
+    await checkpoint("timer-compact", await waitForTimerGeometry("timerCompact", taskId, 1, false));
     await waitForCaptureAck("timer-compact");
 
     await applyFocusSurfacePresentation("timerExpanded");
-    await checkpoint("timer-expanded", await waitForPresentation("timerExpanded"));
+    await checkpoint("timer-expanded", await waitForTimerGeometry("timerExpanded", taskId, 1, false));
     await waitForCaptureAck("timer-expanded");
 
     await applyFocusSurfacePresentation("timerCompact");
-    await waitForPresentation("timerCompact");
-    await checkpoint("timer-to-panel-start");
+    await checkpoint("timer-to-panel-start", await waitForTimerGeometry("timerCompact", taskId, 1, false));
     await waitForCaptureAck("timer-to-panel-start");
     const returnButton = document.querySelector<HTMLButtonElement>('[aria-label="Return to Focus Panel"]');
     if (!returnButton) throw new Error("Return to Focus Panel button missing");

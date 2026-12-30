@@ -92,6 +92,7 @@ invariant(
 
 for (const required of [
   'validateSettled("focus-panel-runtime", "panel", 700)',
+  'validateSettled("floating-timer-resting-runtime", "timerCompact", 56)',
   'validateSettled("floating-timer-runtime", "timerCompact", 110)',
   'validateSettled("floating-timer-expanded-runtime", "timerExpanded", 300)',
   'unintendedScrollers?.length === 0',
@@ -103,6 +104,25 @@ for (const required of [
   "reduced-motion HWND transition took",
   "native HWND motion duration",
 ]) invariant(validator.includes(required), `runtime validator is missing ${required}`);
+
+// D01: the old fixture used zero subtasks but assumed 110px. Keep all
+// three independent HWND/PNG contracts and prove the same task's count change.
+invariant(capture.includes('captureSettled("floating-timer-resting-runtime", "timer-resting", "timerCompact", 340, 56)')
+  && capture.includes('captureSettled("floating-timer-runtime", "timer-compact", "timerCompact", 340, 110)')
+  && capture.includes('captureSettled("floating-timer-expanded-runtime", "timer-expanded", "timerExpanded", 340, 300)'),
+  "D01 capture must keep separate 56/110/300px states");
+invariant(driver.includes('waitForTimerGeometry("timerCompact", taskId, 0, true)')
+  && driver.includes('createListBoardSubtask({ taskId, listId, title:')
+  && driver.includes('waitForTimerGeometry("timerCompact", taskId, 1, false)')
+  && driver.includes('waitForTimerGeometry("timerExpanded", taskId, 1, false)')
+  && driver.includes('snapshot.floatingTaskId === taskId')
+  && driver.includes('snapshot.floatingSubtaskTotal === String(count)')
+  && driver.includes('snapshot.floatingResting === String(resting)'),
+  "D01 renderer driver must observe the persisted 0→1 subtask transition, identity and resting acknowledgment");
+invariant(validator.includes('resting.dom.floatingTaskId === compact.dom.floatingTaskId')
+  && validator.includes('capture.dom.floatingSubtaskTotal === count')
+  && validator.includes('capture.dom.floatingResting === isResting'),
+  "D01 validator must reject a wrong task or wrong state even when dimensions match");
 
 const ciWindows = ciConfig.app?.windows ?? [];
 invariant(ciWindows.length === 2, "CI config must preserve both production window definitions when overriding the windows array");

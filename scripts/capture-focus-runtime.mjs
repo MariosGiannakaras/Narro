@@ -185,8 +185,9 @@ const app = spawn(executable, [], {
 try {
   const panel = await captureSettled("focus-panel-runtime", "panel", "panel", 340, 700);
   const panelToTimer = await captureTransition(
-    "panel-to-timer-runtime", "panel-to-timer-start", "panel", "timer-compact", "timerCompact",
+    "panel-to-timer-runtime", "panel-to-timer-start", "panel", "timer-resting", "timerCompact",
   );
+  const resting = await captureSettled("floating-timer-resting-runtime", "timer-resting", "timerCompact", 340, 56);
   const compact = await captureSettled("floating-timer-runtime", "timer-compact", "timerCompact", 340, 110);
   const expanded = await captureSettled("floating-timer-expanded-runtime", "timer-expanded", "timerExpanded", 340, 300);
   const timerToPanel = await captureTransition(
@@ -198,7 +199,7 @@ try {
     executable,
     captureTransport: "win32-screen-plus-environment-gated-renderer-checkpoints",
     captures: {
-      panel: panel.name, compact: compact.name, expanded: expanded.name,
+      panel: panel.name, resting: resting.name, compact: compact.name, expanded: expanded.name,
       panelToTimer: panelToTimer.name, timerToPanel: timerToPanel.name,
     },
   };
