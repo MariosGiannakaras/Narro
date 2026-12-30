@@ -32,6 +32,31 @@ assert.deepEqual(viewDays("2026-01-04", "Day", 1, true), ["2026-01-04"]);
 assert.equal(initialDuration(0), 30);
 assert.equal(initialDuration(20 * 60), 20);
 const clock = calendarClock("Europe/Athens");
+// Execute the Calendar editor's close and layout callbacks in commit order.
+// The opener cannot receive focus while the form still disables it.
+const view = readFileSync(new URL("../src/CalendarView.tsx", import.meta.url), "utf8");
+const callbacks = view.slice(view.indexOf("  useLayoutEffect("), view.indexOf("  async function commit("));
+for (const state of ["enabled", "removed", "disabled", "left-calendar"]) {
+  const body = {}, outside = {}, doc = { body, activeElement:body };
+  let disabled = true, layout;
+  const opener = { focus() { if (!disabled) doc.activeElement = opener; } };
+  const root = { contains: node => node === opener && state !== "removed", focus() { doc.activeElement = root; } };
+  const context = { document:doc, trigger:{ current:opener }, calendar:{ current:root }, draft:{},
+    setDraft: next => { context.draft = next; }, useLayoutEffect: fn => { layout = fn; } };
+  const close = runInNewContext(callbacks + "\nclose", context);
+  layout();
+  close();
+  assert.equal(doc.activeElement, body);
+  disabled = state === "disabled";
+  if (state === "left-calendar") doc.activeElement = outside;
+  layout();
+  assert.equal(doc.activeElement, state === "enabled" ? opener : state === "left-calendar" ? outside : root);
+  assert.equal(context.trigger.current, null);
+}
+const form = view.slice(view.indexOf("<form "), view.indexOf("</form>"));
+const fields = form.match(/<(?:input|select)\b[^>]+/g);
+assert.equal(fields.length, 6);
+assert(fields.every(field => field.includes("disabled={disabled}")), "Pending or overlapping saves must freeze the draft");
 // Drive the real pointer listeners. A cancelled drag has no synthesized
 // click, so the next toolbar click must still reach its button.
 const dragJs = ts.transpileModule(readFileSync(new URL("../src/useCalendarDrag.ts", import.meta.url), "utf8"),

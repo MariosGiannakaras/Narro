@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ListBoardSnapshot, ListBoardTask } from "./listBoardApi";
 import type { CalendarAction, CalendarBlock } from "./calendarApi";
 import { CalendarGrid } from "./CalendarGrid";
@@ -40,6 +40,7 @@ export function CalendarView({ board, tasks, filtersActive, onEdit, onStart, onW
   const [open, setOpen] = useState(() => window.innerWidth > 1050);
   const [draft, setDraft] = useState<Draft | null>(null);
   const trigger = useRef<HTMLElement | null>(null);
+  const calendar = useRef<HTMLElement | null>(null);
   const starts = board.weekStartsOn ?? 1;
   const days = useMemo(() => viewDays(cursor, mode, starts, weekdays), [cursor, mode, starts, weekdays]);
   const ranges = useMemo(() => days.map(clock.range), [days, clock]);
@@ -64,10 +65,17 @@ export function CalendarView({ board, tasks, filtersActive, onEdit, onStart, onW
   useEffect(() => {
     try { localStorage.setItem("narro.calendar.view", mode); } catch { /* session-only */ }
   }, [mode]);
-  const close = () => {
-    setDraft(null);
-    trigger.current?.focus({ preventScroll: true });
-  };
+  // React re-enables the trigger in the commit that removes the form.
+  useLayoutEffect(() => {
+    if (draft || !trigger.current) return;
+    const target = trigger.current;
+    trigger.current = null;
+    const root = calendar.current;
+    if (!root || (document.activeElement !== document.body && !root.contains(document.activeElement))) return;
+    if (root.contains(target)) target.focus({ preventScroll: true });
+    if (document.activeElement !== target || !root.contains(target)) root.focus({ preventScroll: true });
+  }, [draft]);
+  const close = () => setDraft(null);
   async function commit(request: Request, allow = false) {
     if (await save(request, allow)) close();
   }
@@ -105,7 +113,7 @@ export function CalendarView({ board, tasks, filtersActive, onEdit, onStart, onW
     if (draft) setDraft({ ...draft, action: { ...draft.action, ...fields } });
   }
   const report = (error: unknown) => data.setError(formatInvokeError(error));
-  return <section className="calendar-view" aria-label="Calendar"
+  return <section ref={calendar} tabIndex={-1} className="calendar-view" aria-label="Calendar"
     onClickCapture={e => {
       if (drag.ignoreClick.current && e.detail > 0) {
         drag.ignoreClick.current = false;
@@ -152,20 +160,20 @@ export function CalendarView({ board, tasks, filtersActive, onEdit, onStart, onW
       <button type="button" onClick={() => { data.setError(""); data.refresh(); }}>Refresh</button></div>}
     {overlap && <div className="calendar-bar" role="alert">This overlaps another block.
       <button type="button" disabled={data.busy} onClick={() => void commit(overlap,true)}>Allow overlap</button>
-      <button type="button" onClick={() => data.setOverlap(null)}>Cancel</button></div>}
+      <button type="button" autoFocus disabled={data.busy} onClick={() => data.setOverlap(null)}>Cancel</button></div>}
     {draft && action && <form className="calendar-bar" onSubmit={e => { e.preventDefault(); void commit(draft); }}>
       {action.kind === "create" ? <>
-        <input autoFocus required aria-label="Task title" placeholder="Task title" value={action.title}
+        <input disabled={disabled} autoFocus required aria-label="Task title" placeholder="Task title" value={action.title}
           onChange={e => setDraft({ ...draft, action: { ...action, title: e.target.value } })} />
-        <select required aria-label="Task list" value={action.listId}
+        <select disabled={disabled} required aria-label="Task list" value={action.listId}
           onChange={e => setDraft({ ...draft, action: { ...action, listId: e.target.value } })}>
           {snapshot?.lists.map(list => <option value={list.id} key={list.id}>{list.title}</option>)}
         </select></> : <strong>{selected?.title}</strong>}
-      <input type="date" required aria-label="Block date" value={action.day} onChange={e => patch({ day: e.target.value, offset: undefined })} />
-      <input type="time" required aria-label="Block time" value={action.time} onChange={e => patch({ time: e.target.value, offset: undefined })} />
-      <input type="number" aria-label="Duration in minutes" required min={1} max={1440} value={action.minutes || ""}
+      <input disabled={disabled} autoFocus={action.kind !== "create"} type="date" required aria-label="Block date" value={action.day} onChange={e => patch({ day: e.target.value, offset: undefined })} />
+      <input disabled={disabled} type="time" required aria-label="Block time" value={action.time} onChange={e => patch({ time: e.target.value, offset: undefined })} />
+      <input disabled={disabled} type="number" aria-label="Duration in minutes" required min={1} max={1440} value={action.minutes || ""}
         onChange={e => patch({ minutes: Number(e.target.value) })} /> min
-      <input aria-label="UTC offset for repeated time" size={7} placeholder="±hh:mm" value={action.offset ?? ""}
+      <input disabled={disabled} aria-label="UTC offset for repeated time" size={7} placeholder="±hh:mm" value={action.offset ?? ""}
         onChange={e => patch({ offset: e.target.value || undefined })} />
       {draft.version !== snapshot?.version && <span role="alert">Schedule changed. Review the current time and blocks.
         <button type="button" disabled={disabled || !snapshot || (action.kind === "move" && !currentBlock)}
