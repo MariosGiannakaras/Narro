@@ -144,6 +144,7 @@ function subtasks({ refresh } = {}) {
   let pendingUpdates = 0;
   const panel = { loading: false, error: null, pending: false, snapshot: { mutable: true } };
   const ctx = { interactionBoardEnabled: true, subtaskPanel: panel,
+    subtaskProjection: { isCurrent: snapshot => snapshot === panel.snapshot },
     committedSubtaskRefreshBlockedRef: { current: true },
     subtaskMutationRef: { current: false },
     setSubtaskPanel: () => { pendingUpdates++; }, setMutationError: () => {} };
@@ -170,6 +171,7 @@ for (const outcome of ["success", "late-write", "late-refresh", "rejection"]) {
   const calls = { writes:0, reads:0, errors:[], blocked:[], pending:[] };
   const ctx = {
     interactionBoardEnabled:true, subtaskPanel:panel, targetEpochRef:{ current:1 },
+    subtaskProjection:{ isCurrent:snapshot => snapshot === panel.snapshot },
     committedSubtaskRefreshBlockedRef:{ current:false }, subtaskMutationRef:{ current:false },
     setSubtaskPanel:change => calls.pending.push(change(panel)?.pending),
     setMutationStatus:()=>{}, setMutationError:e => { if (e) calls.errors.push(e); },
@@ -216,6 +218,14 @@ for (const outcome of ["success", "late-write", "late-refresh", "rejection"]) {
   assert.equal(calls.errors.length,outcome === "rejection" ? 1 : 0);
   assert.deepEqual(calls.blocked,outcome === "success" ? [false] : []);
   assert.equal(ctx.subtaskMutationRef.current,outcome.startsWith("late-"));
+  if (outcome === "success") {
+    // An invalidation superseded the readback. The projection returns null
+    // and the rendered children are stale until the newer read is accepted.
+    ctx.subtaskProjection.isCurrent = () => false;
+    await h.deleteSubtask(child);
+    assert.equal(calls.writes,1,"stale child was writable during a replacement read");
+    assert.equal(ctx.subtaskMutationRef.current,false);
+  }
 }
 
 const metricBody = extract("src/FocusLiveMetrics.tsx",

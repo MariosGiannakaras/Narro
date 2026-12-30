@@ -2201,6 +2201,7 @@ export function ListBoard({
       || subtaskPanel.error
       || !subtaskPanel.snapshot?.mutable
       || subtaskPanel.pending
+      || !subtaskProjection.isCurrent(subtaskPanel.snapshot)
     ) return null;
     subtaskMutationRef.current = true;
     setSubtaskPanel((current) => current ? { ...current, pending: true } : current);
