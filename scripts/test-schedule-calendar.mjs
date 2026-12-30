@@ -253,3 +253,35 @@ const matrixChoiceJs = ts.transpileModule(matrixPersistence + "\n" + matrixSelec
   { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
 matrixChoiceRegression(context => runInNewContext(matrixChoiceJs + "\n select", context));
 console.log("Matrix accepted choice survives interrupted animation: PASS");
+
+// Exercise mode-transition and exit focus against real availability logic.
+function matrixFocusRegression(makeFocus) {
+  for (const scenario of ["opener", "disabled", "hidden", "outside", "detached", "review"]) {
+    const body = {}, external = {}, document = { body, activeElement:body };
+    const make = () => ({
+      isConnected:true, focus() { document.activeElement = this; },
+      closest: () => null, matches: () => false, getClientRects: () => [1],
+    });
+    const opener = make(), root = make();
+    root.contains = node => node === root || node === opener;
+    if (scenario === "disabled") opener.matches = () => true;
+    if (scenario === "hidden") opener.closest = () => ({});
+    if (scenario === "outside") document.activeElement = external;
+    if (scenario === "detached") root.isConnected = false;
+    const context = { document, getComputedStyle: () => ({ visibility:"visible" }),
+      workspace: { current:root }, opener: { current:opener } };
+    const restore = makeFocus(context);
+    restore(scenario === "review" ? null : opener);
+    const expected = scenario === "outside" ? external : scenario === "detached" ? body
+      : scenario === "opener" ? opener : root;
+    assert.equal(document.activeElement, expected, scenario);
+  }
+}
+
+const matrixFocusSource = matrixView.slice(matrixView.indexOf("  function restoreMatrixFocus("), matrixView.indexOf("  function exit("));
+const focusHelpers = readFileSync(new URL("../src/focusReturn.ts", import.meta.url), "utf8").replace(/^export /gm, "");
+const matrixFocusJs = ts.transpileModule(focusHelpers + "\n" + matrixFocusSource,
+  { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
+matrixFocusRegression(context => runInNewContext(matrixFocusJs + "\n restoreMatrixFocus", context));
+assert(matrixView.includes('if (mode !== "matrix") restoreMatrixFocus();'), "Review transition must preserve external focus");
+console.log("Matrix focus restoration and review transition: PASS");

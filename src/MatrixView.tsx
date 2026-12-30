@@ -104,7 +104,7 @@ function MatrixWorkspace({ board, tasks, onEdit, dayMinutes, weekMinutes, storag
     };
   }, []);
   useEffect(() => {
-    if (mode !== "matrix") workspace.current?.focus();
+    if (mode !== "matrix") restoreMatrixFocus();
   }, [mode]);
   useEffect(() => () => cancelDrag.current?.(), [mode, snapshot?.version]);
   const rows = new Map(snapshot?.rows.map(row => [row.taskId, row]));
