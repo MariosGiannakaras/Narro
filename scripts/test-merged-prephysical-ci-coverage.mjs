@@ -56,8 +56,15 @@ const regressionFile = fs.readFileSync("src/m7IntegrationRegression.tsx", "utf8"
 // This guards CI wiring; actual CDP captures and the fixture own behavior.
 const visualCapture = fs.readFileSync("scripts/capture-visual-fixtures.ps1", "utf8");
 assert.match(visualCapture,
-  /if \(\$Theme -like "focus-editor-m7-integration-\*"\)\s*\{[\s\S]*?capture-ready-fixture-cdp\.mjs[\s\S]*?--kind=m7-integration[\s\S]*?return\s*\}/,
-  "M7 integration must use actual-readiness CDP capture before the CLI virtual-time path");
+  /if \(\$Theme -like "focus-editor-m7-integration-\*"\)\s*\{[\s\S]*?capture-m7-fixture-retry\.mjs[\s\S]*?--kind=m7-integration[\s\S]*?return\s*\}/,
+  "M7 integration must route through the bounded CDP wrapper before the CLI virtual-time path");
+const retryCapture = fs.readFileSync("scripts/capture-m7-fixture-retry.mjs", "utf8");
+assert.match(retryCapture, /new URL\("\.\/capture-ready-fixture-cdp\.mjs", import\.meta\.url\)/,
+  "The M7 wrapper must delegate to the original actual-readiness CDP harness");
+assert.match(retryCapture, /if \(!isPreMountBufferFailure\(diagnostic, options\.url\)\) return first\.status \?\? 1;/,
+  "Only the classified pre-mount buffer failure is eligible for a full retry");
+assert.match(retryCapture, /const retry = run\(2\);[\s\S]*?return retry\.status \?\? 1;/,
+  "The second CDP result must remain authoritative; no success bypass");
 assert(regressionFile.includes("focusBoardStaleResponsesRejected: true")
   && regressionFile.includes("focusBoardReadWaiters[1](freshFocusBoard)")
   && regressionFile.includes("focusBoardReadWaiters[0](staleFocusBoard)"),

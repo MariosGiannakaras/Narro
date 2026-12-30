@@ -17,8 +17,8 @@ export function BoardFilterPicker({ filters, tags, counts, matches, total, chang
       trigger={<><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" stroke="currentColor"
         fill="none" strokeWidth="1.5"><path d="M1 3h14M3 8h10M6 13h4" /></svg>Filters{active > 0 && <b>{active}</b>}</>}>
       <div className="board-filters__heading">
-        <strong role="status">{matches} / {total} tasks</strong>
-        <button type="button" onClick={() => change({})}>Clear filters</button>
+        <strong role="status" className="board-filters__count">{matches} / {total} tasks</strong>
+        <button type="button" className="board-filters__clear motion-interactive" disabled={active === 0} onClick={() => change({})}>Clear filters</button>
       </div>
       {groups.map(group => <fieldset key={group}>
         <legend>{group}</legend>
@@ -27,10 +27,10 @@ export function BoardFilterPicker({ filters, tags, counts, matches, total, chang
         {(group === "Tags" ? tagIds : filterGroups[group]).map(value => {
           const tag = group === "Tags" ? tags.get(value) : undefined;
           const label = group !== "Tags" ? value : tag ? [tag.emoji, tag.name].filter(Boolean).join(" ") : "Unavailable tag";
-          return <label key={value}>
+          return <label key={value} data-filter-group={group} data-filter-value={value}>
             <input type="checkbox" checked={filters[group]?.includes(value) ?? false}
               onChange={() => change(toggleFilter(filters, group, value))} />
-            <span>{label}</span><span>{counts.get(group + ":" + value) ?? 0}</span>
+            <span className="board-filters__label">{label}</span><span className="board-filters__option-count">{counts.get(group + ":" + value) ?? 0}</span>
           </label>;
         })}
       </fieldset>)}

@@ -199,3 +199,9 @@ requireText(css, ".list-board-task * {\n  box-sizing: border-box;", "standalone 
 requireText(css, "minmax(0, 1fr) minmax(0, max-content)", "bounded metadata columns");
 requireText(css, '.list-board-lane[data-board-lane="Done"] .list-board-task[data-task-card-state="done"]', "scoped Done compactness");
 requireText(css, "background: var(--color-accent-solid);\n  color: var(--color-accent-on-solid);", "quiet solid create CTA");
+
+requireText(component, '(!fixtureSnapshot || fixtureShowFilters) && projection', "explicit fixture-only opt-in for real Board filtering");
+requireText(fixtures, "function boardFilterGeometry()", "production Board filter interactions in rendered fixture");
+requireText(fixtures, "sameGroup, crossGroup, cleared, escapeRestored", "OR/AND, reset and keyboard behavior");
+requireText(validator, '"escapeRestored", "finalActive", "surface", "contained", "scrollable"', "strict actual rendered filter acceptance");
+requireText(css, ".board-filters label:has(input:checked)", "stable selected filter row feedback");

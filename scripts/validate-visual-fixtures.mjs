@@ -392,6 +392,16 @@ for (const theme of themes) {
     && groups[0].width === groups[1].width && groups[0].height === groups[1].height,
     `${habitsLabel} rendered Habit progress, committed completion, pending or disclosure contract differs: ${JSON.stringify(habits.habits)}`);
 
+  const filterLabel = `board-filters-${theme}`;
+  validatePng(path.join(outputDirectory, filterLabel + ".png"), filterLabel);
+  const { dom: filterDom, contract: filtered } = readVisualContract(path.join(outputDirectory, filterLabel + ".html"), filterLabel);
+  invariant(filtered.fixture === "board-filters" && filterDom.includes('aria-label="Filters, 1 active"'),
+    `${filterLabel} exact active filter fixture missing`);
+  validateShellContract(filtered, filterLabel, theme);
+  for (const check of ["initial", "one", "sameGroup", "crossGroup", "cleared", "escapeRestored", "finalActive", "surface", "contained", "scrollable"]) {
+    invariant(filtered.filters?.[check] === true, `${filterLabel} actual filter ${check} failed: ${JSON.stringify(filtered.filters)}`);
+  }
+
   validateListEditorFixture(theme, "create");
   validateListEditorFixture(theme, "edit");
   validateListBoardFixture(theme, false);

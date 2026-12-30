@@ -96,6 +96,7 @@ type ListBoardProps = {
   searchFocusRequest?: BoardTaskFocusRequest | null;
   target: ListBoardRequestTarget;
   fixtureSnapshot?: ListBoardSnapshot;
+  fixtureShowFilters?: boolean;
   fixtureReorderState?: ListBoardFixtureReorderState;
   onTargetChange?: (target: ListBoardRequestTarget) => void;
 };
@@ -973,6 +974,7 @@ export function ListBoard({
   onFiltersChange,
   searchFocusRequest = null,
   fixtureSnapshot,
+  fixtureShowFilters = false,
   fixtureReorderState,
   onTargetChange,
 }: ListBoardProps) {
@@ -2592,7 +2594,7 @@ export function ListBoard({
               || subtaskPanel !== null
               || deleteTarget !== null}
           />
-          {!fixtureSnapshot && projection && <BoardFilterPicker
+          {(!fixtureSnapshot || fixtureShowFilters) && projection && <BoardFilterPicker
             filters={filters} tags={projection.tags} counts={projection.counts}
             total={projection.total} matches={projection.matches.size}
             change={next => {

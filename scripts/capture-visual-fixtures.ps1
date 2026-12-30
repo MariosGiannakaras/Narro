@@ -225,7 +225,8 @@ try {
             "list-board-wide",
             "task-card-states",
             "task-recurring-menu",
-            "habits"
+            "habits",
+            "board-filters"
         )
 
         foreach ($fixture in $fixtures) {

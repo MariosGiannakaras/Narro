@@ -25,6 +25,7 @@ const fixture = requestedFixture === "app-shell"
   || requestedFixture === "task-card-states"
   || requestedFixture === "task-recurring-menu"
   || requestedFixture === "habits"
+  || requestedFixture === "board-filters"
   ? requestedFixture
   : "foundation";
 const wideBoard = fixture === "list-board-wide";
@@ -332,8 +333,9 @@ function ListEditorFixture({ mode }: { mode: "create" | "edit" }) {
   );
 }
 
-function ListBoardFixture({ aggregate }: { aggregate: boolean }) {
-  const snapshot = aggregate ? allListsBoardFixtureSnapshot : listBoardFixtureSnapshot;
+function ListBoardFixture({ aggregate, showFilters = false }: { aggregate: boolean; showFilters?: boolean }) {
+  const baseline = aggregate ? allListsBoardFixtureSnapshot : listBoardFixtureSnapshot;
+  const snapshot = showFilters ? { ...baseline, displayToday: "2026-09-08", weekStartsOn: 1 } : baseline;
   return (
     <AppShell
       fixtureMode
@@ -341,6 +343,7 @@ function ListBoardFixture({ aggregate }: { aggregate: boolean }) {
         <ListBoard
           target={aggregate ? { kind: "all" } : { kind: "list", id: snapshot.target.id! }}
           fixtureSnapshot={snapshot}
+          fixtureShowFilters={showFilters}
         />
       }
     />
@@ -513,6 +516,7 @@ function VisualFixtureSurface() {
   if (fixture === "task-card-states") return <TaskCardStatesFixture />;
   if (fixture === "task-recurring-menu") return <RecurringParentMenuFixture />;
   if (fixture === "habits") return <HabitsFixture />;
+  if (fixture === "board-filters") return <ListBoardFixture aggregate={false} showFilters />;
   return <FoundationFixtureSurface />;
 }
 
@@ -540,6 +544,62 @@ if (fixture === "list-card-states") {
   const menuTrigger = document.querySelector<HTMLButtonElement>('button[aria-label="More actions for Study"]');
   if (!menuTrigger) throw new Error("List-card state fixture menu trigger is missing.");
   flushSync(() => menuTrigger.click());
+}
+
+function boardFilterGeometry() {
+  const trigger = document.querySelector<HTMLButtonElement>(".board-filters .overlay-trigger")!;
+  const panel = document.querySelector<HTMLElement>(".board-filters .overlay-popover")!;
+  const clear = panel.querySelector<HTMLButtonElement>(".board-filters__clear")!;
+  const status = () => panel.querySelector('[role="status"]')?.textContent;
+  const option = (group: string, value: string) => panel.querySelector<HTMLInputElement>(
+    `[data-filter-group="${group}"][data-filter-value="${value}"] input`)!;
+  const overdue = option("Dates", "Overdue");
+  const today = option("Dates", "Today");
+  const noEstimate = option("Estimated time", "No estimate");
+  const actualTaskIds = () => Array.from(document.querySelectorAll<HTMLElement>('[data-board-task="task-card"]'))
+    .map(task => task.dataset.taskId);
+  const overdueId = "51111111-1111-4111-8111-111111111115";
+  const todayId = "51111111-1111-4111-8111-111111111116";
+  trigger.focus();
+  flushSync(() => trigger.click());
+  const initial = trigger.getAttribute("aria-expanded") === "true" && status() === "7 / 7 tasks" && clear.disabled;
+  overdue.focus();
+  flushSync(() => overdue.click());
+  const one = overdue.checked && status() === "1 / 7 tasks" && !clear.disabled
+    && document.activeElement === overdue && actualTaskIds().includes(overdueId)
+    && !actualTaskIds().includes(todayId);
+  flushSync(() => today.click());
+  const sameGroup = today.checked && overdue.checked && status() === "2 / 7 tasks"
+    && actualTaskIds().includes(overdueId) && actualTaskIds().includes(todayId);
+  flushSync(() => noEstimate.click());
+  const crossGroup = noEstimate.checked && status() === "0 / 7 tasks"
+    && !actualTaskIds().includes(overdueId) && !actualTaskIds().includes(todayId);
+  flushSync(() => clear.click());
+  const cleared = status() === "7 / 7 tasks" && clear.disabled
+    && !overdue.checked && !today.checked && !noEstimate.checked && !trigger.querySelector("b");
+  overdue.focus();
+  flushSync(() => overdue.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })));
+  const escapeRestored = panel.dataset.open === "false" && document.activeElement === trigger;
+  flushSync(() => trigger.click());
+  flushSync(() => overdue.click());
+  // Final screenshot shows an actual active filter, not an artificial overlay.
+  const finalActive = trigger.getAttribute("aria-expanded") === "true" && trigger.getAttribute("aria-label") === "Filters, 1 active"
+    && trigger.querySelector("b")?.textContent === "1" && status() === "1 / 7 tasks" && overdue.checked;
+  const reference = document.createElement("span");
+  reference.style.cssText = "position:absolute;visibility:hidden;background:var(--workspace-card);color:var(--color-accent-on-solid);";
+  document.body.append(reference);
+  const expected = getComputedStyle(reference);
+  const badge = trigger.querySelector("b")!;
+  const surface = getComputedStyle(panel).backgroundColor === expected.backgroundColor
+    && getComputedStyle(panel.querySelector(".board-filters__heading")!).backgroundColor === expected.backgroundColor
+    && getComputedStyle(badge).color === expected.color;
+  reference.remove();
+  const rect = panel.getBoundingClientRect();
+  const main = panel.closest("main")!.getBoundingClientRect();
+  return { initial, one, sameGroup, crossGroup, cleared, escapeRestored, finalActive, surface,
+    contained: panel.scrollWidth <= panel.clientWidth + 1 && rect.left >= main.left - 1
+      && rect.right <= main.right + 1 && rect.width > 0 && rect.height > 0,
+    scrollable: panel.scrollHeight > panel.clientHeight };
 }
 
 function habitsGeometry() {
@@ -877,7 +937,9 @@ const visualContract = fixture === "app-shell"
                   parentCard: readVisualNode('[data-task-recurring-menu-fixture="true"] .list-board-task', ["width", "height", "borderRadius"]),
                   menu: readVisualNode('[data-task-recurring-menu-fixture="true"] .overlay-menu[data-open="true"]', ["width", "height", "borderRadius"]),
                 }
-              : fixture === "habits" ? {
+              : fixture === "board-filters" ? {
+                fixture, theme, viewport: captureViewport, ...shellContract(), filters: boardFilterGeometry(),
+              } : fixture === "habits" ? {
                 fixture, theme, viewport: captureViewport, ...shellContract(), habits: habitsGeometry(),
               } : {
                 theme,
