@@ -1040,6 +1040,164 @@ mod tests {
         (conn, a, b)
     }
 
+    fn midnight_credit(conn: &Connection) -> (u64, u64, u64, u64) {
+        use crate::reporting::{report_history_snapshot, ReportRange};
+        let range = |start: &str, end: &str| ReportRange {
+            start_at: start.into(),
+            end_at: end.into(),
+            list_ids: vec![],
+        };
+        let history = report_history_snapshot(
+            conn,
+            range("2026-09-04T00:00:00Z", "2026-09-06T00:00:00Z"),
+        )
+        .unwrap();
+        let attributed = history.period_attribution("UTC").unwrap();
+        let before = report_history_snapshot(
+            conn,
+            range("2026-09-04T00:00:00Z", "2026-09-05T00:00:00Z"),
+        )
+        .unwrap()
+        .period_credit()
+        .unwrap()
+        .observed_work_seconds;
+        let after = report_history_snapshot(
+            conn,
+            range("2026-09-05T00:00:00Z", "2026-09-06T00:00:00Z"),
+        )
+        .unwrap()
+        .period_credit()
+        .unwrap()
+        .observed_work_seconds;
+        assert_eq!(
+            attributed.days["2026-09-04"].credit.observed_work_seconds,
+            before
+        );
+        assert_eq!(
+            attributed.days["2026-09-05"].credit.observed_work_seconds,
+            after
+        );
+        assert_eq!(attributed.totals.observed_work_seconds, before + after);
+        (
+            before,
+            after,
+            attributed.work_by_hour[23],
+            attributed.work_by_hour[0],
+        )
+    }
+
+    #[test]
+    fn fractional_split_preserves_midnight_and_hour_credit_through_move_and_undo() {
+        let (mut conn, a, b) = fixture();
+        let original = create_history_session(
+            &mut conn,
+            a,
+            "2026-09-04T23:59:58.500Z",
+            "2026-09-05T00:00:01.400Z",
+            2,
+            "2026-09-05T01:00:00Z",
+        )
+        .unwrap();
+        assert_eq!(midnight_credit(&conn), (1, 1, 1, 1));
+        let cut = "2026-09-05T00:00:01.000Z";
+        let (left, split) = split_with_undo(
+            &mut conn,
+            original.id,
+            &original.updated_at,
+            cut,
+            "2026-09-05T01:01:00Z",
+        )
+        .unwrap();
+        assert_eq!(left.duration_seconds, 1);
+        assert_eq!(midnight_credit(&conn), (1, 1, 1, 1));
+        split.undo(&mut conn, "2026-09-05T01:02:00Z").unwrap();
+        let original = get_session(&conn, original.id).unwrap();
+        assert!(interval_history(&conn, &original).unwrap().intervals[0]
+            .allocation_basis
+            .is_none());
+        assert_eq!(midnight_credit(&conn), (1, 1, 1, 1));
+
+        let (left, _) = split_with_undo(
+            &mut conn,
+            original.id,
+            &original.updated_at,
+            cut,
+            "2026-09-05T01:03:00Z",
+        )
+        .unwrap();
+        let basis = interval_history(&conn, &left).unwrap().intervals[0]
+            .allocation_basis
+            .clone();
+        assert!(basis.is_some());
+        let preview = preview_history_move(&conn, left.id, &left.updated_at, b).unwrap();
+        let (moved, receipt) = move_with_undo(
+            &mut conn,
+            left.id,
+            &left.updated_at,
+            b,
+            &preview,
+            false,
+            "2026-09-05T01:04:00Z",
+        )
+        .unwrap();
+        assert_eq!(moved.task_id, Some(b));
+        assert_eq!(midnight_credit(&conn), (1, 1, 1, 1));
+        receipt.undo(&mut conn, "2026-09-05T01:05:00Z").unwrap();
+        let restored = get_session(&conn, left.id).unwrap();
+        assert_eq!(restored.task_id, Some(a));
+        assert_eq!(
+            interval_history(&conn, &restored).unwrap().intervals[0].allocation_basis,
+            basis
+        );
+        assert_eq!(midnight_credit(&conn), (1, 1, 1, 1));
+    }
+
+    #[test]
+    fn nested_fractional_splits_keep_original_allocation_basis() {
+        let (mut conn, a, _) = fixture();
+        let original = create_history_session(
+            &mut conn,
+            a,
+            "2026-09-04T23:59:58.500Z",
+            "2026-09-05T00:00:04.400Z",
+            5,
+            "2026-09-05T01:00:00Z",
+        )
+        .unwrap();
+        assert_eq!(midnight_credit(&conn), (1, 4, 1, 4));
+        let (left, _) = split_with_undo(
+            &mut conn,
+            original.id,
+            &original.updated_at,
+            "2026-09-05T00:00:03.500Z",
+            "2026-09-05T01:01:00Z",
+        )
+        .unwrap();
+        assert_eq!(left.duration_seconds, 4);
+        let (left, nested) = split_with_undo(
+            &mut conn,
+            left.id,
+            &left.updated_at,
+            "2026-09-05T00:00:01.000Z",
+            "2026-09-05T01:02:00Z",
+        )
+        .unwrap();
+        assert_eq!(left.duration_seconds, 2);
+        let rows = sessions_for_task(&conn, a).unwrap();
+        assert_eq!(rows.len(), 3);
+        for row in rows {
+            let history = interval_history(&conn, &row).unwrap();
+            let basis = history.intervals[0].allocation_basis.as_ref().unwrap();
+            assert_eq!(basis.started_at, original.started_at);
+            assert_eq!(Some(basis.ended_at.as_str()), original.ended_at.as_deref());
+            assert_eq!(basis.credited_seconds, 5);
+        }
+        assert_eq!(midnight_credit(&conn), (1, 4, 1, 4));
+        nested.undo(&mut conn, "2026-09-05T01:03:00Z").unwrap();
+        assert_eq!(sessions_for_task(&conn, a).unwrap().len(), 2);
+        assert_eq!(midnight_credit(&conn), (1, 4, 1, 4));
+    }
+
     #[test]
     fn split_and_move_preserve_110_seconds_and_undo_both_ledgers() {
         let (mut conn, a, b) = fixture();

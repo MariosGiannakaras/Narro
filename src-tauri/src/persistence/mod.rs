@@ -366,6 +366,62 @@ mod tests {
     }
 
     #[test]
+    fn allocation_basis_migration_preserves_existing_interval_credit() {
+        use crate::domain::ids::{SessionId, TaskId};
+        use crate::persistence::session_intervals::interval_history;
+        use crate::persistence::sessions::get_session;
+        let mut conn = Connection::open_in_memory().unwrap();
+        configure_connection(&conn).unwrap();
+        migrations().to_version(&mut conn, 24).unwrap();
+        insert_list(&conn, "inbox");
+        let task = TaskId::generate();
+        let session = SessionId::generate();
+        insert_task(&conn, &task.to_string(), "inbox");
+        let start = "2026-09-03T23:59:58.500Z";
+        let end = "2026-09-04T00:00:01.400Z";
+        conn.execute(
+            "INSERT INTO sessions (id, task_id, kind, started_at, ended_at, duration_seconds, source, created_at, updated_at)
+             VALUES (?1,?2,'work',?3,?4,2,'manual',?3,?4)",
+            params![session.to_string(), task.to_string(), start, end],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO session_time_intervals (session_id,started_at,ended_at,elapsed_ms,credited_seconds,placement)
+             VALUES (?1,?2,?3,2900,2,'observed')",
+            params![session.to_string(), start, end],
+        )
+        .unwrap();
+        run_migrations(&mut conn).unwrap();
+        let record = get_session(&conn, session).unwrap();
+        let history = interval_history(&conn, &record).unwrap();
+        assert_eq!(record.duration_seconds, 2);
+        assert_eq!(history.intervals.len(), 1);
+        let span = &history.intervals[0];
+        assert_eq!(span.started_at.as_deref(), Some(start));
+        assert_eq!(span.ended_at.as_deref(), Some(end));
+        assert_eq!(span.elapsed_ms, Some(2900));
+        assert_eq!(span.credited_seconds, 2);
+        assert!(span.allocation_basis.is_none());
+        assert_eq!(history.unallocated_seconds, 0);
+        let parse = |value| chrono::DateTime::parse_from_rfc3339(value).unwrap();
+        assert_eq!(
+            span.credit_between(parse(start), parse("2026-09-04T00:00:00Z")),
+            Some(1)
+        );
+        assert!(conn
+            .execute(
+                "UPDATE session_time_intervals SET allocation_seconds=2 WHERE session_id=?1",
+                [session.to_string()],
+            )
+            .is_err());
+        run_migrations(&mut conn).unwrap();
+        assert_eq!(
+            interval_history(&conn, &get_session(&conn, session).unwrap()).unwrap(),
+            history
+        );
+    }
+
+    #[test]
     fn interval_migration_retains_open_checkpoint_and_legacy_unallocated_credit() {
         use crate::domain::ids::{SessionId, TaskId};
         use crate::persistence::session_intervals::interval_history;

@@ -57,6 +57,8 @@ for (const [haystack, needle, label] of [
   [reporting, "span.credit_between(range.start, range.end)", "reports share original cumulative credit"],
   [historyUndo, ".credit_between(a, cut_instant)", "Split shares original cumulative credit"],
   [historyUndo, "allocation_basis: Some(allocation_basis.clone())", "Split retains original allocation basis"],
+  [historyUndo, "fractional_split_preserves_midnight_and_hour_credit_through_move_and_undo", "fractional native period regression"],
+  [historyUndo, "nested_fractional_splits_keep_original_allocation_basis", "nested native split regression"],
   [reporting, "pub fn report_overview(", "validated report Overview aggregation boundary"],
   [reporting, "pub list_ids: Vec<ListId>", "multi-select report range authority"],
   [sessionReporting, "pub fn load_sessions_report(", "validated Sessions read boundary"],

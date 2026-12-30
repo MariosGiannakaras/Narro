@@ -237,11 +237,13 @@ pub(crate) fn interval_history_by_id(
         let placement: String = row.get(5)?;
         let allocation_basis = match (row.get(6)?, row.get(7)?, row.get(8)?) {
             (None, None, None) => None,
-            (Some(started_at), Some(ended_at), Some(credited_seconds)) => Some(IntervalAllocation {
-                started_at,
-                ended_at,
-                credited_seconds,
-            }),
+            (Some(started_at), Some(ended_at), Some(credited_seconds)) => {
+                Some(IntervalAllocation {
+                    started_at,
+                    ended_at,
+                    credited_seconds,
+                })
+            }
             _ => return Err(rusqlite::Error::InvalidQuery),
         };
         Ok(SessionInterval {
