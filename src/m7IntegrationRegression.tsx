@@ -2048,6 +2048,46 @@ export async function runM7IntegrationRegression(container: HTMLElement) {
   assert(container.querySelector('[data-floating-subtask-id]')?.textContent?.includes("Floating external rename"),
     "expanded Floating Timer retained stale shared child data");
 
+  // A transition must block both editing and staging, without clearing either
+  // shared draft. Re-render the same owner to model a pending transition.
+  const renderFloatingSubtasks = (interactionPending: boolean) => flushSync(() =>
+    root.render(<div style={{ width: 300 }}><FocusLiveSubtasks
+      task={tasks[0]} target={{ kind: "list", id }} fixtureMode={false}
+      presentation="floating" expanded interactionPending={interactionPending} /></div>));
+  const floatingCreateInput = () => container.querySelector<HTMLInputElement>('.floating-timer-foundation__subtask-create input')!;
+  const floatingRenameInput = () => container.querySelector<HTMLInputElement>('[data-floating-subtask-action="title-input"]')!;
+  const enterFloatingDraft = (input: HTMLInputElement, value: string) => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  };
+  container.querySelector<HTMLButtonElement>('[data-floating-subtask-control="add"]')!.click();
+  container.querySelector<HTMLButtonElement>('[data-floating-subtask-action="edit"]')!.click();
+  await wait(); await wait();
+  enterFloatingDraft(floatingCreateInput(), "Pending create draft");
+  enterFloatingDraft(floatingRenameInput(), "Pending rename draft");
+  await wait(); await wait();
+  const draftRevisionBeforeTransition = titleDraftRevision;
+  renderFloatingSubtasks(true);
+  await wait();
+  assert(floatingCreateInput().disabled && floatingRenameInput().disabled,
+    "pending Floating transition did not disable both shared text fields");
+  assert(container.querySelector<HTMLButtonElement>('[data-floating-subtask-action="save-edit"]')?.disabled
+    && container.querySelector<HTMLButtonElement>('[data-floating-subtask-action="cancel-edit"]')?.disabled,
+    "pending transition left rename commit/discard available");
+  assert(titleDraftRevision === draftRevisionBeforeTransition,
+    "transition must not stage, clear or commit a draft");
+  renderFloatingSubtasks(false);
+  await wait();
+  assert(!floatingCreateInput().disabled && !floatingRenameInput().disabled
+    && floatingCreateInput().value === "Pending create draft"
+    && floatingRenameInput().value === "Pending rename draft",
+    "transition changed or discarded an existing shared draft");
+  // Explicitly discard the two fixture drafts so later scenarios stay isolated.
+  container.querySelector<HTMLButtonElement>('[data-floating-subtask-action="cancel-edit"]')!.click();
+  await wait(); await wait();
+  enterFloatingDraft(floatingCreateInput(), "");
+  await wait(); await wait();
+
   assert(boardCommittedErrorRetained && partialFocusErrorRetained,
     "late detail read erased committed-refresh failure: " + JSON.stringify({ boardCommittedErrorRetained, partialFocusErrorRetained }));
   // Real ListBoard delete authority, not a presentation-only imitation.

@@ -599,7 +599,7 @@ export function FocusLiveActions({
               task={task}
               target={target}
               fixtureMode={fixtureMode}
-              interactionPending={timerState === "break"}
+              interactionPending={busy || timerState === "break"}
             />
           </div>
 

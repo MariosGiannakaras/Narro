@@ -100,12 +100,19 @@ export function FocusLiveSubtasks({
   }, [presentation, fixtureMode, editorSelection?.id, editDraft.ready, pending]);
   const identityRef = useRef(identity);
   identityRef.current = identity;
+  // Draft staging is also a write. Keep it behind the same synchronous
+  // owner as the durable mutation, including the pre-render pending window.
+  const draftInteractionBlocked = () => interactionPending || contentInert || pending
+    || mutationInFlightRef.current || refreshBlocked || committedRefreshBlockedRef.current
+    || !snapshot?.mutable;
   const changeCreate = (value: string) => {
+    if (!fixtureMode && draftInteractionBlocked()) return;
     setTextError(null);
     if (fixtureMode) setFixtureCreateValue(value);
     else createDraft.change(value);
   };
   const changeEdit = (value: string) => {
+    if (!fixtureMode && draftInteractionBlocked()) return;
     setTextError(null);
     if (fixtureMode) setEditor(current => current ? { ...current, value } : current);
     else editDraft.change(value);
@@ -155,7 +162,7 @@ export function FocusLiveSubtasks({
   });
 
   const requestExpanded = async (nextExpanded: boolean) => {
-    if (interactionPending) return false;
+    if (interactionPending || contentInert || pending || mutationInFlightRef.current) return false;
     const accepted = await onExpandedChange?.(nextExpanded);
     if (accepted === false) return false;
     if (controlledExpanded === undefined) setInternalExpanded(nextExpanded);
@@ -163,6 +170,7 @@ export function FocusLiveSubtasks({
   };
 
   const ensureExpanded = async (openCreate = false) => {
+    if (interactionPending || contentInert || pending || mutationInFlightRef.current) return;
     if (expanded) {
       if (openCreate) setCreateOpen(true);
       return;
@@ -224,8 +232,7 @@ export function FocusLiveSubtasks({
     afterCommit?: () => void,
     onFailure?: (failure: unknown) => void,
   ) => {
-    if (fixtureMode || interactionPending || pending || mutationInFlightRef.current
-      || refreshBlocked || committedRefreshBlockedRef.current || !snapshot?.mutable) return;
+    if (fixtureMode || draftInteractionBlocked()) return;
     mutationInFlightRef.current = true;
     setPending(true);
     setError(null);
@@ -275,8 +282,9 @@ export function FocusLiveSubtasks({
     failure => { setTextError(formatInvokeError(failure)); editDraft.refresh(); });
   };
   const cancelEdit = () => {
-    if (pending || mutationInFlightRef.current) return;
+    if (pending || mutationInFlightRef.current || interactionPending || contentInert) return;
     if (fixtureMode) { setEditor(null); return; }
+    if (draftInteractionBlocked()) return;
     const childId = editor?.id;
     void editDraft.discard().then(discarded => {
       if (discarded && mountedRef.current && identityRef.current === identity) setEditor(current => current?.id === childId ? null : current);
@@ -291,14 +299,14 @@ export function FocusLiveSubtasks({
     subtasks: snapshot?.subtasks ?? [],
     createValue,
     editor,
-    pending: pending || fixtureMode,
+    pending: pending || fixtureMode || interactionPending || contentInert || refreshBlocked,
     createDraft: fixtureMode ? undefined : createDraft,
     editDraft: fixtureMode ? undefined : editDraft,
     textError,
   };
 
   if (presentation === "floating") {
-    const interactionBlocked = interactionPending || pending || refreshBlocked || !snapshot?.mutable;
+    const interactionBlocked = interactionPending || contentInert || pending || refreshBlocked || !snapshot?.mutable;
     return (
       <section
         className="floating-timer-foundation__subtasks"
@@ -404,7 +412,7 @@ export function FocusLiveSubtasks({
                             data-floating-subtask-action="title-input"
                             aria-label="Subtask title"
                             value={editor.value}
-                            disabled={pending || (!fixtureMode && (editDraft.busy || !editDraft.ready))}
+                            disabled={interactionBlocked || (!fixtureMode && (editDraft.busy || !editDraft.ready))}
                             autoFocus={!fixtureMode}
                             onChange={(event) => changeEdit(event.target.value)}
                             onKeyDown={(event) => {
@@ -447,7 +455,7 @@ export function FocusLiveSubtasks({
                                   className="floating-timer-foundation__subtask-action motion-interactive"
                                   data-floating-subtask-action="cancel-edit"
                                   aria-label="Cancel subtask edit"
-                                  disabled={pending}
+                                  disabled={interactionBlocked}
                                   onClick={cancelEdit}
                                 ><ActionIcon name="close" /></button>
                               </Tooltip>
@@ -457,7 +465,7 @@ export function FocusLiveSubtasks({
                                   className="floating-timer-foundation__subtask-action motion-interactive"
                                   data-floating-subtask-action="save-edit"
                                   aria-label="Save subtask title"
-                                  disabled={pending || !editor.value.trim() || (!fixtureMode && (!editDraft.ready || editDraft.conflict || Boolean(editDraft.error)))}
+                                  disabled={interactionBlocked || !editor.value.trim() || (!fixtureMode && (!editDraft.ready || editDraft.conflict || Boolean(editDraft.error)))}
                                   onClick={submitEdit}
                                 ><ActionIcon name="check" /></button>
                               </Tooltip>
@@ -518,7 +526,7 @@ export function FocusLiveSubtasks({
                             </>
                           )}
                         </span>
-                        {editing && !fixtureMode ? <SubtaskDraftNotice draft={editDraft} pending={pending} /> : null}
+                        {editing && !fixtureMode ? <SubtaskDraftNotice draft={editDraft} pending={interactionBlocked} /> : null}
                       </div>
                     );
                   })}
@@ -527,7 +535,7 @@ export function FocusLiveSubtasks({
                 {textError ? <span className="floating-timer-foundation__subtask-error type-metadata" role="alert">{textError}</span> : null}
                 {createOpen ? (
                   <>
-                  {!fixtureMode ? <SubtaskDraftNotice draft={createDraft} pending={pending} /> : null}
+                  {!fixtureMode ? <SubtaskDraftNotice draft={createDraft} pending={interactionBlocked} /> : null}
                   <form
                     className="floating-timer-foundation__subtask-create"
                     onSubmit={(event) => { event.preventDefault(); submitCreate(); }}
@@ -540,7 +548,7 @@ export function FocusLiveSubtasks({
                       autoFocus={!fixtureMode}
                       onChange={(event) => changeCreate(event.target.value)}
                       onKeyDown={(event) => {
-                        if (event.key === "Escape" && !pending) {
+                        if (event.key === "Escape" && !draftInteractionBlocked()) {
                           event.preventDefault();
                           setCreateOpen(false);
                           changeCreate("");
@@ -586,6 +594,7 @@ export function FocusLiveSubtasks({
           className="focus-panel__subtask-toggle motion-interactive"
           data-focus-subtask-control="toggle"
           aria-expanded={expanded}
+          disabled={interactionPending || contentInert || pending}
           onClick={() => void toggleExpanded()}
         >
           <span>{progress.total === 0 ? "Subtasks" : `${progress.completed}/${progress.total} Subtasks`}</span>
@@ -597,7 +606,7 @@ export function FocusLiveSubtasks({
             className="focus-panel__subtask-add motion-interactive"
             data-focus-subtask-control="add"
             aria-label={`Add subtask for ${task.title}`}
-            disabled={fixtureMode || refreshBlocked}
+            disabled={fixtureMode || interactionPending || contentInert || pending || refreshBlocked}
             onClick={() => void ensureExpanded()}
           >
             +
