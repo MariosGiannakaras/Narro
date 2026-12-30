@@ -3,7 +3,7 @@ use crate::domain::sessions::{SessionKind, SessionSource};
 use crate::persistence::session_intervals::{interval_history_by_id, SessionIntervalHistory};
 use chrono::{DateTime, Datelike, FixedOffset, NaiveDate};
 use jiff::{tz::TimeZone, Timestamp};
-use rusqlite::{Connection, Row};
+use rusqlite::{Connection, Row, Transaction};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
 use std::fmt::{Display, Formatter};
@@ -1087,9 +1087,20 @@ pub fn report_history_snapshot_scoped(
     classification: ReportClassification,
 ) -> Result<(ReportHistorySnapshot, ReportClassificationOptions), ReportingError> {
     let tx = conn.unchecked_transaction()?;
-    let scope = ResolvedReportScope::read(&tx, classification)?;
-    let history = read_report_history(&tx, range, &scope)?;
+    let result = report_history_in_snapshot(&tx, range, classification)?;
     tx.commit()?;
+    Ok(result)
+}
+
+/// Read the canonical history and classification within a caller-owned
+/// transaction, so downstream projections can reuse the same snapshot.
+pub(crate) fn report_history_in_snapshot(
+    tx: &Transaction<'_>,
+    range: ReportRange,
+    classification: ReportClassification,
+) -> Result<(ReportHistorySnapshot, ReportClassificationOptions), ReportingError> {
+    let scope = ResolvedReportScope::read(tx, classification)?;
+    let history = read_report_history(tx, range, &scope)?;
     Ok((history, scope.options))
 }
 

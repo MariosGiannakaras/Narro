@@ -4,11 +4,11 @@ use crate::persistence::lists::{get_list, ListStoreError};
 use crate::persistence::sessions::{sessions_for_task, SessionStoreError};
 use crate::persistence::tasks::{get_task, TaskStoreError};
 use crate::reporting::{
-    report_history_snapshot_scoped, ReportClassification, ReportClassificationOptions,
+    report_history_in_snapshot, ReportClassification, ReportClassificationOptions,
     ReportHistorySnapshot, ReportPeriodCredit, ReportRange, ReportSessionRow, ReportTimeAdjustment,
     ReportingError,
 };
-use rusqlite::Connection;
+use rusqlite::{Connection, Transaction};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::fmt::{Display, Formatter};
@@ -239,7 +239,20 @@ pub fn load_sessions_report_scoped(
     show_break_sessions: bool,
     classification: ReportClassification,
 ) -> Result<SessionsReportProjection, SessionsReportError> {
-    let (history, options) = report_history_snapshot_scoped(conn, range, classification)?;
+    let tx = conn.unchecked_transaction().map_err(ReportingError::from)?;
+    let projection =
+        load_sessions_report_in_snapshot(&tx, range, show_break_sessions, classification)?;
+    tx.commit().map_err(ReportingError::from)?;
+    Ok(projection)
+}
+
+fn load_sessions_report_in_snapshot(
+    conn: &Transaction<'_>,
+    range: ReportRange,
+    show_break_sessions: bool,
+    classification: ReportClassification,
+) -> Result<SessionsReportProjection, SessionsReportError> {
+    let (history, options) = report_history_in_snapshot(conn, range, classification)?;
     let mut task_ids = HashSet::new();
     for (session, _) in history.period_session_rows()? {
         if session.kind == SessionKind::Work {
@@ -258,6 +271,16 @@ pub fn load_sessions_report_scoped(
 
 pub fn load_task_sessions_detail(
     conn: &Connection,
+    task_id: TaskId,
+) -> Result<TaskSessionsDetailProjection, SessionsReportError> {
+    let tx = conn.unchecked_transaction().map_err(ReportingError::from)?;
+    let detail = load_task_sessions_detail_in_snapshot(&tx, task_id)?;
+    tx.commit().map_err(ReportingError::from)?;
+    Ok(detail)
+}
+
+fn load_task_sessions_detail_in_snapshot(
+    conn: &Transaction<'_>,
     task_id: TaskId,
 ) -> Result<TaskSessionsDetailProjection, SessionsReportError> {
     let task = get_task(conn, task_id)?;
@@ -580,6 +603,117 @@ mod tests {
                 .collect::<Vec<_>>(),
             vec![Some(3), Some(2), Some(1)]
         );
+    }
+
+    #[test]
+    fn sessions_and_detail_remain_coherent_during_concurrent_history_move() {
+        let dir = std::env::temp_dir().join(format!("narro-report-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let db_path = dir.join("narro.db");
+        {
+            let mut writer = Connection::open(&db_path).unwrap();
+            run_migrations(&mut writer).unwrap();
+            writer.pragma_update(None, "journal_mode", "WAL").unwrap();
+            let list = create_list(
+                &mut writer,
+                NewListInput {
+                    title: "Work".into(),
+                    color: None,
+                    icon_asset: None,
+                },
+                "2026-09-01T00:00:00Z",
+            )
+            .unwrap();
+            let mut task = |title: &str| {
+                create_task(
+                    &mut writer,
+                    NewTaskInput {
+                        list_id: list.id,
+                        title: title.into(),
+                        manual_lane: PlanningLane::Today,
+                        est_seconds: None,
+                    },
+                    "2026-09-01T00:00:00Z",
+                )
+                .unwrap()
+                .id
+            };
+            let source = task("Source");
+            let destination = task("Destination");
+            let session = create_manual_work_session(
+                &mut writer,
+                source,
+                "2026-09-02T09:00:00Z",
+                "2026-09-02T09:01:00Z",
+                60,
+                "2026-09-02T09:02:00Z",
+            )
+            .unwrap();
+            let reader = Connection::open(&db_path).unwrap();
+            let range = ReportRange {
+                start_at: "2026-09-01T00:00:00Z".into(),
+                end_at: "2026-10-01T00:00:00Z".into(),
+                list_ids: vec![list.id],
+            };
+            let tx = reader.unchecked_transaction().unwrap();
+            // The first read fixes the WAL snapshot. Commit a real history
+            // Move on another connection before the projections finish.
+            let (before, _) =
+                report_history_in_snapshot(&tx, range.clone(), ReportClassification::default())
+                    .unwrap();
+            assert_eq!(before.time_basis.sessions[0].session.task_id, Some(source));
+            let preview = crate::persistence::history_undo::preview_history_move(
+                &writer,
+                session.id,
+                &session.updated_at,
+                destination,
+            )
+            .unwrap();
+            crate::persistence::history_undo::move_with_undo(
+                &mut writer,
+                session.id,
+                &session.updated_at,
+                destination,
+                &preview,
+                false,
+                "2026-09-02T09:03:00Z",
+            )
+            .unwrap();
+
+            let old = load_sessions_report_in_snapshot(
+                &tx,
+                range.clone(),
+                false,
+                ReportClassification::default(),
+            )
+            .unwrap();
+            assert_eq!(old.rows.len(), 1);
+            assert_eq!(old.rows[0].session.task_id, Some(source));
+            assert_eq!(old.rows[0].task_session_ordinal, Some(1));
+            assert_eq!(old.summary.total_focus_seconds, 60);
+            let detail = load_task_sessions_detail_in_snapshot(&tx, source).unwrap();
+            assert_eq!(detail.rows.len(), 1);
+            assert_eq!(detail.total_focus_seconds, 60);
+            tx.commit().unwrap();
+
+            let current = load_sessions_report(&reader, range, false).unwrap();
+            assert_eq!(current.rows.len(), 1);
+            assert_eq!(current.rows[0].session.id, session.id);
+            assert_eq!(current.rows[0].session.task_id, Some(destination));
+            assert_eq!(current.rows[0].task_session_ordinal, Some(1));
+            assert_eq!(current.summary.total_focus_seconds, 60);
+            assert!(load_task_sessions_detail(&reader, source)
+                .unwrap()
+                .rows
+                .is_empty());
+            assert_eq!(
+                load_task_sessions_detail(&reader, destination)
+                    .unwrap()
+                    .total_focus_seconds,
+                60
+            );
+        }
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
