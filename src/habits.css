@@ -65,3 +65,40 @@
     color: CanvasText;
   }
 }
+
+/* Compact Today hierarchy; preserve Routines/Editor layout and controls. */
+.habit-group--today .habit-group__heading {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--space-1-5);
+  min-height: 2rem;
+  padding-inline: var(--space-1);
+  border-color: transparent;
+  background: transparent;
+  text-align: left;
+}
+.habit-group--today .habit-group__count {
+  margin-inline-start: auto;
+  color: var(--color-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+.habit-group--today .habit-row {
+  padding: var(--space-1);
+  border-top: 1px solid var(--workspace-edge);
+}
+.habit-group--today .habit-name > div {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-metadata);
+}
+.habit-group--today .habit-period__progress {
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-secondary);
+}
+.habit-group--today [data-habit-completed="true"] {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.75rem;
+  min-height: 1.75rem;
+  padding: 0;
+}

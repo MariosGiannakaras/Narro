@@ -7,6 +7,8 @@ import { ListBoard } from "./ListBoard";
 import type { ListBoardSnapshot, ListBoardTask } from "./listBoardApi";
 import { ListEditorModal } from "./ListEditorModal";
 import { TaskCard, type TaskCardFixtureState } from "./TaskCard";
+import { TodayHabitsView } from "./Habits";
+import { newHabit, type Habit, type Period } from "./habitRules";
 import "./visualFixtures.css";
 
 const searchParams = new URLSearchParams(window.location.search);
@@ -22,6 +24,7 @@ const fixture = requestedFixture === "app-shell"
   || requestedFixture === "list-board-wide"
   || requestedFixture === "task-card-states"
   || requestedFixture === "task-recurring-menu"
+  || requestedFixture === "habits"
   ? requestedFixture
   : "foundation";
 const wideBoard = fixture === "list-board-wide";
@@ -440,6 +443,36 @@ function RecurringParentMenuFixture() {
   );
 }
 
+function HabitsFixture() {
+  const day = "2026-12-30";
+  const listId = "fixture-work";
+  const habits: Habit[] = [
+    { id: "completed", listId, version: 1, paused: false, next: day,
+      config: { ...newHabit(day), name: "Read a chapter", target: 1 } },
+    { id: "partial", listId, version: 1, paused: false, next: day,
+      config: { ...newHabit(day), name: "Review vocabulary", target: 3 } },
+    { id: "timed", listId, version: 1, paused: false, next: day,
+      config: { ...newHabit(day), name: "Practice", unit: "seconds", target: 600, timer: true } },
+  ];
+  const periods: Period[] = habits.map((habit, index) => ({
+    habitId: habit.id, name: habit.config.name, unit: habit.config.unit, target: habit.config.target,
+    timer: habit.config.timer, slot: "", label: "", checked: index < 2 ? 1 : 0,
+    seconds: index === 2 ? 120 : 0, revision: 1, taskId: index === 2 ? "fixture-timer-task" : null,
+  }));
+  const data = { today: day, lists: [{ id: listId, title: "Work" }], habits, periods };
+  return <AppShell fixtureMode homeContent={<section className="habits-visual-fixture" data-habits-visual-fixture="true">
+    <h1 className="type-page-title">Today · Habits</h1>
+    <div className="habits-visual-fixture__grid">
+      <div data-habits-state="ready"><p className="type-metadata">Ready</p>
+        <TodayHabitsView listId={listId} data={data} busy={false} onCheck={fixtureAction} onStart={fixtureAction} />
+      </div>
+      <div data-habits-state="busy"><p className="type-metadata">Pending action</p>
+        <TodayHabitsView listId={listId} data={data} busy onCheck={fixtureAction} onStart={fixtureAction} />
+      </div>
+    </div>
+  </section>} />;
+}
+
 function VisualFixtureSurface() {
   if (fixture === "app-shell") {
     return <AppShell fixtureMode homeContent={<ShellPlaceholderFixture />} />;
@@ -479,6 +512,7 @@ function VisualFixtureSurface() {
   if (fixture === "list-board-all") return <ListBoardFixture aggregate />;
   if (fixture === "task-card-states") return <TaskCardStatesFixture />;
   if (fixture === "task-recurring-menu") return <RecurringParentMenuFixture />;
+  if (fixture === "habits") return <HabitsFixture />;
   return <FoundationFixtureSurface />;
 }
 
@@ -506,6 +540,43 @@ if (fixture === "list-card-states") {
   const menuTrigger = document.querySelector<HTMLButtonElement>('button[aria-label="More actions for Study"]');
   if (!menuTrigger) throw new Error("List-card state fixture menu trigger is missing.");
   flushSync(() => menuTrigger.click());
+}
+
+function habitsGeometry() {
+  const container = document.querySelector<HTMLElement>('[data-habits-visual-fixture="true"]')!;
+  const groups = Array.from(container.querySelectorAll<HTMLElement>(".habit-group--today"));
+  const reference = document.createElement("span");
+  reference.style.cssText = "position:absolute;visibility:hidden;background:var(--workspace-card);color:var(--color-success);";
+  document.body.append(reference);
+  try {
+    const expected = getComputedStyle(reference);
+    const geometry = groups.map(group => {
+      const completed = group.querySelector<HTMLButtonElement>('[data-habit-completed="true"]')!;
+      const incomplete = Array.from(group.querySelectorAll<HTMLButtonElement>('[aria-label^="Check in "], [aria-label^="Start timer for "]'));
+      const box = group.getBoundingClientRect();
+      const bounds = container.getBoundingClientRect();
+      return {
+        width: Math.round(box.width), height: Math.round(box.height),
+        contained: box.left >= bounds.left - 1 && box.right <= bounds.right + 1 && group.scrollWidth <= group.clientWidth + 1,
+        cardSurface: getComputedStyle(group).backgroundColor === expected.backgroundColor,
+        count: group.querySelector(".habit-group__count")?.textContent,
+        completed: group.querySelectorAll('[data-habit-completed="true"]').length,
+        completedStyle: completed.disabled && Boolean(completed.querySelector("svg"))
+          && getComputedStyle(completed).color === expected.color,
+        incomplete: incomplete.length, disabledIncomplete: incomplete.filter(button => button.disabled).length,
+        incompleteNotSuccess: incomplete.every(button => !button.hasAttribute("data-habit-completed")
+          && getComputedStyle(button).color !== expected.color),
+      };
+    });
+    const heading = groups[0].querySelector<HTMLButtonElement>(".habit-group__heading")!;
+    flushSync(() => heading.click());
+    const collapsed = heading.getAttribute("aria-expanded") === "false"
+      && groups[0].querySelectorAll("[data-habit-period]").length === 0;
+    flushSync(() => heading.click());
+    const reopened = heading.getAttribute("aria-expanded") === "true"
+      && groups[0].querySelectorAll("[data-habit-period]").length === 3;
+    return { geometry, disclosure: collapsed && reopened };
+  } finally { reference.remove(); }
 }
 
 type VisualContractNode = {
@@ -806,7 +877,9 @@ const visualContract = fixture === "app-shell"
                   parentCard: readVisualNode('[data-task-recurring-menu-fixture="true"] .list-board-task', ["width", "height", "borderRadius"]),
                   menu: readVisualNode('[data-task-recurring-menu-fixture="true"] .overlay-menu[data-open="true"]', ["width", "height", "borderRadius"]),
                 }
-              : {
+              : fixture === "habits" ? {
+                fixture, theme, viewport: captureViewport, ...shellContract(), habits: habitsGeometry(),
+              } : {
                 theme,
                 viewport: captureViewport,
                 canvas: readVisualNode("body", ["backgroundColor", "color"]),

@@ -30,3 +30,11 @@ assert.match(habitCss, /button\[data-habit-completed="true"\]:disabled\s*\{[^}]*
 assert.ok(habitCss.includes("var(--motion-duration-hover-focus)"));
 assert.ok(habitCss.includes("@media (forced-colors: active)"));
 console.log("Habit rules and committed completion visual-state contracts: PASS");
+
+const visual = readFileSync(new URL("../src/visualFixtures.tsx", import.meta.url), "utf8");
+const captures = readFileSync(new URL("./capture-visual-fixtures.ps1", import.meta.url), "utf8");
+const validator = readFileSync(new URL("./validate-visual-fixtures.mjs", import.meta.url), "utf8");
+assert.ok(habitView.includes("return <TodayHabitsView") && visual.includes("<TodayHabitsView"));
+assert.ok(visual.includes("incompleteNotSuccess") && validator.includes("disabledIncomplete === 3"));
+assert.ok(visual.includes("collapsed && reopened") && captures.includes('"habits"'));
+console.log("Actual Today Habits ready/pending/disclosure visual contract defined.");

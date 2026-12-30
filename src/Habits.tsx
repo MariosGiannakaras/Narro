@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { ActionIcon } from "./ActionIcon";
 import { emitBoardInvalidated, listenForBoardInvalidation } from "./boardInvalidation";
 import { formatInvokeError } from "./diagnosticApi";
 import { systemDisplayTimezone } from "./listBoardApi";
@@ -104,12 +105,29 @@ export function TodayHabits(props: TodayProps) {
 
 function TodayGroup(props: TodayProps) {
   const { data, busy, alert, change, run } = useHabits(props);
+  return <TodayHabitsView listId={props.listId} data={data} busy={busy} alert={alert}
+    onCheck={(habit, period) => void change(habit, { kind: "check", slot: period.slot, revision: period.revision })}
+    onStart={task => void run(() => props.onStart(task))} />;
+}
+
+// The production view owns disclosure and presents only authoritative period
+// progress. A fixture can exercise it with deterministic reads, no native IPC.
+export function TodayHabitsView({ listId, data, busy, alert, onCheck, onStart }: {
+  listId: string | null;
+  data: Snapshot | null;
+  busy: boolean;
+  alert?: ReactNode;
+  onCheck: (habit: Habit, period: Period) => void;
+  onStart: (taskId: string) => void;
+}) {
   const [open, setOpen] = useState(true);
   if (!data?.periods.length) return alert || null;
   const completed = data.periods.filter(p => progress(p) >= p.target).length;
-  return <section className="habit-group" aria-label="Today's habits">
-    <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
-      {open ? "▾" : "▸"} Habits · {completed}/{data.periods.length}
+  return <section className="habit-group habit-group--today" aria-label="Today's habits">
+    <button type="button" className="habit-group__heading" aria-expanded={open}
+      aria-label={`Habits, ${completed} of ${data.periods.length} completed`} onClick={() => setOpen(!open)}>
+      <ActionIcon name={open ? "chevron-down" : "chevron-right"} size={14} />
+      <strong>Habits</strong><span className="habit-group__count">{completed}/{data.periods.length}</span>
     </button>
     {alert}
     {open && data.periods.map(p => {
@@ -117,19 +135,19 @@ function TodayGroup(props: TodayProps) {
       if (!habit) return null;
       const done = progress(p) >= p.target;
       const task = p.taskId;
-      return <div key={p.habitId + "/" + data.today + "/" + p.slot} className="habit-row">
+      return <div key={p.habitId + "/" + data.today + "/" + p.slot} className="habit-row" data-habit-period={p.habitId}>
         <div className="habit-name"><strong>{p.name}</strong>
-          <div>{[props.listId ? "" : data.lists.find(l => l.id === habit.listId)?.title,
+          <div>{[listId ? "" : data.lists.find(l => l.id === habit.listId)?.title,
             p.slot || "Anytime", p.label].filter(Boolean).join(" · ")}</div>
         </div>
-        <span aria-live="polite">{amount(progress(p), p.unit)}/{amount(p.target, p.unit)}</span>
+        <span className="habit-period__progress" aria-live="polite">{amount(progress(p), p.unit)}/{amount(p.target, p.unit)}</span>
         <button type="button" disabled={done || busy} data-habit-completed={done || undefined}
           aria-label={done ? `${p.name} ${p.slot} completed` : `Check in ${p.name} ${p.slot}`}
-          onClick={() => void change(habit, { kind: "check", slot: p.slot, revision: p.revision })}>
-          {done ? "✓" : p.unit === "count" ? "+1" : "Check in"}
+          onClick={() => onCheck(habit, p)}>
+          {done ? <ActionIcon name="check" size={14} /> : p.unit === "count" ? "+1" : "Check in"}
         </button>
         {!done && p.timer && task && <button type="button" disabled={busy}
-          aria-label={`Start timer for ${p.name} ${p.slot}`} onClick={() => void run(() => props.onStart(task))}>
+          aria-label={`Start timer for ${p.name} ${p.slot}`} onClick={() => onStart(task)}>
           Start
         </button>}
       </div>;

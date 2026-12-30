@@ -195,3 +195,12 @@ body.visual-fixture-body {
   width: 1800px;
   height: 960px;
 }
+
+.habits-visual-fixture h1 { margin: 0 0 var(--space-3); text-align: left; }
+.habits-visual-fixture__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+.habits-visual-fixture__grid > div { min-width: 0; }
+.habits-visual-fixture__grid p { margin: 0 0 var(--space-2); }

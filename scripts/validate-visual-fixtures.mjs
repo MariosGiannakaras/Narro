@@ -379,6 +379,19 @@ for (const theme of themes) {
     menu: state.menu,
   });
 
+  const habitsLabel = `habits-${theme}`;
+  validatePng(path.join(outputDirectory, habitsLabel + ".png"), habitsLabel);
+  const { dom: habitsDom, contract: habits } = readVisualContract(path.join(outputDirectory, habitsLabel + ".html"), habitsLabel);
+  invariant(habits.fixture === "habits" && habitsDom.includes('data-habits-visual-fixture="true"'), `${habitsLabel} fixture identity differs`);
+  validateShellContract(habits, habitsLabel, theme);
+  const groups = habits.habits?.geometry;
+  invariant(habits.habits?.disclosure === true && groups?.length === 2
+    && groups.every(group => group.contained && group.cardSurface && group.completedStyle && group.incompleteNotSuccess
+      && group.count === "1/3" && group.completed === 1 && group.incomplete === 3 && group.width > 0 && group.height > 0)
+    && groups[0].disabledIncomplete === 0 && groups[1].disabledIncomplete === 3
+    && groups[0].width === groups[1].width && groups[0].height === groups[1].height,
+    `${habitsLabel} rendered Habit progress, committed completion, pending or disclosure contract differs: ${JSON.stringify(habits.habits)}`);
+
   validateListEditorFixture(theme, "create");
   validateListEditorFixture(theme, "edit");
   validateListBoardFixture(theme, false);
