@@ -134,8 +134,9 @@ function complete(value) {
   if (d.themeSettingsModalCloseGeometryPass === "false") {
     throw new Error("Rendered modal close icon is not centered in its actual 2rem hitbox");
   }
-  if (floatingLifecycle) {
-    return d[floatingMarkers[floatingState][0]] === "true" && value.floatingContract === true;
+  if (options.kind === "floating-lifecycle") {
+    const marker = floatingMarkers[fixtureUrl.searchParams.get("state")];
+    return !!marker && d[marker[0]] === "true" && value.floatingContract === true;
   }
   if (options.kind === "shortcuts") {
     if (!d.themeSettingsShortcutsDialog) return false;

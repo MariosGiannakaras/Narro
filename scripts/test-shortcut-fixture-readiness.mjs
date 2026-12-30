@@ -8,8 +8,17 @@ const from = source.indexOf("function complete(value) {");
 const to = source.indexOf("\ntry {", from);
 assert.ok(from >= 0 && to > from);
 const url = "http://127.0.0.1:4173/theme-settings-fixture.html?shortcutsDialog=1";
-const complete = new Function("options", "fixtureUrl", "integration", "events",
-  source.slice(from, to) + "\nreturn complete;")({ kind: "shortcuts", url }, new URL(url), false, []);
+const markerFrom = source.indexOf("const floatingMarkers = {");
+const markerTo = source.indexOf("\nif (floatingLifecycle", markerFrom);
+assert.ok(markerFrom >= 0 && markerTo > markerFrom);
+const floatingMarkers = new Function(source.slice(markerFrom, markerTo) + "\nreturn floatingMarkers;")();
+function makeComplete(kind, href, events = []) {
+  const fixtureUrl = new URL(href);
+  return new Function("options", "fixtureUrl", "integration", "events", "floatingMarkers",
+    source.slice(from, to) + "\nreturn complete;")(
+    { kind, url: href }, fixtureUrl, false, events, floatingMarkers);
+}
+const complete = makeComplete("shortcuts", url);
 assert.equal(complete(null), false);
 assert.equal(complete({ url: "about:blank", dataset: {} }), false);
 assert.equal(complete({ url, dataset: {} }), false);
@@ -26,9 +35,7 @@ assert.throws(() => complete({ url, dataset: {
   ...measured, themeSettingsModalCloseGeometryPass: "false", themeSettingsFixtureReady: "true",
 }}), /modal close icon/, "misaligned modal icon fails before capture, not after screenshot");
 const preferencesUrl = "http://127.0.0.1:4173/theme-settings-fixture.html?preferencesDialog=1";
-const completePreferences = new Function("options", "fixtureUrl", "integration", "events",
-  source.slice(from, to) + "\nreturn complete;")(
-    { kind: "preferences", url: preferencesUrl }, new URL(preferencesUrl), false, []);
+const completePreferences = makeComplete("preferences", preferencesUrl);
 const prefsReady = {
   themeSettingsFixtureReady: "true", themeSettingsKeyboardPass: "true",
   themeSettingsDialogContainmentPass: "true",
@@ -50,12 +57,15 @@ const stateStart = source.indexOf("async function state() {");
 const stateEnd = source.indexOf("\nfunction complete(value) {", stateStart);
 assert.ok(stateStart >= 0 && stateEnd > stateStart);
 const observationSource = source.slice(stateStart, stateEnd);
-const expression = observationSource.match(/return evaluate\(`([\s\S]*?)`\);/)?.[1];
-assert.ok(expression, "capture must retain an inspectable real document state expression");
-const observe = (doc, href) =>
-  new Function("document", "location", "innerWidth", "innerHeight",
-    "return " + expression)(doc, { href }, 1000, 700);
-const preHtml = observe({
+const observe = async (doc, href, kind = "shortcuts") => {
+  const state = new Function("evaluate", "floatingLifecycle", "floatingMarkers", "floatingState",
+    observationSource + "\nreturn state;")(
+    expression => new Function("document", "location", "innerWidth", "innerHeight",
+      "return " + expression)(doc, { href }, 1000, 700),
+    kind === "floating-lifecycle", floatingMarkers, new URL(href).searchParams.get("state"));
+  return state();
+};
+const preHtml = await observe({
   documentElement: null,
   getElementById: () => null,
   activeElement: null,
@@ -64,7 +74,7 @@ const preHtml = observe({
 assert.deepEqual(preHtml.dataset, {}, "navigation before root creation must be safe");
 assert.equal(preHtml.rootChildren, undefined);
 assert.equal(complete(preHtml), false, "no HTML element can NEVER count as ready");
-const realDoc = observe({
+const realDoc = await observe({
   documentElement: { dataset: {
     ...measured, themeSettingsFixtureReady: "true",
   } },
@@ -80,4 +90,22 @@ const overflowDoc = { ...realDoc, dataset: {
 assert.throws(() => complete(overflowDoc), /overflow/,
   "root navigation race fix cannot bypass an actual overflowing dialog");
 
-console.log("Shortcut capture actual completion: loading, identity, missing geometry and overflow rejection PASS.");
+for (const state of ["cycle", "idle-recovery", "compact-focus"]) {
+  const href = "http://127.0.0.1:4175/floating-timer-fixture.html?theme=light&state=" + state;
+  const predicate = makeComplete("floating-lifecycle", href);
+  const [marker, contractId] = floatingMarkers[state];
+  const doc = { documentElement: { dataset: { [marker]: "true" } },
+    getElementById: () => null, activeElement: null, readyState: "complete" };
+  assert.equal(predicate(await observe(doc, href, "floating-lifecycle")), false, "marker alone is not ready");
+  doc.getElementById = id => id === contractId ? { textContent: "{}" } : null;
+  const observation = await observe(doc, href, "floating-lifecycle");
+  assert.equal(predicate(observation), true, "exact lifecycle marker and contract admit capture");
+  assert.equal(predicate({ ...observation, url }), false, "wrong fixture cannot admit capture");
+  assert.equal(predicate({ ...observation, dataset: {} }), false, "contract alone is not ready");
+  assert.throws(() => predicate({ ...observation, dataset: { ...observation.dataset,
+    floatingTimerFixtureError: "controlled failure" } }), /controlled failure/);
+  const failed = makeComplete("floating-lifecycle", href, [{ method: "Runtime.exceptionThrown",
+    params: { exceptionDetails: { text: "controlled renderer error" } } }]);
+  assert.throws(() => failed(observation), /controlled renderer error/);
+}
+console.log("Shortcut, Preferences and Floating lifecycle readiness, identity and failure rejection PASS.");

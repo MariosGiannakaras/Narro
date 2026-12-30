@@ -20,7 +20,12 @@ for (const command of commands) {
   console.log("\n=== DEVELOP VISUAL: " + command + " ===");
   // Only the validated, repository-owned literal commands above are executed.
   // Each runs in a separate process, so a failed group cannot suppress later evidence.
-  const child = spawnSync("cmd.exe", ["/d", "/s", "/c", command], { stdio: "inherit", windowsVerbatimArguments: true });
+  const args = command.split(" ");
+  const child = capture.test(command)
+    ? spawnSync("powershell.exe", args.slice(1), { stdio: "inherit" })
+    : validate.test(command)
+      ? spawnSync(process.execPath, args.slice(1), { stdio: "inherit" })
+      : spawnSync("cmd.exe", ["/d", "/c", command], { stdio: "inherit", windowsVerbatimArguments: true });
   const result = child.status === 0 && !child.error ? "PASS" : "FAIL";
   results.push({ command, result, status: child.status, signal: child.signal, error: child.error?.message });
   console.log("VISUAL_RESULT " + JSON.stringify(results.at(-1)));
