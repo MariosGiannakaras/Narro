@@ -30,8 +30,8 @@
   flex-direction: column;
   min-width: 0;
   padding: var(--space-5) var(--space-3);
-  border-right: 1px solid var(--color-border-subtle);
-  background: var(--color-surface-deep);
+  border-right: 1px solid var(--workspace-edge);
+  background: var(--workspace-card);
 }
 
 .app-shell__brand {
@@ -101,6 +101,7 @@
   color: var(--color-text-secondary);
   background: transparent;
   text-align: left;
+  font-size: var(--font-size-task-title);
   transition:
     color var(--motion-duration-hover-focus) var(--motion-ease-enter),
     background-color var(--motion-duration-hover-focus) var(--motion-ease-enter),
@@ -110,14 +111,14 @@
 .app-shell__nav-button:hover:not(:disabled),
 .app-shell__nav-button:focus-visible {
   color: var(--color-text-primary);
-  background: var(--color-surface-interactive-hover);
-  border-color: var(--color-border-subtle);
+  background: var(--color-surface-interactive);
+  border-color: transparent;
 }
 
 .app-shell__nav-button[aria-current="page"] {
   color: var(--color-text-primary);
-  background: var(--color-surface-raised);
-  border-color: var(--color-border-strong);
+  background: var(--color-surface-interactive-hover);
+  border-color: transparent;
 }
 
 .app-shell__nav-button--create {
@@ -159,8 +160,8 @@
   min-width: 5rem;
   justify-content: center;
   color: var(--color-text-primary);
-  background: var(--color-surface-interactive);
-  border-color: var(--color-border-subtle);
+  background: var(--workspace-card);
+  border-color: var(--workspace-edge);
 }
 
 .app-shell__content {
@@ -186,10 +187,10 @@
 
 .app-shell__eyebrow {
   margin: 0 0 var(--space-2);
-  color: var(--color-accent-solid);
+  color: var(--color-text-secondary);
   font-weight: var(--font-weight-semibold);
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
+  text-transform: none;
+  letter-spacing: normal;
 }
 
 .app-shell__page-title {
@@ -210,8 +211,8 @@
   justify-content: center;
   gap: var(--space-2);
   padding: var(--space-2) var(--space-4);
-  border-top: 1px solid var(--color-border-subtle);
-  background: var(--color-surface-deep);
+  border-top: 1px solid var(--workspace-edge);
+  background: var(--workspace-card);
 }
 
 .app-shell__primary-button {
@@ -366,3 +367,16 @@
 }
 .app-shell__archive-notices span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .app-shell__archive-notices button { margin-left: auto; text-decoration: underline; }
+
+/* Preserve navigation targets and native caption/drag geometry. */
+.app-shell__nav-button--create {
+  background: color-mix(in srgb, var(--color-accent-solid) 7%, var(--workspace-card));
+}
+.app-shell__utility-button[aria-current="page"],
+.app-shell__primary-button[aria-current="page"] {
+  color: var(--color-text-primary);
+  background: var(--color-surface-interactive-hover);
+}
+@media (forced-colors: active) {
+  .app-shell__nav-button[aria-current="page"] { border-color: Highlight; }
+}

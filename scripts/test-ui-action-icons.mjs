@@ -78,9 +78,10 @@ assert(board.includes('{done ? <ActionIcon name="check" /> : null}')
 
 const railCss = read("src/listBoard.css");
 const actionButton = board.slice(board.indexOf("function TaskActionButton("), board.indexOf("function TaskOverflowMenu("));
-assert(railCss.includes(".list-board,\n.list-board * {\n  box-sizing: border-box;")
-  && railCss.includes("width: 1rem;\n  height: 1.75rem;\n  min-width: 1rem;")
-  && railCss.includes("border: 1px solid var(--color-border-subtle)"),
+const railButtonCss = railCss.match(/\.list-board-task__action-button \{[^}]+\}/)?.[0] ?? "";
+assert(railCss.includes(".list-board *,\n.list-board-task,\n.list-board-task * {\n  box-sizing: border-box;")
+  && railButtonCss.includes("width: 1rem;\n  height: 1.75rem;\n  min-width: 1rem;")
+  && railButtonCss.includes("border: 1px solid transparent"),
   "planning task action rail uses a bordered 16px border-box, not 16px of content");
 assert(actionButton.includes('<ActionIcon name={glyph} size={14} />')
   && board.includes('trigger={<ActionIcon name="more" size={14} />}'),

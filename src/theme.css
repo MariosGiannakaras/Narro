@@ -96,6 +96,25 @@
   --color-today-border: color-mix(in srgb, var(--color-active-task) 52%, var(--color-border-subtle));
 }
 
+/* Main workspace appearance roles; Focus/native and semantic colors are independent. */
+:root {
+  --workspace-lane: color-mix(in srgb, var(--color-canvas) 52%, var(--color-surface-raised));
+  --workspace-card: var(--color-surface-raised);
+  --workspace-hover: color-mix(in srgb, var(--workspace-card) 94%, var(--color-surface-interactive-hover));
+  --workspace-edge: color-mix(in srgb, var(--color-text-primary) 9%, transparent);
+  --workspace-shadow: 0 1px 2px rgb(0 0 0 / 7%);
+}
+:root[data-theme="dark"] {
+  --workspace-card: color-mix(in srgb, var(--color-surface-raised) 35%, var(--color-surface-interactive));
+  --workspace-shadow: 0 1px 3px rgb(0 0 0 / 20%);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]), :root[data-theme="system"] {
+    --workspace-card: color-mix(in srgb, var(--color-surface-raised) 35%, var(--color-surface-interactive));
+    --workspace-shadow: 0 1px 3px rgb(0 0 0 / 20%);
+  }
+}
+
 /* Shared keyboard contract for main and Focus documents. Outline changes do
    not change geometry; specific control styles may refine the offset. */
 :where(button, input, select, textarea, a[href], summary, [role="button"], [role="menuitem"], [tabindex]):focus-visible {

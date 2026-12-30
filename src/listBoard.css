@@ -1,22 +1,10 @@
-/* Beta-inspired Board surface roles. Keep semantic status colors and shared
-   geometry/motion tokens. The dark mix raises cards above the quiet lane;
-   light cards stay white. No global Focus/Reports palette change in R1. */
+/* Board-specific aliases of shared main workspace appearance roles. */
 :root {
-  --board-lane-surface: color-mix(in srgb, var(--color-canvas) 52%, var(--color-surface-raised));
-  --board-card-surface: var(--color-surface-raised);
-  --board-card-hover: color-mix(in srgb, var(--board-card-surface) 94%, var(--color-surface-interactive-hover));
-  --board-card-edge: color-mix(in srgb, var(--color-text-primary) 9%, transparent);
-  --board-card-shadow: 0 1px 2px rgb(0 0 0 / 7%);
-}
-:root[data-theme="dark"] {
-  --board-card-surface: color-mix(in srgb, var(--color-surface-raised) 35%, var(--color-surface-interactive));
-  --board-card-shadow: 0 1px 3px rgb(0 0 0 / 20%);
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme]), :root[data-theme="system"] {
-    --board-card-surface: color-mix(in srgb, var(--color-surface-raised) 35%, var(--color-surface-interactive));
-    --board-card-shadow: 0 1px 3px rgb(0 0 0 / 20%);
-  }
+  --board-lane-surface: var(--workspace-lane);
+  --board-card-surface: var(--workspace-card);
+  --board-card-hover: var(--workspace-hover);
+  --board-card-edge: var(--workspace-edge);
+  --board-card-shadow: var(--workspace-shadow);
 }
 
 .list-board,

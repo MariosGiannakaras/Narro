@@ -14,10 +14,10 @@
 
 .home-dashboard__eyebrow {
   margin: 0 0 var(--space-2);
-  color: var(--color-accent-solid);
+  color: var(--color-text-secondary);
   font-weight: var(--font-weight-semibold);
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
+  text-transform: none;
+  letter-spacing: normal;
 }
 
 .home-dashboard__title {
@@ -67,10 +67,10 @@
   min-width: 0;
   min-height: 14.5rem;
   overflow: visible;
-  border: 1px solid var(--color-border-subtle);
+  border: 1px solid var(--workspace-edge);
   border-radius: var(--radius-panel);
-  background: var(--color-surface-raised);
-  box-shadow: var(--elevation-raised);
+  background: var(--workspace-card);
+  box-shadow: var(--workspace-shadow);
   transition-property: border-color, background-color, box-shadow;
   transition-duration: var(--motion-duration-hover-focus);
   transition-timing-function: var(--motion-ease-enter);
@@ -80,8 +80,8 @@
 .home-list-card:focus-within,
 .home-list-card[data-fixture-hovered="true"] {
   border-color: var(--color-border-strong);
-  background: var(--color-surface-interactive);
-  box-shadow: var(--elevation-overlay);
+  background: var(--workspace-hover);
+  box-shadow: var(--workspace-shadow);
 }
 
 .home-list-card--aggregate {
@@ -95,7 +95,7 @@
   gap: var(--space-2);
   min-height: 3.5rem;
   padding: var(--space-3) var(--space-4);
-  border-bottom: 1px solid var(--color-border-subtle);
+  border-bottom: 1px solid transparent;
 }
 
 .home-list-card__icon {
@@ -237,9 +237,9 @@
   min-height: 2.25rem;
   padding: var(--space-2) var(--space-4);
   border-color: transparent;
-  color: var(--color-accent-contrast);
-  background: linear-gradient(90deg, var(--color-accent-start), var(--color-accent-end));
-  box-shadow: var(--elevation-raised);
+  color: var(--color-accent-on-solid);
+  background: var(--color-accent-solid);
+  box-shadow: var(--workspace-shadow);
   opacity: 0;
   pointer-events: none;
   transform: translate(-50%, calc(-50% + var(--motion-distance-lift)));
@@ -259,14 +259,14 @@
 .home-list-card:hover .home-list-card__task,
 .home-list-card:focus-within .home-list-card__task,
 .home-list-card[data-fixture-hovered="true"] .home-list-card__task {
-  opacity: 0.3;
+  opacity: 0.6;
 }
 
 .home-list-card__open:hover:not(:disabled),
 .home-list-card__open:active:not(:disabled) {
   border-color: transparent;
-  background: linear-gradient(90deg, var(--color-accent-start), var(--color-accent-end));
-  box-shadow: var(--elevation-overlay);
+  background: var(--color-accent-solid);
+  box-shadow: var(--elevation-raised);
 }
 
 .home-list-card__footer {
@@ -276,7 +276,7 @@
   gap: var(--space-3);
   min-height: 2.75rem;
   padding: var(--space-2) var(--space-4);
-  border-top: 1px solid var(--color-border-subtle);
+  border-top: 1px solid transparent;
   color: var(--color-text-secondary);
 }
 
@@ -289,14 +289,14 @@
   min-width: 0;
   min-height: 14.5rem;
   padding: var(--space-5);
-  border: 1px dashed var(--color-accent-solid);
+  border: 1px dashed var(--color-border-strong);
   border-radius: var(--radius-panel);
-  color: var(--color-accent-solid);
+  color: var(--color-text-secondary);
   background: transparent;
   box-shadow: none;
   font-size: var(--font-size-metadata);
   font-weight: var(--font-weight-semibold);
-  letter-spacing: 0.08em;
+  letter-spacing: normal;
 }
 
 .home-create-list-tile:hover:not(:disabled),
@@ -306,35 +306,14 @@
   background: var(--color-surface-interactive);
 }
 
-@supports (mask: linear-gradient(#000, #000)) {
-  .home-create-list-tile {
-    border-color: transparent;
-  }
-
-  .home-create-list-tile::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    border-radius: inherit;
-    background: linear-gradient(135deg, var(--color-accent-start), var(--color-accent-end));
-    pointer-events: none;
-    mask:
-      repeating-linear-gradient(to right, #000 0 6px, transparent 6px 11px) top / 100% 1px no-repeat,
-      repeating-linear-gradient(to right, #000 0 6px, transparent 6px 11px) bottom / 100% 1px no-repeat,
-      repeating-linear-gradient(to bottom, #000 0 6px, transparent 6px 11px) left / 1px 100% no-repeat,
-      repeating-linear-gradient(to bottom, #000 0 6px, transparent 6px 11px) right / 1px 100% no-repeat;
-  }
-  
-}
-
 .home-create-list-tile__plus {
   display: grid;
   place-items: center;
   width: 2.75rem;
   height: 2.75rem;
   border-radius: 999px;
-  color: var(--color-accent-contrast);
-  background: linear-gradient(135deg, var(--color-accent-start), var(--color-accent-end));
+  color: var(--color-accent-solid);
+  background: color-mix(in srgb, var(--color-accent-solid) 9%, var(--workspace-card));
   font-size: 1.75rem;
   font-weight: var(--font-weight-regular);
   line-height: 1;
@@ -425,8 +404,9 @@
 .home-folder {
   --home-list-accent: var(--color-accent-solid);
   padding: var(--space-3);
-  border: 1px solid var(--color-border-subtle);
+  border: 1px solid var(--workspace-edge);
   border-radius: var(--radius-panel);
+  background: var(--workspace-lane);
 }
 
 .home-folder__header,
@@ -489,4 +469,19 @@
   max-height: min(45vh, 18rem);
   overflow-y: auto;
   overflow-wrap: anywhere;
+}
+
+/* Local feedback; no change to the folder drag owner. */
+.home-folder__toggle, .home-folder__action {
+  transition: background-color var(--motion-duration-hover-focus) var(--motion-ease-enter),
+    color var(--motion-duration-hover-focus) var(--motion-ease-enter);
+}
+.home-create-list-tile__plus {
+  transition: transform var(--motion-duration-press) var(--motion-ease-enter);
+}
+.home-create-list-tile:active:not(:disabled) .home-create-list-tile__plus {
+  transform: scale(var(--motion-scale-press));
+}
+@media (forced-colors: active) {
+  .home-list-card, .home-create-list-tile, .home-folder { border-color: CanvasText; }
 }
