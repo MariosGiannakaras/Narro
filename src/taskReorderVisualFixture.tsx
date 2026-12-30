@@ -54,10 +54,9 @@ const snapshot: ListBoardSnapshot = {
   },
   displayTimezone: "Europe/Athens",
   backlog: {
-    count: 2,
-    aggregateEstSeconds: 5400,
+    count: 1,
+    aggregateEstSeconds: 1800,
     tasks: [
-      task(draggingId, "Prepare quarterly outline", 3600),
       task("82111111-1111-4111-8111-111111111112", "Review research notes", 1800),
     ],
   },
@@ -72,9 +71,10 @@ const snapshot: ListBoardSnapshot = {
     ],
   },
   today: {
-    count: 2,
-    aggregateEstSeconds: 4500,
+    count: 3,
+    aggregateEstSeconds: 8100,
     tasks: [
+      task(draggingId, "Prepare quarterly outline", 3600),
       task("82111111-1111-4111-8111-111111111115", "Prepare project review", 3600, {
         scheduledLocalDate: "2026-09-07",
         isOverdue: true,
@@ -106,7 +106,7 @@ flushSync(() => {
             fixtureSnapshot={snapshot}
             fixtureReorderState={{
               draggingTaskId: draggingId,
-              sourceLane: "backlog",
+              sourceLane: "today",
               dropLane: "thisWeek",
               beforeTaskId: null,
               settlingTaskId: settlingId,
@@ -117,7 +117,7 @@ flushSync(() => {
             data-task-drag-preview="true"
             style={{ left: "18rem", top: "13rem", width: "15rem" }}
           >
-            <TaskCard task={snapshot.backlog.tasks[0]} aggregateView={false} ordinal={1} />
+            <TaskCard task={snapshot.today.tasks[0]} aggregateView={false} ordinal={1} />
           </div>
         </>
       }

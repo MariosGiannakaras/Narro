@@ -306,7 +306,7 @@ for (const theme of ["light", "dark"]) {
         && !captured.dom.includes('data-focus-success-timing="true"'),
         `${captured.label} missing EST must suppress invented delta`);
     } else {
-      invariant(captured.dom.includes(`data-focus-success-timing="true">${spec.text}</p>`)
+      invariant(captured.dom.includes(`data-focus-success-timing="true" data-timing-kind="${spec.scenario === "success-late" ? "overtime" : "completed"}">${spec.text}</p>`)
         && captured.contract.successTiming?.text === spec.text
         && captured.contract.successTiming.width > 0
         && captured.contract.successTiming.height > 0

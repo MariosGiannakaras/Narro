@@ -130,11 +130,28 @@ export async function runShortcutModalRegression(container: HTMLElement) {
   assert(notesRequests === 4, "inactive dialogs swallowed real shortcuts");
   key(after, "P"); await wait();
   assert(calls.filter(command => command === "timer_pause").length === 1, "post-modal Pause not delivered exactly once");
-  flushSync(() => root.render(<AppShell fixtureMode homeContent={<button id="main-probe">Main shortcut target</button>} />));
+  function MainFixture() {
+    const [modal, setModal] = useState(false);
+    return <AppShell fixtureMode homeContent={<>
+      <button id="main-probe">Main shortcut target</button>
+      <button id="open-main-modal" onClick={() => setModal(true)}>Open modal task editor</button>
+      <SearchPalette open={modal} initialMode="task-create" taskCreateOnly
+        fixtureData={{ lists: [{ id: task.listId, title: "Test" }], tasks: [] }}
+        onRequestClose={() => setModal(false)} onOpenList={() => {}} onOpenTask={() => {}}
+        onAddList={() => {}} onGoReports={() => {}} onTaskCreated={() => {}} />
+    </>} />;
+  }
+  flushSync(() => root.render(<MainFixture />));
   await wait();
   const main = document.querySelector<HTMLButtonElement>("#main-probe")!;
   main.focus(); key(main, "T"); await wait();
+  const paletteButton = addButton();
+  assert(!hasActiveModalShortcutBoundary(), "approved nonmodal Main palette must not block background shortcuts");
+  escape(paletteButton); await wait();
+  const openMainModal = () => document.querySelector<HTMLButtonElement>("#open-main-modal")!.click();
+  openMainModal(); await wait();
   const mainButton = addButton(), mainBaseline = calls.length;
+  assert(hasActiveModalShortcutBoundary(), "actual Main modal must block background shortcuts");
   for (const greek of [false, true]) {
     for (const letter of ["T", "B", "P", "S", "F", "N"]) {
       assert(key(mainButton, letter, greek).defaultPrevented, "Main modal left native action default available");
@@ -142,12 +159,13 @@ export async function runShortcutModalRegression(container: HTMLElement) {
     assert(key(mainButton, "F", greek, false).defaultPrevented, "Main modal left native Find available");
   }
   await wait();
-  assert(calls.length === mainBaseline, "Main modal delivered background command");
+  assert(calls.length === mainBaseline, "Main modal delivered background command: " + calls.slice(mainBaseline).join(", "));
   assert(document.querySelector('[data-search-palette-mode="task-create"]'), "Ctrl+F changed modal mode");
   escape(mainButton); await wait(); main.focus();
   deferSnapshot = true; key(main, "B"); await wait();
   assert(releaseSnapshot, "Main did not read authority outside modal");
-  key(main, "T"); await wait();
+  openMainModal(); await wait();
+  assert(hasActiveModalShortcutBoundary(), "pending shortcut now has an actual modal boundary");
   const delivered = calls.filter(command => command === "plugin:event|emit_to").length;
   releaseSnapshot!(timer); await wait();
   assert(calls.filter(command => command === "plugin:event|emit_to").length === delivered,

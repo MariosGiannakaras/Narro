@@ -65,7 +65,8 @@ function sessionsCommon(dom, label) {
   invariant(dom.includes("Beta"), label + " Sessions Beta badge is missing");
   invariant(dom.includes("+ Add Session"), label + " Add Session action is missing");
   invariant(dom.includes("Export .csv"), label + " current CSV export label is missing");
-  invariant(dom.includes("Hide Break sessions"), label + " break visibility filter is missing");
+  invariant(/<button\b[^>]*aria-pressed="true"[^>]*data-report-show-breaks="true"[^>]*>[\s\S]*?Show Break sessions<\/button>/.test(dom),
+    label + " positive Show Break sessions filter must be enabled");
   invariant(dom.includes('data-report-session-list-filter="true"'), label + " Sessions list filter is missing");
   invariant(dom.includes('data-report-session-date-range="true"'), label + " Sessions date range is missing");
   invariant(dom.includes("Total Time"), label + " Total Time summary is missing");

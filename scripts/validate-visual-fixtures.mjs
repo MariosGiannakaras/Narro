@@ -182,6 +182,9 @@ function validateListBoardFixture(theme, aggregate) {
   invariant(dom.includes('data-completed="true"'), `${label} Done projection does not contain a completed task`);
   invariant(dom.includes("Est:"), `${label} lane/task estimate metadata is missing`);
 
+  invariant(Array.isArray(contract.foldedSides) && contract.foldedSides.length === 2
+    && contract.foldedSides.every(side => side.folded && side.expanded === "false"
+      && side.width > 0 && side.hiddenTasks), `${label} default folded side lanes must hide their task geometry`);
   // The individual and aggregate production-Board fixtures deliberately exercise
   // singular (1 task) and plural (2 tasks) Done date headings at the same narrow
   // four-column shell width. Check actual rendered children/geometry, not only
@@ -201,7 +204,7 @@ function validateListBoardFixture(theme, aggregate) {
   invariant(Number.isFinite(doneHeading.dateRight)
     && Number.isFinite(doneHeading.countLeft)
     && Number.isFinite(doneHeading.countRight)
-    && Number.isFinite(doneHeading.headingRight),
+    && Number.isFinite(doneHeading.headingRight) && doneHeading.headingRight > doneHeading.countLeft,
   `${label} Done heading geometry is invalid`);
   invariant(doneHeading.dateRight <= doneHeading.countLeft,
     `${label} Done date overlaps the right-hand group count`);
@@ -238,6 +241,7 @@ function validateListBoardFixture(theme, aggregate) {
       height: contract.firstLane.height,
       borderRadius: contract.firstLane.borderRadius,
     },
+    foldedSides: contract.foldedSides,
     firstTask: {
       width: contract.firstTask.width,
       height: contract.firstTask.height,

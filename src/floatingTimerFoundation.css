@@ -203,6 +203,19 @@
   justify-content: center;
 }
 
+/* The compact native shell has a fixed 26px heading row. Stacking the
+   12px status above the 24px clock exceeds it; give both their own
+   horizontal space only in compact Time's Up. Expanded remains stacked. */
+.floating-timer-foundation[data-floating-expanded="false"][data-floating-live-state="time_up"] .floating-timer-foundation__heading {
+  grid-template-columns: minmax(0, 1fr) max-content;
+}
+.floating-timer-foundation[data-floating-expanded="false"][data-floating-live-state="time_up"] .floating-timer-foundation__timer-stack {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--space-1);
+  width: auto;
+}
+
 .floating-timer-foundation__time-up {
   color: var(--color-overtime);
   font-size: var(--font-size-metadata);

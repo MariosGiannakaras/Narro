@@ -640,9 +640,29 @@ const boardContract = () => ({
   ...shellContract(),
   board: readVisualNode(".list-board", ["width", "height"]),
   lanes: readVisualNode(".list-board__lanes", ["width", "height"]),
-  firstLane: readVisualNode(".list-board-lane", ["width", "height", "backgroundColor", "borderRadius"]),
-  firstTask: readVisualNode(".list-board-task", ["width", "height", "backgroundColor", "borderRadius"]),
+  firstLane: readVisualNode('.list-board-lane[data-board-lane="This Week"]', ["width", "height", "backgroundColor", "borderRadius"]),
+  firstTask: readVisualNode('[data-board-lane="This Week"] .list-board-task', ["width", "height", "backgroundColor", "borderRadius"]),
+  foldedSides: ["Backlog", "Done"].map(lane => {
+    const node = document.querySelector<HTMLElement>(`[data-board-lane="${lane}"]`)!;
+    const toggle = node.querySelector<HTMLButtonElement>(".list-board-lane__toggle")!;
+    return { lane, folded: node.dataset.folded === "true", expanded: toggle.getAttribute("aria-expanded"),
+      width: node.getBoundingClientRect().width, hiddenTasks: Array.from(node.querySelectorAll(".list-board-task")).every(
+        task => task.getBoundingClientRect().width === 0 && task.getBoundingClientRect().height === 0) };
+  }),
 });
+
+function measureExpandedDoneHeadingGeometry() {
+  const toggle = document.querySelector<HTMLButtonElement>('[data-board-lane="Done"] .list-board-lane__toggle');
+  if (!toggle || toggle.getAttribute("aria-expanded") !== "false") throw new Error("Done must initially be folded");
+  flushSync(() => toggle.click());
+  const geometry = readDoneHeadingGeometry();
+  if (toggle.getAttribute("aria-expanded") !== "true" || geometry.some(row => row.headingRight <= row.countLeft)) {
+    throw new Error("Expanded Done heading not visible");
+  }
+  flushSync(() => toggle.click());
+  if (toggle.getAttribute("aria-expanded") !== "false") throw new Error("Done did not restore folded state");
+  return geometry;
+}
 
 const taskCardStatesContract = () => ({
   ...shellContract(),
@@ -706,7 +726,7 @@ const visualContract = fixture === "app-shell"
               viewport: captureViewport,
               canvas: readVisualNode("body", ["backgroundColor", "color"]),
               ...boardContract(),
-              doneHeadings: readDoneHeadingGeometry(),
+              doneHeadings: measureExpandedDoneHeadingGeometry(),
             }
           : fixture === "task-card-states"
             ? {
