@@ -642,6 +642,13 @@ const boardContract = () => ({
   lanes: readVisualNode(".list-board__lanes", ["width", "height"]),
   firstLane: readVisualNode('.list-board-lane[data-board-lane="This Week"]', ["width", "height", "backgroundColor", "borderRadius"]),
   firstTask: readVisualNode('[data-board-lane="This Week"] .list-board-task', ["width", "height", "backgroundColor", "borderRadius"]),
+  headerTitle: readVisualNode(".list-board__title", ["width", "height", "fontSize"]),
+  cardEdges: (() => {
+    const card = document.querySelector<HTMLElement>('[data-board-lane="This Week"] .list-board-task')!;
+    const style = getComputedStyle(card);
+    return { top: style.borderTopWidth, left: style.borderLeftWidth,
+      shadow: style.boxShadow };
+  })(),
   foldedSides: ["Backlog", "Done"].map(lane => {
     const node = document.querySelector<HTMLElement>(`[data-board-lane="${lane}"]`)!;
     const toggle = node.querySelector<HTMLButtonElement>(".list-board-lane__toggle")!;

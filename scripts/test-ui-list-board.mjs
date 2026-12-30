@@ -173,3 +173,24 @@ for (const forbidden of ["--color-text-muted", "--motion-duration-interactive", 
 }
 
 console.log("List board contract checks passed.");
+
+const headerSource = component.slice(component.indexOf('<header className="list-board__header">'),
+  component.indexOf('{planningView === "matrix"'));
+if (!(headerSource.indexOf("<BoardListPicker") < headerSource.indexOf("<BoardFilterPicker")
+    && headerSource.indexOf("<BoardFilterPicker") < headerSource.indexOf('className="planning-switch"'))) {
+  throw new Error("Board toolbar visual/tab order must group list/filter before view navigation");
+}
+for (const [needle, label] of [
+  ["--board-lane-surface:", "separate lane surface"],
+  ["--board-card-surface:", "separate card surface"],
+  ["border: 1px solid var(--board-card-edge);", "quiet card edge"],
+  [".list-board__header .planning-switch button[aria-pressed=\"true\"]", "selected view treatment"],
+  ["@container (max-width: 15rem)", "stable narrow-card action rail"],
+  ["animation: board-inline-enter var(--motion-duration-inline)", "finite inline create feedback"],
+  [".list-board-task--inline-create {\n    animation: none;", "reduced-motion inline create"],
+  ["transform: scale(var(--motion-scale-press))", "icon-only press feedback"],
+]) requireText(css, needle, label);
+requireText(component, 'aria-describedby="list-board-description"', "accessible Board instructions");
+requireText(fixtures, "cardEdges:", "actual computed Board style evidence");
+requireText(validator, "card surface must be visibly distinct from its lane", "rendered surface separation");
+requireText(validator, "card edge/elevation hierarchy differs", "rendered uniform card edges");

@@ -649,7 +649,7 @@ function BoardLane({
               aria-label={`Add task to top of ${title}`}
               data-board-add-task-top={pendingLane}
             >
-              <span aria-hidden="true">+</span> ADD TO TOP
+              <span aria-hidden="true">+</span> Add to top
             </button>
           ) : (
             <span className="list-board-lane__add-placeholder type-metadata" aria-hidden="true">
@@ -2541,6 +2541,7 @@ export function ListBoard({
       data-board-subtask-panel={subtaskPanel?.taskId ?? "closed"}
       data-board-timer-projection={timerPayload ? "ready" : timerProjectionError ? "error" : "loading"}
       aria-labelledby="list-board-title"
+      aria-describedby="list-board-description"
     >
       <p id="list-board-reorder-instructions" className="list-board__reorder-instructions">
         Reorder an unscheduled task with Alt plus Up or Down. Move it between Backlog, This Week, and Today with Alt plus Left or Right.
@@ -2579,14 +2580,18 @@ export function ListBoard({
               {snapshot.target.title}
             </h1>
           </div>
-          {!fixtureSnapshot && <div role="group" aria-label="Planning view" className="planning-switch">
-            {(["board","matrix","calendar"] as const).map(view =>
-              <button type="button" key={view} aria-pressed={planningView === view}
-                disabled={!interactionIdle || tagEditors.size > 0}
-                onClick={() => { setPlanningView(view); setCalendarTask(null); }}>
-                {view[0].toUpperCase() + view.slice(1)}
-              </button>)}
-          </div>}
+          <BoardListPicker
+            selectedTarget={selectedTarget}
+            options={selectorOptions}
+            onTargetChange={onTargetChange}
+            disabled={!onTargetChange
+              || mutationPendingTaskId !== null
+              || editorMutationPending
+              || scheduleEditorTaskId !== null
+              || notePanelTaskId !== null
+              || subtaskPanel !== null
+              || deleteTarget !== null}
+          />
           {!fixtureSnapshot && projection && <BoardFilterPicker
             filters={filters} tags={projection.tags} counts={projection.counts}
             total={projection.total} matches={projection.matches.size}
@@ -2610,19 +2615,15 @@ export function ListBoard({
         </div>
 
         <div className="list-board__controls">
-          <BoardListPicker
-            selectedTarget={selectedTarget}
-            options={selectorOptions}
-            onTargetChange={onTargetChange}
-            disabled={!onTargetChange
-              || mutationPendingTaskId !== null
-              || editorMutationPending
-              || scheduleEditorTaskId !== null
-              || notePanelTaskId !== null
-              || subtaskPanel !== null
-              || deleteTarget !== null}
-          />
-          <p className="list-board__helper">
+          {!fixtureSnapshot && <div role="group" aria-label="Planning view" className="planning-switch">
+            {(["board","matrix","calendar"] as const).map(view =>
+              <button type="button" key={view} aria-pressed={planningView === view}
+                disabled={!interactionIdle || tagEditors.size > 0}
+                onClick={() => { setPlanningView(view); setCalendarTask(null); }}>
+                {view[0].toUpperCase() + view.slice(1)}
+              </button>)}
+          </div>}
+          <p className="list-board__helper" id="list-board-description">
             {aggregateView
               ? "Tasks from your active lists, organized into one planning view."
               : "Plan this list across Backlog, This Week, Today, and Done."}

@@ -232,6 +232,14 @@ function validateListBoardFixture(theme, aggregate) {
   invariant(contract.lanes.width <= contract.board.width, `${label} lane grid overflows board width`);
   invariant(contract.firstLane.borderRadius === "12px", `${label} lane radius differs from panel contract`);
   invariant(contract.firstTask.borderRadius === "10px", `${label} baseline task row radius differs from task-card contract`);
+  invariant(contract.headerTitle?.width > 0 && contract.headerTitle?.height > 0
+    && contract.headerTitle.fontSize === "20px", `${label} compact Board heading contract differs`);
+  invariant(contract.firstTask.backgroundColor !== contract.firstLane.backgroundColor,
+    `${label} card surface must be visibly distinct from its lane`);
+  invariant(contract.cardEdges?.left === "1px" && contract.cardEdges?.top === "1px"
+    && contract.cardEdges.shadow !== "none", `${label} card edge/elevation hierarchy differs`);
+  invariant(dom.includes('aria-describedby="list-board-description"'),
+    `${label} visually simplified header must retain accessible Board instructions`);
 
   listBoardGeometry.set(`${fixtureName}-${theme}`, {
     board: { width: contract.board.width, height: contract.board.height },

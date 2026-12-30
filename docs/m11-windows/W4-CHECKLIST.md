@@ -1,10 +1,10 @@
 # W4 · Ενιαίο φύλλο παρατήρησης Windows
 
-Φάση 5/5 · 23/23 υλοποιήσεις · 99/99 υποβήματα · D13 PENDING. Φάση 4 PASS, εισαγωγή στον φυσικό υπολογιστή εκκρεμεί. Όλες οι παρακάτω φυσικές παρατηρήσεις παραμένουν **NOT RUN**. Τα [πλήρη κριτήρια V01–V22](IMPLEMENTATION.md) ορίζουν αριθμούς και όρια. Η [αντιστοίχιση 22/22 V με αυτοματοποιημένα τεκμήρια](../../work-log/2026-12-30-m11-phase3-review.md#checkpoint-8--phase-35--2323-implementations--9999-substeps--d07-33--d18-44) καταγράφει το ακριβές PASS του CI και χωρίζει τις υπολειπόμενες φυσικές ενέργειες.
+Φάση 1/5 αναθεώρησης εμφάνισης · 23/23 λειτουργικές υλοποιήσεις · 99/99 υποβήματα · D13 PENDING. **HOLD:** [νέα οπτική κατεύθυνση](VISUAL-REFINEMENT.md). Μην εκκινήσεις το ιστορικό artifact 18259091028 ως W4· απαιτείται νέο exact-source build. Όλες οι παρακάτω φυσικές παρατηρήσεις παραμένουν **NOT RUN**. Τα [πλήρη κριτήρια V01–V22](IMPLEMENTATION.md) ορίζουν αριθμούς και όρια. Η [αντιστοίχιση 22/22 V με αυτοματοποιημένα τεκμήρια](../../work-log/2026-12-30-m11-phase3-review.md#checkpoint-8--phase-35--2323-implementations--9999-substeps--d07-33--d18-44) καταγράφει το ακριβές PASS του CI και χωρίζει τις υπολειπόμενες φυσικές ενέργειες.
 
 ## Πριν την έναρξη
 
-- [x] Κλείσιμο pre-physical και επαλήθευση κοινού υποψηφίου εκτός φυσικού host: [52791164879](https://github.com/MariosGiannakaras/Narro/actions/runs/52791164879) PASS, 5/5 μέλη και ZIP/manifest SHA-256 PASS.
+- [ ] Ολοκλήρωση νέας οπτικής αναθεώρησης, QA, pre-physical και επαλήθευση νέου κοινού υποψηφίου. Το προηγούμενο CI 52791164879 / 5/5 μέλη είναι ιστορικό PASS.
 - [ ] Εισαγωγή στο πραγματικό host: επανέλεγξε το ακριβές artifact, EXE, PID, embedded SHA/feature, schema, έκδοση Windows, ενεργές κινήσεις, κλίμακα οθόνης και zoom εφαρμογής/WebView 100%. Σε απόκλιση σταμάτα χωρίς αλλαγή ρυθμίσεων.
 - [ ] Έλεγξε τον [επόπτη καταγραφής](../PHYSICAL_SESSION_OBSERVABILITY.md) και την αντιστοίχιση του παρατηρήσιμου build. Κράτησε συνεχές βίντεο, ενέργειες και logs από εκκίνηση έως έξοδο. Σημείωσε ανά γραμμή V, χρονικό διάστημα, IDs, αρχική και τελική τιμή, αποτέλεσμα και σύνδεσμο τεκμηρίου.
 - [ ] Σε διακριτή λίστα δοκιμής σημείωσε ανοικτή εργασία Α με μεγάλο ελληνικό τίτλο και EST 60 s, ανεξάρτητη Γ με ημερομηνία, δεύτερο στόχο Move, κρυφό γείτονα και κοινό Tag. Διατήρησε τα ίδια IDs σε όλες τις προβολές. Μην αγγίξεις προσωπικά δεδομένα ή ώρα συστήματος.
@@ -37,7 +37,9 @@
 - V09/V12/V22: επιβεβαίωσε δύο θέματα, ίδιο φίλτρο/περίοδο, προσβάσιμη εστίαση στο editor και μετά από Cancel/Undo, αλλαγή διάρκειας και τελικού χρόνου, signed manual adjustment και χωριστή κατανομή ωριαίας εργασίας. Οι ακραίες ακριβείς χρονικές τιμές και η έγχυση αποτυχίας παραμένουν ελεγχόμενες αυτόματες δοκιμές.
 - V13/V15/V16/V20: χρησιμοποίησε το ίδιο V10 για τη μία πραγματική εμφάνιση, όχι επανάληψη ανά προβολή. Έλεγξε ειδοποίηση/snooze, διατήρηση τροποποιημένων εμφανίσεων, δύο Habit slots και σταθερό αρχικό EST μετά από διόρθωση. Μη δημιουργήσεις πλασματικά δεδομένα μέσω αλλαγής ώρας συστήματος· οι οριακές ημερομηνίες και τα αριθμητικά δείγματα έχουν αυτόματες αποδείξεις.
 
-## Ταυτότητα υποψηφίου και μαζική παράδοση
+## Ιστορική ταυτότητα υποψηφίου (πριν την οπτική αναθεώρηση)
+
+**ΜΗΝ ΧΡΗΣΙΜΟΠΟΙΗΣΕΙΣ ΓΙΑ ΤΟ ΝΕΟ W4.** Το πακέτο αυτό παραμένει επαληθευμένο μόνο για τον προγενέστερο κώδικα.
 
 - Ελεγμένος κώδικας [b1aee01](https://github.com/MariosGiannakaras/Narro/commit/b1aee019f71538bc172a34b1457e38864a1a7ba1), [52782229784](https://github.com/MariosGiannakaras/Narro/actions/runs/52782229784) PASS. Windows [52791164879](https://github.com/MariosGiannakaras/Narro/actions/runs/52791164879) attempt 1 PASS, [λήψη artifact 18259091028](https://github.com/MariosGiannakaras/Narro/actions/runs/52791164879/artifacts/18259091028). Έκδοση 0.1.0, schema 25, physical-observability. EXE 19.965.440 bytes. ZIP 19.055.090 bytes. Λήξη artifact 2027-01-29 16:39:57 UTC. Μην χρησιμοποιήσεις προηγούμενο M7 ή uninstrumented build.
 - SHA-256 ZIP: `f169945aef621e04063829822f64e23fcc9e85508bad8ca74d3073007f28af65`
@@ -47,4 +49,4 @@
 - Απαραίτητα αρχεία: `physical.json`, `w4-receipt.json`, `src-tauri/target-physical/release/narro.exe`, `scripts/physical-session.mjs`, `scripts/upload-physical-evidence.py`. Επιβεβαίωσε run/attempt, byte count και SHA-256 όλων των μελών του manifest, embedded SHA/feature στην πραγματική έναρξη και 100% Windows/app zoom με κανονικές κινήσεις. Το workflow δεν αποτελεί φυσικό PASS.
 - Χρησιμοποίησε το matched controller για την κοινή διαδρομή. Σε κανονική έξοδο/relaunch ακολούθησε τις εντολές mark/launch του controller. Πριν από κάθε νέα λήψη πάγωσε, συνέλεξε και μεταφόρτωσε το προηγούμενο packet με επαλήθευση SHA256· διατήρησε V10 μία φορά και τα ίδια IDs. Αρχική/τελική τιμή, χρόνος τεκμηρίου και PASS/FAIL/INCONCLUSIVE/NOT RUN για καθένα V01–V22. Καμία αλλαγή ρολογιού, reset δεδομένων, αναγκαστικό motion/DPI ή αυτόματη αποδοχή.
 
-**Build admission update:** Phase 4 PASS on [52791164879](https://github.com/MariosGiannakaras/Narro/actions/runs/52791164879). Independently verified immutable artifact [18259091028](https://github.com/MariosGiannakaras/Narro/actions/runs/52791164879/artifacts/18259091028); physical host admission pending, all physical rows NOT RUN. The packaged runtime passed actual 56/110/300px native/PNG and motion checks. CI is not user-host acceptance.
+**Build admission update:** Historical phase 4 PASS preserved; phase 1 visual revision active. Require new exact-source QA/build/artifact before host admission. Physical 0/22, D13 PENDING.
