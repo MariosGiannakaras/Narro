@@ -389,13 +389,21 @@ fn restore_session(
             .map_err(|_| HistoryUndoError::UnsafeRestore)?;
         let credit =
             i64::try_from(span.credited_seconds).map_err(|_| HistoryUndoError::UnsafeRestore)?;
+        let basis = span.allocation_basis.as_ref();
+        let basis_credit = basis
+            .map(|basis| i64::try_from(basis.credited_seconds))
+            .transpose()
+            .map_err(|_| HistoryUndoError::UnsafeRestore)?;
         // Interval row IDs are local ordering keys; allocate fresh keys in
         // original order to avoid overwriting a reused key from another task.
         conn.execute(
-            "INSERT INTO session_time_intervals (session_id, started_at, ended_at, elapsed_ms, credited_seconds, placement)
-             VALUES (?1,?2,?3,?4,?5,?6)",
+            "INSERT INTO session_time_intervals (session_id, started_at, ended_at, elapsed_ms, credited_seconds, placement,
+             allocation_start_at, allocation_end_at, allocation_seconds)
+             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9)",
             params![id, span.started_at, span.ended_at, elapsed, credit,
-                if span.observed { "observed" } else { "unallocated" }],
+                if span.observed { "observed" } else { "unallocated" },
+                basis.map(|basis| basis.started_at.as_str()),
+                basis.map(|basis| basis.ended_at.as_str()), basis_credit],
         )?;
     }
     if !exists {
@@ -749,7 +757,18 @@ fn split_snapshots(
         } else {
             let length = nanos(b) - nanos(a);
             let part = nanos(cut_instant) - nanos(a);
-            let seconds = scaled_part(span.credited_seconds, part, length)?;
+            let seconds = span
+                .credit_between(a, cut_instant)
+                .ok_or(HistoryUndoError::UnsafeRestore)?;
+            let remaining = span
+                .credit_between(cut_instant, b)
+                .ok_or(HistoryUndoError::UnsafeRestore)?;
+            if seconds.checked_add(remaining) != Some(span.credited_seconds) {
+                return Err(HistoryUndoError::UnsafeRestore);
+            }
+            let allocation_basis = span
+                .original_allocation()
+                .ok_or(HistoryUndoError::UnsafeRestore)?;
             let elapsed = span.elapsed_ms.ok_or(HistoryUndoError::UnsafeRestore)?;
             let elapsed_left = scaled_part(elapsed, part, length)?;
             if elapsed_left == 0 || elapsed_left == elapsed {
@@ -761,12 +780,14 @@ fn split_snapshots(
                 ended_at: Some(cut.into()),
                 credited_seconds: seconds,
                 elapsed_ms: Some(elapsed_left),
+                allocation_basis: Some(allocation_basis.clone()),
                 ..span.clone()
             });
             right.history.intervals.push(SessionInterval {
                 started_at: Some(cut.into()),
-                credited_seconds: span.credited_seconds - seconds,
+                credited_seconds: remaining,
                 elapsed_ms: Some(elapsed - elapsed_left),
+                allocation_basis: Some(allocation_basis),
                 ..span.clone()
             });
         }

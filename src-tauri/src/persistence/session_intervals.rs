@@ -2,7 +2,7 @@
 //! accounting authority; any missing/uncertain credit is explicitly unallocated.
 use crate::domain::ids::SessionId;
 use crate::domain::sessions::{SessionKind, SessionRecord};
-use chrono::DateTime;
+use chrono::{DateTime, FixedOffset};
 use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -15,6 +15,69 @@ pub struct SessionInterval {
     pub elapsed_ms: Option<u64>,
     pub credited_seconds: u64,
     pub observed: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) allocation_basis: Option<IntervalAllocation>,
+}
+
+/// A fragment retains the cumulative-credit function of its original span.
+/// The physical fragment bounds and its own credit remain independent.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct IntervalAllocation {
+    pub started_at: String,
+    pub ended_at: String,
+    pub credited_seconds: u64,
+}
+
+impl SessionInterval {
+    pub(crate) fn original_allocation(&self) -> Option<IntervalAllocation> {
+        if !self.observed {
+            return None;
+        }
+        if let Some(basis) = &self.allocation_basis {
+            return Some(basis.clone());
+        }
+        Some(IntervalAllocation {
+            started_at: self.started_at.clone()?,
+            ended_at: self.ended_at.clone()?,
+            credited_seconds: self.credited_seconds,
+        })
+    }
+
+    /// Intersect with this fragment, then subtract the original cumulative
+    /// floors. Repeated splits cannot reset the fractional rounding phase.
+    pub(crate) fn credit_between(
+        &self,
+        from: DateTime<FixedOffset>,
+        to: DateTime<FixedOffset>,
+    ) -> Option<u64> {
+        if !self.observed || from > to {
+            return None;
+        }
+        let parse = |value: &str| DateTime::parse_from_rfc3339(value).ok();
+        let start = parse(self.started_at.as_deref()?)?;
+        let end = parse(self.ended_at.as_deref()?)?;
+        let (basis_start, basis_end, total) = match &self.allocation_basis {
+            Some(basis) => (
+                parse(&basis.started_at)?,
+                parse(&basis.ended_at)?,
+                basis.credited_seconds,
+            ),
+            None => (start, end, self.credited_seconds),
+        };
+        if basis_start > start || end > basis_end || start >= end {
+            return None;
+        }
+        let nanos = |value: DateTime<FixedOffset>| {
+            i128::from(value.timestamp()) * 1_000_000_000 + i128::from(value.timestamp_subsec_nanos())
+        };
+        let origin = nanos(basis_start);
+        let length = nanos(basis_end) - origin;
+        let cumulative = |bound: DateTime<FixedOffset>| {
+            let elapsed = nanos(bound.clamp(start, end)) - origin;
+            i128::from(total).checked_mul(elapsed)?.checked_div(length)
+        };
+        u64::try_from(cumulative(to)? - cumulative(from)?).ok()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -166,11 +229,21 @@ pub(crate) fn interval_history_by_id(
         |row| Ok((row.get(0)?, row.get(1)?)),
     )?;
     let mut statement = conn.prepare(
-        "SELECT id, started_at, ended_at, elapsed_ms, credited_seconds, placement
+        "SELECT id, started_at, ended_at, elapsed_ms, credited_seconds, placement,
+                allocation_start_at, allocation_end_at, allocation_seconds
          FROM session_time_intervals WHERE session_id = ?1 ORDER BY id",
     )?;
     let rows = statement.query_map([session_id.to_string()], |row| {
         let placement: String = row.get(5)?;
+        let allocation_basis = match (row.get(6)?, row.get(7)?, row.get(8)?) {
+            (None, None, None) => None,
+            (Some(started_at), Some(ended_at), Some(credited_seconds)) => Some(IntervalAllocation {
+                started_at,
+                ended_at,
+                credited_seconds,
+            }),
+            _ => return Err(rusqlite::Error::InvalidQuery),
+        };
         Ok(SessionInterval {
             id: row.get(0)?,
             started_at: row.get(1)?,
@@ -178,6 +251,7 @@ pub(crate) fn interval_history_by_id(
             elapsed_ms: row.get(3)?,
             credited_seconds: row.get(4)?,
             observed: placement == "observed",
+            allocation_basis,
         })
     })?;
     let mut intervals = Vec::new();
@@ -198,9 +272,18 @@ pub(crate) fn interval_history_by_id(
             {
                 return Err(rusqlite::Error::InvalidQuery);
             }
+            let start = DateTime::parse_from_rfc3339(row.started_at.as_deref().unwrap_or(""))
+                .map_err(|_| rusqlite::Error::InvalidQuery)?;
+            let end = DateTime::parse_from_rfc3339(row.ended_at.as_deref().unwrap_or(""))
+                .map_err(|_| rusqlite::Error::InvalidQuery)?;
+            if row.credit_between(start, end) != Some(row.credited_seconds) {
+                return Err(rusqlite::Error::InvalidQuery);
+            }
             located = located
                 .checked_add(row.credited_seconds)
                 .ok_or(rusqlite::Error::InvalidQuery)?;
+        } else if row.allocation_basis.is_some() {
+            return Err(rusqlite::Error::InvalidQuery);
         }
         intervals.push(row);
     }

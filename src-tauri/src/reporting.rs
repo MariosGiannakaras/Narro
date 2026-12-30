@@ -140,27 +140,14 @@ fn observed_span_credit(
     };
     let start = parse_bound(&span.started_at, "interval.started_at")?;
     let end = parse_bound(&span.ended_at, "interval.ended_at")?;
-    let nanos = |value: DateTime<FixedOffset>| {
-        i128::from(value.timestamp()) * 1_000_000_000 + i128::from(value.timestamp_subsec_nanos())
-    };
-    let start = nanos(start);
-    let end = nanos(end);
-    let length = end - start;
-    if length <= 0 {
+    if end <= start {
         return Err(ReportingError::CorruptTimestamp {
             field: "interval.ended_at",
             value: span.ended_at.clone().unwrap_or_default(),
         });
     }
-    let cumulative = |bound: DateTime<FixedOffset>| -> Result<i128, ReportingError> {
-        let elapsed = (nanos(bound) - start).clamp(0, length);
-        i128::from(span.credited_seconds)
-            .checked_mul(elapsed)
-            .map(|scaled| scaled / length)
-            .ok_or(ReportingError::AggregationOverflow)
-    };
-    u64::try_from(cumulative(range.end)? - cumulative(range.start)?)
-        .map_err(|_| ReportingError::AggregationOverflow)
+    span.credit_between(range.start, range.end)
+        .ok_or(ReportingError::AggregationOverflow)
 }
 
 fn session_period_credit(
@@ -2404,6 +2391,7 @@ mod tests {
                             elapsed_ms: None,
                             credited_seconds: session.duration_seconds,
                             observed: true,
+                            allocation_basis: None,
                         }],
                     },
                     session,
@@ -3474,6 +3462,7 @@ mod tests {
             elapsed_ms: Some(3000),
             credited_seconds: 3,
             observed: true,
+            allocation_basis: None,
         };
         let range = |start: &str, end: &str| {
             validate_range(&ReportRange {
@@ -3529,6 +3518,7 @@ mod tests {
                             elapsed_ms: None,
                             credited_seconds: observed,
                             observed: true,
+                            allocation_basis: None,
                         }],
                         unallocated_seconds: unknown,
                     },
@@ -3609,6 +3599,7 @@ mod tests {
                 elapsed_ms: None,
                 credited_seconds: 60,
                 observed: true,
+                allocation_basis: None,
             });
         history.time_basis.adjustments.push(ReportTimeAdjustment {
             id: 1,
