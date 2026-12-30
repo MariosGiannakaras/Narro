@@ -20,7 +20,7 @@ for(const theme of ['light','dark']) for(const scenario of scenarios) for(const 
  }
  if(scenario==='board-metrics') {
   required.length=0;
-  required.push('metricsContained','metricTargetsDoNotOverlap','metricGeometryStable','metricTextContained','metricEditingHeightStable');
+  required.push('metricsContained','metricTargetsDoNotOverlap','metricGeometryStable','metricTextContained','metricEditingHeightStable','aggregateBadgeContained');
   if(result.metricCases?.length!==11)throw new Error(label+': missing metric cases');
  }
  if(scenario.endsWith('-large'))required.push('resizeBounded','escapeReturnedInline');

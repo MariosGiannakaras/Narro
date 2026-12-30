@@ -20,7 +20,9 @@
 }
 
 .list-board,
-.list-board * {
+.list-board *,
+.list-board-task,
+.list-board-task * {
   box-sizing: border-box;
 }
 
@@ -827,7 +829,7 @@
 
 .list-board-task__meta {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) minmax(0, max-content);
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
@@ -1727,7 +1729,11 @@
   background: var(--board-card-hover);
 }
 .list-board-task__list {
+  /* TaskCard is also mounted without a ListBoard ancestor. Padding must
+     be included in the available grid track, including 147px cards. */
+  box-sizing: border-box;
   width: fit-content;
+  min-width: 0;
   max-width: 100%;
   border-radius: 999px;
   padding: 2px var(--space-2);
@@ -1767,4 +1773,91 @@
 @keyframes board-inline-enter {
   from { opacity: 0.72; }
   to { opacity: 1; }
+}
+
+/* R2: visible density follows the meaning of the card. Only the production
+   Done lane is compacted; the shared editor/card geometry remains stable. */
+.list-board-lane[data-board-lane="Done"] .list-board-task[data-task-card-state="done"] {
+  min-height: 2.75rem;
+  padding-block: var(--space-1-5);
+  gap: var(--space-1);
+  box-shadow: var(--elevation-flat);
+}
+.list-board-lane[data-board-lane="Done"] .list-board-task[data-task-card-state="done"] .list-board-task__title {
+  font-size: 0.875rem;
+  text-decoration-color: var(--color-text-secondary);
+}
+.list-board-lane__done-heading {
+  margin-block: var(--space-2) var(--space-1);
+  font-weight: var(--font-weight-medium);
+}
+.list-board-lane__done-count {
+  font-variant-numeric: tabular-nums;
+}
+.list-board-lane__add-task {
+  min-height: 2rem;
+  transition: background-color var(--motion-duration-hover-focus) var(--motion-ease-enter),
+    color var(--motion-duration-hover-focus) var(--motion-ease-enter);
+}
+.list-board-lane__add-task > span {
+  font-size: 1rem;
+  line-height: 1;
+  font-weight: var(--font-weight-regular);
+}
+.list-board-lane__toggle {
+  border-radius: var(--radius-control);
+  font-size: var(--font-size-metadata);
+  font-weight: var(--font-weight-medium);
+}
+.list-board-lane__toggle:hover:not(:disabled) {
+  background: var(--color-surface-interactive);
+}
+.list-board__header .board-filters .overlay-trigger,
+.list-board__header .routines-trigger {
+  min-height: 2rem;
+  padding: 0 var(--space-2);
+  background: var(--board-card-surface);
+  font-size: var(--font-size-task-title);
+}
+.list-board__header .board-filters .overlay-trigger[aria-expanded="true"],
+.list-board__header .routines-trigger[aria-expanded="true"] {
+  border-color: var(--color-accent-solid);
+}
+.list-board-task-create__field input {
+  border-color: var(--color-border-strong);
+  background: var(--board-card-surface);
+}
+.list-board-task-create__field input:focus-visible {
+  border-color: var(--color-accent-solid);
+}
+.list-board-task-create__heading {
+  justify-content: flex-end;
+}
+.list-board-task-create__confirm {
+  background: var(--color-accent-solid);
+  color: var(--color-accent-on-solid);
+}
+.list-board-task-create__confirm:hover:not(:disabled) {
+  background: var(--color-accent-solid);
+  box-shadow: var(--board-card-shadow);
+}
+.list-board-task__schedule {
+  border: 1px solid transparent;
+  background: color-mix(in srgb, var(--color-warning-surface) 72%, var(--board-card-surface));
+}
+.list-board-task__schedule[data-overdue="true"] {
+  background: var(--color-destructive-surface);
+}
+@media (forced-colors: active) {
+  .list-board-lane,
+  .list-board-task {
+    border-color: CanvasText;
+  }
+  .list-board-lane[data-board-lane="Today"],
+  .list-board-lane[data-drop-active="true"] {
+    border-color: Highlight;
+  }
+  .list-board-task__list::before {
+    background: CanvasText;
+  }
 }

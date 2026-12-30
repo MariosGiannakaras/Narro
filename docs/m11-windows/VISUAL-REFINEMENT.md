@@ -12,14 +12,14 @@
 
 | Checkpoint | Scope | Source status | Required evidence |
 |---|---|---|---|
-| R1 | Board toolbar, surface roles, lane/card hierarchy, stable narrow action rail, initial press/inline feedback | IMPLEMENTED · QA PENDING | Narrow and wide dark/light screenshots; actual geometry and state contract; no click/draft/drag regressions |
-| R2 | Board full polish: lane density, long titles, Done compactness, list badges, inline editors, filters, add/empty/loading/error, wide/narrow composition | PENDING | Real production handlers and comparative captures, complete state coverage |
+| R1 | Board toolbar, surface roles, lane/card hierarchy, stable narrow action rail, initial press/inline feedback | IMPLEMENTED · REVALIDATION PENDING | Narrow and wide dark/light screenshots; actual geometry and state contract; no click/draft/drag regressions |
+| R2 | Board full polish: lane density, long titles, Done compactness, list badges, inline editors, filters, add/empty/loading/error, wide/narrow composition | IN PROGRESS | Real production handlers and comparative captures, complete state coverage |
 | R3 | Shared shell, sidebar/navigation, Home and common neutral design/typography | PENDING | Same theme and density on main workspace, no broken navigation or icons |
 | R4 | Calendar, Matrix, Habits, Reports, Settings, shared popovers/editors and Focus/Timer appearance review | PENDING | Design consistency with existing semantics; preserve accepted Focus geometry/Motion v4 |
 | R5 | Finish prioritized micro-interactions below; remove conflicting/redundant movement | PENDING | Actual handler/geometry tests, normal/reduced-motion, repeated/rapid inputs |
 | R6 | Consolidated affected-surface QA, independent pre-physical, exact renewed Windows candidate, screenshots | PENDING | CI PASS; compare actual rendered states against references; new artifact identity/hashes |
 
-R1 implemented, R2–R6 pending; 1/6 source checkpoints, 0/6 accepted. Original functional implementation 23/23, 99/99 remains recorded; no new functional substep credited. Phase 1/5 reopened for affected visual scope; revalidate affected D07–D12, D14–D24 only as changed. D13 exit remains PENDING; W4 0/22. Previous artifact 18259091028 is verified **historical** source b1aee01, not the candidate for the revised UI. No physical testing on that artifact. Reuse unchanged evidence; after R1–R5 close, run phase 2/3 and build once, then W4.
+R1 implemented, R2 in progress, R3–R6 pending; 1/6 source checkpoints complete, 0/6 accepted. Original functional implementation 23/23, 99/99 remains recorded; no new functional substep credited. Phase 1/5 reopened for affected visual scope; revalidate affected D07–D12, D14–D24 only as changed. D13 exit remains PENDING; W4 0/22. Previous artifact 18259091028 is verified **historical** source b1aee01, not the candidate for the revised UI. No physical testing on that artifact. Reuse unchanged evidence; after R1–R5 close, run phase 2/3 and build once, then W4.
 
 ## Motion and interaction review (initial source/evidence analysis)
 
@@ -43,3 +43,8 @@ Acceptance: actual rendered before/after screenshots in comparable light/dark, w
 ### R1 implementation note
 
 Changed existing ListBoard header DOM order (list and filters before planning switch) and scoped CSS roles; redundant instructions remain accessible. Quiet lanes and consistent edges, colored list badge instead of 3px stripe, filled completed mark, restrained progress gradient and compact header. Medium/narrow action rail stays reserved, icon-only press and reduced-motion-safe inline-create fade. No data, timer, IPC, focus/draft, drag geometry owner or persistence changes. Added actual rendered Board style assertions and source regression contract. Consolidated automated checks and screenshot comparison are pending.
+
+
+### R2 checkpoint A — narrow containment and Board polish
+
+[35e808b](https://github.com/MariosGiannakaras/Narro/commit/35e808b9fc96dee20f33db362a43a2422ea329dd) [52803777076](https://github.com/MariosGiannakaras/Narro/actions/runs/52803777076): fast-source PASS, native compile/Clippy/tests, observer and performance PASS; visual commands 26/27 PASS. The actual board-metrics light fixture failed on the 147px aggregate card with “text/input overflows metric”. R1 introduced a padded fit-content badge on a shared TaskCard mounted outside the ListBoard box-sizing scope; constrain the badge border box and metadata columns and apply consistent sizing to the standalone card subtree. Added an actual computed badge/metadata containment assertion and more precise failure diagnostics; original 11 metric cases and no-reflow assertions unchanged. R2 continues with scoped compact Done rows, sentence-case add/cancel, matching filter/routines buttons, quieter create fields/solid primary action, muted scheduled state and forced-color outlines. No native or handler change. New actual visual validation NOT RUN; do not mark R1/R2 accepted or close R2 until wide/narrow production state comparison and remaining density/editor review. R2 partial, 1/6 source checkpoints complete, 0/6 accepted.

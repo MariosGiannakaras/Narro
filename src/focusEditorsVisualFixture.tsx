@@ -167,7 +167,19 @@ if (boardMetrics) {
     for (const control of controls) {
       const rect = control.getBoundingClientRect();
       assert(rect.left >= bounds.left && rect.right <= bounds.right + 0.5, item.dataset.narrowMetricCase + ': metric/schedule escapes card');
-      assert(control.scrollWidth <= control.clientWidth + 1, item.dataset.narrowMetricCase + ': text/input overflows metric');
+      assert(control.scrollWidth <= control.clientWidth + 1, item.dataset.narrowMetricCase + ': text/input overflows metric ' + JSON.stringify({
+        class: control.className, clientWidth: control.clientWidth, scrollWidth: control.scrollWidth,
+      }));
+    }
+    const badge = card.querySelector<HTMLElement>('.list-board-task__list');
+    if (item.dataset.narrowMetricCase === 'aggregate') {
+      assert(badge, 'Aggregate list badge missing');
+      const badgeRect = badge!.getBoundingClientRect();
+      const metaRect = card.querySelector<HTMLElement>('.list-board-task__meta')!.getBoundingClientRect();
+      assert(getComputedStyle(badge!).boxSizing === 'border-box'
+        && badgeRect.left >= metaRect.left - 0.5 && badgeRect.right <= metaRect.right + 0.5,
+        'Aggregate list badge padding escapes its metadata track');
+      result.aggregateBadgeContained = true;
     }
     const metrics = card.querySelectorAll<HTMLElement>('.list-board-task__metric');
     const first = metrics[0].getBoundingClientRect(), second = metrics[1].getBoundingClientRect();

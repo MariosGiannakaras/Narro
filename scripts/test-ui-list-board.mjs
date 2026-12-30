@@ -194,3 +194,8 @@ requireText(component, 'aria-describedby="list-board-description"', "accessible 
 requireText(fixtures, "cardEdges:", "actual computed Board style evidence");
 requireText(validator, "card surface must be visibly distinct from its lane", "rendered surface separation");
 requireText(validator, "card edge/elevation hierarchy differs", "rendered uniform card edges");
+
+requireText(css, ".list-board-task * {\n  box-sizing: border-box;", "standalone TaskCard sizing");
+requireText(css, "minmax(0, 1fr) minmax(0, max-content)", "bounded metadata columns");
+requireText(css, '.list-board-lane[data-board-lane="Done"] .list-board-task[data-task-card-state="done"]', "scoped Done compactness");
+requireText(css, "background: var(--color-accent-solid);\n  color: var(--color-accent-on-solid);", "quiet solid create CTA");

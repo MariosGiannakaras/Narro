@@ -338,7 +338,7 @@ function InlineCreateEditor({
           disabled={pending}
           aria-label={`Cancel adding task to ${laneTitle}`}
           data-task-create-cancel="true"
-        ><ActionIcon name="close" /> CANCEL</button>
+        ><ActionIcon name="close" /> Cancel</button>
       </div>
       <div className="list-board-task-create__inputs">
         <label className="list-board-task-create__field list-board-task-create__field--title">
@@ -941,7 +941,7 @@ function BoardLane({
               aria-label={`Add task to ${title}`}
               data-board-add-task={pendingLane}
             >
-              <span aria-hidden="true">+</span> ADD TASK
+              <span aria-hidden="true">+</span> Add task
             </button>
           ) : (
             <span className="list-board-lane__add-placeholder type-metadata" aria-hidden="true">
