@@ -1202,3 +1202,45 @@ html[data-report-pdf-export="true"] .reports-overview__chart {
     break-inside: avoid;
   }
 }
+
+/* Main workspace visual language; print/PDF retains the existing calibrated
+   layout and palette. Do not animate chart data or change panel dimensions. */
+@media screen {
+  .reports-overview__metric,
+  .reports-overview__chart-card,
+  .reports-overview__productive-grid article,
+  .reports-overview__panel {
+    background: var(--workspace-card);
+    border-color: var(--workspace-edge);
+    border-radius: var(--radius-panel);
+    box-shadow: var(--workspace-shadow);
+  }
+  .reports-overview__tabs button[aria-selected="true"] {
+    background: var(--workspace-card);
+    box-shadow: inset 0 0 0 1px var(--workspace-edge);
+  }
+  .reports-overview__tabs button,
+  .reports-overview__filter-button,
+  .reports-overview__range-button,
+  .reports-overview__export,
+  .reports-overview__list-menu button,
+  .reports-overview__date-actions button {
+    transition: background-color var(--motion-duration-hover-focus) var(--motion-ease-enter),
+      border-color var(--motion-duration-hover-focus) var(--motion-ease-enter),
+      color var(--motion-duration-hover-focus) var(--motion-ease-enter);
+  }
+  .reports-overview__calendar-days button.is-start,
+  .reports-overview__calendar-days button.is-end {
+    color: var(--color-accent-on-solid);
+    background: var(--color-accent-solid);
+  }
+  .reports-overview__date-apply {
+    color: var(--color-accent-on-solid) !important;
+    background: var(--color-accent-solid) !important;
+  }
+}
+@media screen and (forced-colors: active) {
+  .reports-overview__tabs button[aria-selected="true"] { border-color: Highlight; }
+  .reports-overview__calendar-days button.is-start,
+  .reports-overview__calendar-days button.is-end { border-color: Highlight; }
+}

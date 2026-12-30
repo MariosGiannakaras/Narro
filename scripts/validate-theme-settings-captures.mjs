@@ -164,4 +164,18 @@ for (const theme of ["dark", "light"]) {
   invariant(dom.includes('data-theme-settings-keyboard-pass="true"'), `${label} async-save/orphaned keyboard/cleanup regression did not pass`);
   invariant(dom.includes('data-preferences-dialog="true"'), `${label} actual parent dialog missing`);
 }
-console.log("Theme settings + Windows shortcuts + Preferences Edge capture contract: PASS");
+for (const theme of ["dark", "light"]) {
+  for (const section of ["general", "focus", "appearance"]) {
+    const label = `theme-settings-workspace-${section}-${theme}`;
+    const dom = await read(label);
+    await assertRenderedScreenshot(label);
+    invariant(dom.includes('data-theme-settings-fixture-ready="true"')
+      && dom.includes('data-theme-settings-workspace-pass="true"'), `${label} actual navigation/geometry/focus regression failed`);
+    invariant(dom.includes('data-settings-workspace="true"') && dom.includes('data-app-shell="main"')
+      && dom.includes(`data-settings-active-section="${section}"`)
+      && dom.includes(`data-theme-settings-workspace-section="${section}"`)
+      && dom.includes(`data-theme="${theme}"`), `${label} exact Main workspace/section/theme identity required`);
+    invariant(!dom.includes('data-preferences-dialog="true"'), `${label} cannot substitute the old modal`);
+  }
+}
+console.log("Theme settings + Main workspace + Windows shortcuts + Preferences Edge capture contract: PASS");

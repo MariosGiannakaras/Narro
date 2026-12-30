@@ -146,7 +146,13 @@ try {
         @{ Label = "shortcuts-dialog-dark"; Url = "$baseUrl/theme-settings-fixture.html?preference=dark&shortcutsDialog=1" },
         @{ Label = "shortcuts-dialog-light"; Url = "$baseUrl/theme-settings-fixture.html?preference=light&shortcutsDialog=1" },
         @{ Label = "preferences-dialog-dark"; Url = "$baseUrl/theme-settings-fixture.html?preference=dark&preferencesDialog=1" },
-        @{ Label = "preferences-dialog-light"; Url = "$baseUrl/theme-settings-fixture.html?preference=light&preferencesDialog=1" }
+        @{ Label = "preferences-dialog-light"; Url = "$baseUrl/theme-settings-fixture.html?preference=light&preferencesDialog=1" },
+        @{ Label = "workspace-general-dark"; Url = "$baseUrl/theme-settings-fixture.html?preference=dark&workspace=general" },
+        @{ Label = "workspace-general-light"; Url = "$baseUrl/theme-settings-fixture.html?preference=light&workspace=general" },
+        @{ Label = "workspace-focus-dark"; Url = "$baseUrl/theme-settings-fixture.html?preference=dark&workspace=focus" },
+        @{ Label = "workspace-focus-light"; Url = "$baseUrl/theme-settings-fixture.html?preference=light&workspace=focus" },
+        @{ Label = "workspace-appearance-dark"; Url = "$baseUrl/theme-settings-fixture.html?preference=dark&workspace=appearance" },
+        @{ Label = "workspace-appearance-light"; Url = "$baseUrl/theme-settings-fixture.html?preference=light&workspace=appearance" }
     )
 
     foreach ($state in $states) {

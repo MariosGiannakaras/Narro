@@ -9,7 +9,9 @@ import {
   TimePreferenceRows,
 } from "./PreferenceSettingsSections";
 import type { PreferenceSettingsSnapshot } from "./preferencesApi";
-import { ThemeSettingsPanelView } from "./ThemeSettingsPanel";
+import { MainSettingsView, ThemeSettingsPanelView } from "./ThemeSettingsPanel";
+import { AppShell } from "./AppShell";
+import { TagSettings } from "./TaskTags";
 import type { MonitorDescriptor } from "./diagnosticApi";
 import type { ThemePreference } from "./themeApi";
 import { WindowsShortcutSettingsPanelView } from "./WindowsShortcutSettingsPanel";
@@ -27,6 +29,8 @@ const error = params.get("error") === "1"
 const shortcutConflict = params.get("shortcutConflict") === "1";
 const shortcutsDialog = params.get("shortcutsDialog") === "1";
 const preferencesDialog = params.get("preferencesDialog") === "1";
+const requestedWorkspace = params.get("workspace");
+const workspace = requestedWorkspace === "general" || requestedWorkspace === "focus" || requestedWorkspace === "appearance" ? requestedWorkspace : null;
 
 let settleThemeSave: ((failed: boolean) => void) | null = null;
 function PreferencesFixture({ children }: { children: ReactElement<ComponentProps<typeof ThemeSettingsPanelView>> }) {
@@ -169,6 +173,7 @@ const shortcutSnapshot: GlobalShortcutSettingsSnapshot = {
 
 document.documentElement.dataset.theme = theme;
 document.body.classList.add("visual-fixture-body");
+if (workspace) document.body.classList.add("theme-settings-fixture--workspace");
 document.body.dataset.themeSettingsPreference = theme;
 
 const root = document.getElementById("root");
@@ -178,7 +183,17 @@ let shortcutsCloseRequests = 0;
 const readShortcutCloseRequests = () => shortcutsCloseRequests;
 flushSync(() => {
   const content = (
-    shortcutsDialog ? (
+    workspace ? (
+      <AppShell fixtureMode homeContent={<div data-settings-fixture-origin="true">Home</div>}
+        fixtureSettingsContent={onRequestClose => (
+          <MainSettingsView
+            shared={{ snapshot: preferenceSnapshot, pendingKey: null, onSave: () => undefined }}
+            monitors={preferenceMonitors} theme={theme} pending={false} error={error}
+            onSelectTheme={() => undefined} tags={<TagSettings />}
+            shortcuts={<WindowsShortcutSettingsPanelView snapshot={shortcutSnapshot} onChange={() => undefined} />}
+            onRequestClose={onRequestClose} />
+        )} />
+    ) : shortcutsDialog ? (
       <WindowsShortcutsDialog
         onRequestClose={() => { shortcutsCloseRequests++; }}
         settingsContent={(
@@ -238,6 +253,68 @@ const sectionTarget: Record<string, string> = {
 };
 
 window.requestAnimationFrame(async () => {
+  if (workspace) {
+    const assert = (condition: unknown, message: string) => {
+      if (!condition) throw new Error("Main Settings workspace: " + message);
+    };
+    const nextFrame = () => new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+    const trigger = document.querySelector<HTMLButtonElement>('[data-app-destination="settings"]')!;
+    const origin = document.querySelector<HTMLElement>('[data-settings-fixture-origin="true"]')!;
+    const originMain = origin.closest("main")!;
+    const navButton = (id: string) => document.querySelector<HTMLButtonElement>(`[data-settings-section="${id}"]`)!;
+    const escape = (node: HTMLElement) => flushSync(() =>
+      node.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })));
+    const open = () => { trigger.focus(); flushSync(() => trigger.click()); };
+    try {
+      assert(trigger && originMain, "actual Main utility and origin required");
+      open();
+      assert(origin.isConnected && originMain.hidden && originMain.inert, "previous destination must remain mounted and inactive");
+      assert(trigger.getAttribute("aria-current") === "page" && trigger.textContent?.trim() === ""
+        && trigger.querySelector("svg"), "icon-only active Settings trigger");
+      assert(document.activeElement?.id === "theme-settings-title", "open must focus the workspace heading");
+      flushSync(() => navButton("appearance").click());
+      assert(navButton("appearance").getAttribute("aria-current") === "page"
+        && document.querySelector('[data-settings-active-section="appearance"] [data-theme-option]'), "actual appearance group");
+      escape(navButton("appearance"));
+      assert(navButton("general").getAttribute("aria-current") === "page" && document.activeElement === navButton("general"), "nested Escape must restore General focus");
+      escape(navButton("general"));
+      await nextFrame();
+      assert(!document.querySelector('[data-settings-workspace="true"]')
+        && origin.isConnected && !originMain.hidden && !originMain.inert
+        && document.activeElement === trigger, "General Escape must close and restore actual Main opener");
+      open();
+      if (workspace !== "general") flushSync(() => navButton(workspace).click());
+      await nextFrame();
+      const surface = document.querySelector<HTMLElement>('[data-settings-workspace="true"]')!;
+      const main = surface.closest("main")!;
+      const nav = surface.querySelector<HTMLElement>(".theme-settings__workspace-nav")!;
+      const body = surface.querySelector<HTMLElement>(".theme-settings__workspace-body")!;
+      const close = surface.querySelector<HTMLButtonElement>('[data-preferences-close="true"]')!;
+      const glyph = close.querySelector("svg")!.getBoundingClientRect();
+      const cr = close.getBoundingClientRect();
+      const nr = nav.getBoundingClientRect();
+      const br = body.getBoundingClientRect();
+      const mr = main.getBoundingClientRect();
+      const near = (x: number, y: number) => Math.abs(x - y) <= 1;
+      assert(nav.querySelectorAll("button").length === 6 && body.dataset.settingsActiveSection === workspace
+        && navButton(workspace).getAttribute("aria-current") === "page", "six real navigation entries and selected section");
+      assert(nr.right <= br.left + 1 && nr.left >= mr.left - 1 && br.right <= mr.right + 1
+        && main.scrollWidth <= main.clientWidth + 1 && body.scrollWidth <= body.clientWidth + 1,
+        "workspace nav/content containment");
+      assert(close.getAttribute("aria-label") === "Close Preferences" && close.textContent?.trim() === ""
+        && near(cr.width, 40) && near(cr.height, 40) && near(glyph.width, 20) && near(glyph.height, 20)
+        && near((cr.left + cr.right) / 2, (glyph.left + glyph.right) / 2)
+        && near((cr.top + cr.bottom) / 2, (glyph.top + glyph.bottom) / 2), "close glyph geometry");
+      assert(!surface.closest('[role="dialog"]'), "Settings must stay in Main, not a modal");
+      document.documentElement.dataset.themeSettingsWorkspacePass = "true";
+      document.documentElement.dataset.themeSettingsWorkspaceSection = workspace;
+      document.documentElement.dataset.themeSettingsFixtureReady = "true";
+    } catch (reason) {
+      document.documentElement.dataset.themeSettingsKeyboardError = String(reason);
+      throw reason;
+    }
+    return;
+  }
   if (preferencesDialog) {
     const scroll = document.querySelector<HTMLElement>('.preferences-dialog__scroll');
     if (!scroll || scroll.scrollWidth > scroll.clientWidth + 1) throw new Error('Preferences parent dialog has horizontal overflow.');

@@ -159,3 +159,9 @@ invariant(
 await import("./test-reports-csv-export-single-flight.mjs");
 await import("./test-reports-read-producers.mjs");
 console.log("Reports Sessions production contracts: PASS");
+
+invariant(styles.includes("@media screen {") && styles.includes("background: var(--workspace-card);")
+  && styles.includes("background: var(--color-accent-solid);")
+  && styles.includes("color: var(--color-accent-on-solid);"), "Sessions screen card and primary actions follow shared workspace roles");
+invariant(fixture.includes("reportsWorkspaceStylePass") && captureValidator.includes('data-reports-workspace-style-pass="true"'),
+  "real Reports screenshots must verify workspace card and primary roles");

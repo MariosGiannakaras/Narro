@@ -48,6 +48,7 @@ type AppShellProps = {
   children?: ReactNode;
   fixtureMode?: boolean;
   homeContent?: ReactNode;
+  fixtureSettingsContent?: (onRequestClose: () => void) => ReactNode;
 };
 
 type DestinationCopy = {
@@ -136,7 +137,7 @@ function NavButton({
 
 type ArchiveReceipt = { id: string; title: string; archivedAt: string };
 
-export function AppShell({ children, fixtureMode = false, homeContent }: AppShellProps) {
+export function AppShell({ children, fixtureMode = false, homeContent, fixtureSettingsContent }: AppShellProps) {
   const [activeDestination, setActiveDestination] = useState<AppDestination>("home");
   const [historyReportRequest, setHistoryReportRequest] = useState<{ taskId: string; sequence: number } | null>(null);
   const [boardFilters, setBoardFilters] = useState<import("./boardFilters").BoardFilters>({});
@@ -383,6 +384,11 @@ export function AppShell({ children, fixtureMode = false, homeContent }: AppShel
     openBoardTarget({ kind: "list", id: list.id });
   }
 
+  function closePreferences() {
+    restoreSettingsFocusRef.current = true;
+    setPreferencesOpen(false);
+  }
+
   function handleNavigate(destination: AppDestination) {
     startupPending.current = false;
     if (destination === "settings") {
@@ -542,10 +548,8 @@ export function AppShell({ children, fixtureMode = false, homeContent }: AppShel
 
           {preferencesOpen ? (
             <main className="app-shell__content app-shell__content--settings" id="main-content" tabIndex={-1}>
-              <ThemeSettingsPanel onRequestClose={() => {
-                restoreSettingsFocusRef.current = true;
-                setPreferencesOpen(false);
-              }} />
+              {fixtureMode && fixtureSettingsContent ? fixtureSettingsContent(closePreferences)
+                : <ThemeSettingsPanel onRequestClose={closePreferences} />}
             </main>
           ) : null}
 

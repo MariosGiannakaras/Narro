@@ -248,3 +248,11 @@
   .theme-settings__workspace-nav { position: static; display: flex; flex-wrap: wrap; }
   .theme-settings__workspace-nav > button { flex: 1 1 auto; }
 }
+
+/* Match the real Main viewport for workspace evidence, without changing the
+   historical standalone/modal Preferences fixtures. */
+.theme-settings-fixture--workspace .app-shell--fixture {
+  width: 100%;
+  height: 100vh;
+  margin: 0;
+}

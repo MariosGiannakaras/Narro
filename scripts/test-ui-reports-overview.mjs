@@ -123,3 +123,8 @@ if ((view.match(/className="reports-overview__metric"/g) ?? []).length !== 1) {
 await import("./test-report-chart-tooltip-placement.mjs");
 await import("./test-report-chart-print-labels.mjs");
 console.log("Reports Overview presentational/fixture contract checks passed.");
+
+if (!css.includes("@media screen {") || !css.includes("background: var(--workspace-card);")
+  || !css.includes("border-color: var(--workspace-edge);") || !css.includes("box-shadow: var(--workspace-shadow);")) {
+  throw new Error("Reports screen must share neutral workspace card roles without changing print styles.");
+}

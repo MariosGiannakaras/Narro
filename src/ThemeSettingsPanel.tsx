@@ -1,4 +1,4 @@
-import { type ReactNode } from "react";
+import { type ComponentProps, type ReactNode } from "react";
 import {
   BlitzPanelPreferenceSection,
   GeneralPreferenceRows,
@@ -117,6 +117,56 @@ export function ThemeSettingsPanelView({
   );
 }
 
+// Shared production workspace composition; fixtures supply deterministic read
+// snapshots and the real presentation without invoking native mutations.
+export function MainSettingsView({
+  shared, monitors, theme, pending, error, onSelectTheme, preferenceError,
+  pendingStatus, loadingContent, tags, shortcuts, onRequestClose,
+}: {
+  shared: ComponentProps<typeof GeneralPreferenceRows> | null;
+  monitors: ComponentProps<typeof BlitzPanelPreferenceSection>["monitors"];
+  theme: ThemePreference;
+  pending: boolean;
+  error: string | null;
+  onSelectTheme: (theme: ThemePreference) => void;
+  preferenceError?: ReactNode;
+  pendingStatus?: ReactNode;
+  loadingContent?: ReactNode;
+  tags: ReactNode;
+  shortcuts: ReactNode;
+  onRequestClose: () => void;
+}) {
+  const general = shared ? <>
+    {preferenceError}{pendingStatus}
+    <section className="theme-settings__section preference-settings__section" aria-label="General">
+      <GeneralPreferenceRows {...shared} />
+    </section>
+    <section className="theme-settings__section preference-settings__section" aria-label="Time">
+      <h2 className="type-section-title">Time</h2>
+      <TimePreferenceRows {...shared} />
+    </section>
+  </> : loadingContent;
+  const focus = shared ? <>
+    {preferenceError}{pendingStatus}
+    <BlitzPanelPreferenceSection {...shared} monitors={monitors} />
+    <LowerPreferenceSections {...shared} group="focus" />
+  </> : loadingContent;
+  const notifications = shared ? <>
+    {preferenceError}{pendingStatus}
+    <LowerPreferenceSections {...shared} group="notifications" />
+  </> : loadingContent;
+  const appearance = (
+    <section className="theme-settings__section preference-settings__section" aria-label="Appearance">
+      <h2 className="type-section-title">Appearance</h2>
+      {pending ? <span className="theme-settings__saving" role="status">Saving…</span> : null}
+      <ThemeChoiceRow theme={theme} pending={pending} onSelectTheme={onSelectTheme} />
+      {error ? <div className="theme-settings__error" role="alert">{error}</div> : null}
+    </section>
+  );
+  return <SettingsWorkspaceView onRequestClose={onRequestClose}
+    groups={{ general, focus, notifications, appearance, tags, shortcuts }} />;
+}
+
 function ThemeSettingsPanelContent({ onOpenShortcuts, onRequestClose }: { onOpenShortcuts?: () => void; onRequestClose?: () => void }) {
   const { theme, pending, error: themeError, saveTheme } = useThemeRuntime();
   const preferences = usePreferenceSettingsRuntime();
@@ -196,40 +246,17 @@ function ThemeSettingsPanelContent({ onOpenShortcuts, onRequestClose }: { onOpen
 
   if (onRequestClose) {
     const snapshot = preferences.snapshot;
-    const shared = snapshot ? { snapshot, pendingKey: preferences.pendingKey, onSave: save } : null;
-    const preferenceError = preferences.error && snapshot
-      ? <div className="theme-settings__error" role="alert">{preferences.error}</div> : null;
-    const pendingStatus = preferences.pendingKey !== null
-      ? <span className="theme-settings__saving" role="status">Saving…</span> : null;
-    const general = shared ? <>
-      {preferenceError}{pendingStatus}
-      <section className="theme-settings__section preference-settings__section" aria-label="General">
-        <GeneralPreferenceRows {...shared} />
-      </section>
-      <section className="theme-settings__section preference-settings__section" aria-label="Time">
-        <h2 className="type-section-title">Time</h2>
-        <TimePreferenceRows {...shared} />
-      </section>
-    </> : loadingContent;
-    const focus = shared ? <>
-      {preferenceError}{pendingStatus}
-      <BlitzPanelPreferenceSection {...shared} monitors={preferences.monitors} />
-      <LowerPreferenceSections {...shared} group="focus" />
-    </> : loadingContent;
-    const notifications = shared ? <>
-      {preferenceError}{pendingStatus}
-      <LowerPreferenceSections {...shared} group="notifications" />
-    </> : loadingContent;
-    const appearance = (
-      <section className="theme-settings__section preference-settings__section" aria-label="Appearance">
-        <h2 className="type-section-title">Appearance</h2>
-        {pending ? <span className="theme-settings__saving" role="status">Saving…</span> : null}
-        <ThemeChoiceRow theme={theme} pending={pending} onSelectTheme={next => void saveTheme(next)} />
-        {themeError ? <div className="theme-settings__error" role="alert">{themeError}</div> : null}
-      </section>
-    );
-    return <SettingsWorkspaceView onRequestClose={onRequestClose}
-      groups={{ general, focus, notifications, appearance, tags: <TagSettings />, shortcuts: <WindowsShortcutSettingsPanel /> }} />;
+    return <MainSettingsView
+      shared={snapshot ? { snapshot, pendingKey: preferences.pendingKey, onSave: save } : null}
+      monitors={preferences.monitors}
+      theme={theme} pending={pending} error={themeError} onSelectTheme={next => void saveTheme(next)}
+      preferenceError={preferences.error && snapshot
+        ? <div className="theme-settings__error" role="alert">{preferences.error}</div> : null}
+      pendingStatus={preferences.pendingKey !== null
+        ? <span className="theme-settings__saving" role="status">Saving…</span> : null}
+      loadingContent={loadingContent}
+      tags={<TagSettings />} shortcuts={<WindowsShortcutSettingsPanel />}
+      onRequestClose={onRequestClose} />;
   }
 
   return (

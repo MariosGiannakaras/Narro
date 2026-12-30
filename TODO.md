@@ -829,7 +829,7 @@ Do **not** analyze/fix findings opportunistically while the capture campaign is 
 
 ### User-directed visual revision
 
-- [ ] Complete [R1–R6](docs/m11-windows/VISUAL-REFINEMENT.md); R1 source implemented, R2–R5 partial in parallel (common workspace, shell/Home, Calendar/Matrix, local motion, wide Board capture/validator corrections, Habits, icon-only Search/Settings entry and modeless Search refinement), R6 pending, revised verification 0/6. Do not repeat unaffected functional audits. No physical launch of the historical artifact.
+- [ ] Complete [R1–R6](docs/m11-windows/VISUAL-REFINEMENT.md); R1 source implemented, R2–R5 partial in parallel (common workspace, shell/Home, Calendar/Matrix, local motion, wide Board, Habits, icon-only Search/Settings entry and modeless Search verified in 52828102053; Reports screen roles and actual Main Settings captures added, pending CI), R6 pending, revised verification 0/6. Do not repeat unaffected functional audits. No physical launch of the historical artifact.
 
 ### M11 shared requirements across the five stages
 

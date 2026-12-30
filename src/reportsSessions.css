@@ -568,3 +568,30 @@
   position: absolute;
   max-height: calc(100dvh - 2 * var(--space-4));
 }
+
+/* Keep screen-only Reports aligned with Overview and Board. Session rows,
+   dialogs, filter state and authoritative mutations retain their owners. */
+@media screen {
+  .reports-sessions__summary article,
+  .reports-sessions__group {
+    background: var(--workspace-card);
+    border-color: var(--workspace-edge);
+    box-shadow: var(--workspace-shadow);
+  }
+  .reports-sessions__primary,
+  .reports-sessions__primary:hover:not(:disabled),
+  .reports-sessions__primary:active:not(:disabled) {
+    color: var(--color-accent-on-solid);
+    background: var(--color-accent-solid);
+  }
+  .reports-sessions__primary,
+  .reports-sessions__break-filter,
+  .reports-sessions__editable-time {
+    transition: background-color var(--motion-duration-hover-focus) var(--motion-ease-enter),
+      border-color var(--motion-duration-hover-focus) var(--motion-ease-enter),
+      color var(--motion-duration-hover-focus) var(--motion-ease-enter);
+  }
+}
+@media screen and (forced-colors: active) {
+  .reports-sessions__break-filter[aria-pressed="true"] { border-color: Highlight; }
+}

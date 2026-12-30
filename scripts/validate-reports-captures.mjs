@@ -87,6 +87,7 @@ for (const theme of ["light", "dark"]) {
     validatePng(label);
     const dom = readDom(label);
     common(dom, label);
+    if (mode === "overview") invariant(dom.includes('data-reports-workspace-style-pass="true"'), label + " shared workspace rendered card roles failed");
     invariant(dom.includes('data-reports-fixture-mode="' + mode + '"'), label + " fixture mode marker differs");
 
     if (mode === "overview") {
@@ -170,6 +171,7 @@ for (const theme of ["light", "dark"]) {
       continue;
     }
     sessionsCommon(dom, label);
+    if (mode === "sessions-populated") invariant(dom.includes('data-reports-workspace-style-pass="true"'), label + " shared workspace card/solid primary roles failed");
 
     if (mode === "sessions-empty") {
       invariant(dom.includes(">0min<"), label + " empty Total Time state is missing");

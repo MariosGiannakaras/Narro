@@ -193,3 +193,13 @@ const workspaceView = await read("src/SettingsWorkspaceView.tsx");
 invariant(workspaceView.includes('aria-current={section === id ? "page" : undefined}'), "workspace navigation selected state remains semantic");
 invariant(/\.theme-settings__workspace-nav > button\[aria-current="page"\]\s*\{[^}]*background: var\(--workspace-card\)/.test(workspaceStyle), "workspace nav uses shared neutral card role");
 invariant(workspaceStyle.includes("transition: color var(--motion-duration-hover-focus)"), "local workspace navigation feedback uses shared reduced-motion-aware token");
+
+invariant(panel.includes("return <MainSettingsView") && fixture.includes("<MainSettingsView"),
+  "Main Settings production and visual fixture must share the same group composition");
+invariant(shell.includes("fixtureMode && fixtureSettingsContent") && fixture.includes("fixtureSettingsContent={onRequestClose"),
+  "fixture opens actual Main Settings through the real utility handler");
+invariant(fixture.includes('document.activeElement === trigger') && fixture.includes("originMain.hidden && originMain.inert"),
+  "Main Settings fixture verifies previous destination and actual opener restoration");
+invariant(capture.includes("workspace-general-dark") && capture.includes("workspace-focus-light")
+  && capture.includes("workspace-appearance-light") && validator.includes('data-theme-settings-workspace-pass="true"'),
+  "light/dark actual workspace screenshots require rendered navigation, containment and keyboard evidence");

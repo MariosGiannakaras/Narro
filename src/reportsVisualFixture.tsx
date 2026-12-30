@@ -558,6 +558,33 @@ flushSync(() => {
 });
 
 const markReady = () => {
+  if (!pdfDayCount && (mode === "overview" || mode === "sessions-populated")) {
+    const reference = document.createElement("span");
+    reference.style.cssText = "position:absolute;visibility:hidden;pointer-events:none;background:var(--workspace-card);box-shadow:var(--workspace-shadow);border-radius:var(--radius-panel);";
+    document.body.append(reference);
+    try {
+      const expected = getComputedStyle(reference);
+      const selector = mode === "overview"
+        ? ".reports-overview__metric, .reports-overview__chart-card, .reports-overview__productive-grid article, .reports-overview__panel"
+        : ".reports-sessions__summary article, .reports-sessions__group";
+      const cards = Array.from(document.querySelectorAll<HTMLElement>(selector));
+      requireFixture(cards.length >= 4 && cards.every(card => {
+        const style = getComputedStyle(card);
+        const box = card.getBoundingClientRect();
+        return box.width > 0 && box.height > 0 && style.backgroundColor === expected.backgroundColor
+          && style.boxShadow === expected.boxShadow && style.borderTopLeftRadius === expected.borderTopLeftRadius;
+      }), "Rendered Reports surfaces must use the shared workspace card roles.");
+      if (mode === "sessions-populated") {
+        const primary = document.querySelector<HTMLButtonElement>(".reports-sessions__primary");
+        reference.style.background = "var(--color-accent-solid)";
+        reference.style.color = "var(--color-accent-on-solid)";
+        requireFixture(Boolean(primary && getComputedStyle(primary).backgroundImage === "none"
+          && getComputedStyle(primary).backgroundColor === expected.backgroundColor
+          && getComputedStyle(primary).color === expected.color), "Sessions primary action must use the solid accessible accent.");
+      }
+      document.documentElement.dataset.reportsWorkspaceStylePass = "true";
+    } finally { reference.remove(); }
+  }
   if (canonicalFixture) {
     const accounting = document.querySelector<HTMLElement>('[data-report-period-credit="true"]');
     requireFixture(accounting?.textContent?.includes("115 s") && accounting.textContent.includes("−15 s")
