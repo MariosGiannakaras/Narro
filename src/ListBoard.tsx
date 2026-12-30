@@ -1027,7 +1027,7 @@ export function ListBoard({
   const scheduleEditorHost = useInlineTaskEditorHost(scheduleEditorTaskId);
   const [notePanelTaskId, setNotePanelTaskId] = useState<string | null>(null);
   const [subtaskPanel, setSubtaskPanel] = useState<SubtaskPanelState | null>(null);
-  const subtaskTextMutationRef = useRef(false);
+  const subtaskMutationRef = useRef(false);
   const draftPanel = !fixtureSnapshot && subtaskPanel?.snapshot?.mutable ? subtaskPanel : null;
   const draftChild = draftPanel?.snapshot?.subtasks.find(child => child.id === draftPanel?.editor?.id);
   const subtaskCreateDraft = useSharedTitleDraft(draftPanel ? { taskId: draftPanel.taskId, listId: draftPanel.listId, subtaskId: null, saved: "" } : null);
@@ -1076,6 +1076,7 @@ export function ListBoard({
     if (committedTargetKeyRef.current !== committedKey) {
       committedTargetKeyRef.current = committedKey;
       targetEpochRef.current += 1;
+      subtaskMutationRef.current = false;
       projectionTargetKeyRef.current = null;
       ++externalRefreshRevisionRef.current;
     }
@@ -1618,11 +1619,13 @@ export function ListBoard({
   };
 
   const refreshSubtasksAndBoard = async (taskId: string, listId: string) => {
+    const epoch = targetEpochRef.current;
     const revision = ++externalRefreshRevisionRef.current;
     const [, boardPayload] = await Promise.all([
       subtaskProjection.refresh(),
       getListBoardSnapshot(target),
     ]);
+    if (epoch !== targetEpochRef.current) return;
     if (revision === externalRefreshRevisionRef.current) setSnapshot(boardPayload);
     setSubtaskPanel(current => current?.taskId === taskId && current.listId === listId
       ? { ...current, pending: false } : current);
@@ -2167,7 +2170,7 @@ export function ListBoard({
 
   const toggleSubtaskPanel = (task: ListBoardTask) => {
     if (subtaskPanel?.taskId === task.id) {
-      if (!subtaskPanel.pending) setSubtaskPanel(null);
+      if (!subtaskPanel.pending && !subtaskMutationRef.current) setSubtaskPanel(null);
       return;
     }
     if (!canOpenSubtasks) return;
@@ -2192,13 +2195,14 @@ export function ListBoard({
     if (
       !interactionBoardEnabled
       || committedSubtaskRefreshBlockedRef.current
-      || subtaskTextMutationRef.current
+      || subtaskMutationRef.current
       || !subtaskPanel
       || subtaskPanel.loading
       || subtaskPanel.error
       || !subtaskPanel.snapshot?.mutable
       || subtaskPanel.pending
     ) return null;
+    subtaskMutationRef.current = true;
     setSubtaskPanel((current) => current ? { ...current, pending: true } : current);
     setMutationError(null);
     return subtaskPanel;
@@ -2208,12 +2212,13 @@ export function ListBoard({
     panel: SubtaskPanelState,
     message: string,
   ) => {
+    const epoch = targetEpochRef.current;
     setMutationStatus(message);
     try {
       await refreshSubtasksAndBoard(panel.taskId, panel.listId);
-      setMutationRefreshBlocked(false);
+      if (epoch === targetEpochRef.current) setMutationRefreshBlocked(false);
     } catch (failure: unknown) {
-      handleCommittedSubtaskRefreshFailure(failure);
+      if (epoch === targetEpochRef.current) handleCommittedSubtaskRefreshFailure(failure);
     }
   };
 
@@ -2223,6 +2228,24 @@ export function ListBoard({
     setSubtaskPanel((current) => current ? { ...current, pending: false } : current);
   };
 
+  const cancelSubtaskEdit = async () => {
+    if (!subtaskPanel?.editor) return;
+    const owner = beginSubtaskMutation();
+    if (!owner) return;
+    const epoch = targetEpochRef.current;
+    let discarded = false;
+    try {
+      discarded = await subtaskEditDraft.discard();
+    } finally {
+      if (epoch === targetEpochRef.current) {
+        subtaskMutationRef.current = false;
+        setSubtaskPanel(current => current && current.taskId === owner.taskId && current.listId === owner.listId
+          ? { ...current, pending: false, editor: discarded && current.editor?.id === owner.editor?.id ? null : current.editor }
+          : current);
+      }
+    }
+  };
+
   const submitSubtaskCreate = async () => {
     if (!subtaskCreateDraft.ready || subtaskCreateDraft.conflict || subtaskCreateDraft.error) return;
     const title = subtaskCreateDraft.text.trim();
@@ -2230,7 +2253,6 @@ export function ListBoard({
     const panel = beginSubtaskMutation();
     if (!panel) return;
     const epoch = targetEpochRef.current;
-    subtaskTextMutationRef.current = true;
     try {
       const staged = await subtaskCreateDraft.prepareSave();
       if (!staged || epoch !== targetEpochRef.current) return;
@@ -2247,7 +2269,7 @@ export function ListBoard({
         subtaskCreateDraft.refresh();
       }
     } finally {
-      subtaskTextMutationRef.current = false;
+      if (epoch === targetEpochRef.current) subtaskMutationRef.current = false;
       if (epoch === targetEpochRef.current) setSubtaskPanel(current => current?.taskId === panel.taskId && current.listId === panel.listId
         ? { ...current, pending: false } : current);
     }
@@ -2261,7 +2283,6 @@ export function ListBoard({
     if (!panel?.editor) return;
     const childId = panel.editor.id;
     const epoch = targetEpochRef.current;
-    subtaskTextMutationRef.current = true;
     try {
       if (title === subtaskEditDraft.saved) {
         if (await subtaskEditDraft.discard() && epoch === targetEpochRef.current) {
@@ -2284,72 +2305,72 @@ export function ListBoard({
         subtaskEditDraft.refresh();
       }
     } finally {
-      subtaskTextMutationRef.current = false;
+      if (epoch === targetEpochRef.current) subtaskMutationRef.current = false;
       if (epoch === targetEpochRef.current) setSubtaskPanel(current => current?.taskId === panel.taskId && current.listId === panel.listId
         ? { ...current, pending: false } : current);
     }
   };
 
-  const toggleSubtaskCompleted = async (subtask: BoardSubtask) => {
+  // A second event can arrive before React publishes pending. Reserve the
+  // same owner as draft saves until both authoritative reads finish.
+  const writeSubtask = async (
+    subtask: BoardSubtask,
+    write: (panel: SubtaskPanelState) => Promise<unknown>,
+    success: string,
+    rejected: string,
+  ) => {
+    if (!subtaskPanel || subtask.taskId !== subtaskPanel.taskId
+      || !subtaskPanel.snapshot?.subtasks.some(child => child.id === subtask.id)) return;
     const panel = beginSubtaskMutation();
-    if (!panel || subtask.taskId !== panel.taskId) return;
-    const completed = subtask.completedAt === null;
+    if (!panel) return;
+    const epoch = targetEpochRef.current;
     try {
-      await setListBoardSubtaskCompletion({
+      await write(panel);
+      if (epoch === targetEpochRef.current) await finishSubtaskCommit(panel, success);
+    } catch (failure: unknown) {
+      if (epoch === targetEpochRef.current) failSubtaskMutation(failure, rejected);
+    } finally {
+      if (epoch === targetEpochRef.current) subtaskMutationRef.current = false;
+    }
+  };
+
+  const toggleSubtaskCompleted = async (subtask: BoardSubtask) => {
+    const completed = subtask.completedAt === null;
+    return writeSubtask(subtask, panel => setListBoardSubtaskCompletion({
         subtaskId: subtask.id,
         taskId: panel.taskId,
         listId: panel.listId,
         expectedCompletedAt: subtask.completedAt,
         completed,
-      });
-    } catch (failure: unknown) {
-      failSubtaskMutation(failure, `Could not ${completed ? "complete" : "reopen"} ${subtask.title}.`);
-      return;
-    }
-    await finishSubtaskCommit(panel, `${completed ? "Completed" : "Reopened"} ${subtask.title}.`);
+      }), `${completed ? "Completed" : "Reopened"} ${subtask.title}.`,
+      `Could not ${completed ? "complete" : "reopen"} ${subtask.title}.`);
   };
 
   const moveSubtask = async (subtask: BoardSubtask, direction: SubtaskDirection) => {
-    const panel = beginSubtaskMutation();
-    if (!panel?.snapshot || subtask.taskId !== panel.taskId) return;
-    const expectedOrder = panel.snapshot.subtasks.map((item) => item.id);
+    if (!subtaskPanel?.snapshot || subtask.taskId !== subtaskPanel.taskId) return;
+    const expectedOrder = subtaskPanel.snapshot.subtasks.map((item) => item.id);
     const index = expectedOrder.indexOf(subtask.id);
     const targetIndex = direction === "up" ? index - 1 : index + 1;
-    if (index < 0 || targetIndex < 0 || targetIndex >= expectedOrder.length) {
-      setSubtaskPanel((current) => current ? { ...current, pending: false } : current);
-      return;
-    }
+    if (index < 0 || targetIndex < 0 || targetIndex >= expectedOrder.length) return;
     const orderedIds = [...expectedOrder];
     [orderedIds[index], orderedIds[targetIndex]] = [orderedIds[targetIndex], orderedIds[index]];
-    try {
-      await reorderListBoardSubtasks({
+    return writeSubtask(subtask, panel => reorderListBoardSubtasks({
         taskId: panel.taskId,
         listId: panel.listId,
         expectedOrder,
         orderedIds,
-      });
-    } catch (failure: unknown) {
-      failSubtaskMutation(failure, `Could not move ${subtask.title}.`);
-      return;
-    }
-    await finishSubtaskCommit(panel, `Moved ${subtask.title} ${direction}.`);
+      }), `Moved ${subtask.title} ${direction}.`,
+      `Could not move ${subtask.title}.`);
   };
 
   const deleteSubtask = async (subtask: BoardSubtask) => {
-    const panel = beginSubtaskMutation();
-    if (!panel || subtask.taskId !== panel.taskId) return;
-    try {
-      await deleteListBoardSubtask({
+    return writeSubtask(subtask, panel => deleteListBoardSubtask({
         subtaskId: subtask.id,
         taskId: panel.taskId,
         listId: panel.listId,
         expectedUpdatedAt: subtask.updatedAt,
-      });
-    } catch (failure: unknown) {
-      failSubtaskMutation(failure, `Could not delete ${subtask.title}.`);
-      return;
-    }
-    await finishSubtaskCommit(panel, `Deleted subtask ${subtask.title}.`);
+      }), `Deleted subtask ${subtask.title}.`,
+      `Could not delete ${subtask.title}.`);
   };
 
   const handleTaskPointerDown = (
@@ -2481,10 +2502,12 @@ export function ListBoard({
         editDraft: subtaskEditDraft,
         canOpen: canOpenSubtasks,
         onToggle: toggleSubtaskPanel,
-        onCreateValueChange: subtaskCreateDraft.change,
+        onCreateValueChange: value => {
+          if (!subtaskMutationRef.current && !committedSubtaskRefreshBlockedRef.current) subtaskCreateDraft.change(value);
+        },
         onCreate: () => void submitSubtaskCreate(),
         onStartEdit: (subtask) => {
-          if (!subtaskPanel?.snapshot?.mutable || subtaskPanel.pending) return;
+          if (!subtaskPanel?.snapshot?.mutable || subtaskPanel.pending || subtaskMutationRef.current) return;
           setSubtaskPanel((current) => current
             ? {
                 ...current,
@@ -2494,18 +2517,11 @@ export function ListBoard({
           setMutationError(null);
           setMutationStatus("");
         },
-        onEditValueChange: subtaskEditDraft.change,
-        onSaveEdit: () => void submitSubtaskTitleEdit(),
-        onCancelEdit: () => {
-          if (subtaskPanel?.pending || subtaskTextMutationRef.current) return;
-          const owner = subtaskPanel;
-          void subtaskEditDraft.discard().then(discarded => {
-            if (discarded && owner) setSubtaskPanel(current => current && current.taskId === owner.taskId
-              && current.listId === owner.listId && current.editor?.id === owner.editor?.id
-              ? { ...current, editor: null } : current);
-          });
-          setMutationError(null);
+        onEditValueChange: value => {
+          if (!subtaskMutationRef.current && !committedSubtaskRefreshBlockedRef.current) subtaskEditDraft.change(value);
         },
+        onSaveEdit: () => void submitSubtaskTitleEdit(),
+        onCancelEdit: () => void cancelSubtaskEdit(),
         onToggleCompleted: (subtask) => void toggleSubtaskCompleted(subtask),
         onMove: (subtask, direction) => void moveSubtask(subtask, direction),
         onDelete: (subtask) => void deleteSubtask(subtask),
