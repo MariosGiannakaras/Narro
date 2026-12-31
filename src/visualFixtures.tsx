@@ -4,7 +4,7 @@ import { createRoot } from "react-dom/client";
 import "./App.css";
 import { AppShell } from "./AppShell";
 import { HomeDashboard, type HomeListCardSnapshot, type HomeSnapshot } from "./HomeDashboard";
-import { ListBoard } from "./ListBoard";
+import { BoardReadState, ListBoard } from "./ListBoard";
 import type { ListBoardSnapshot, ListBoardTask } from "./listBoardApi";
 import { ListEditorModal } from "./ListEditorModal";
 import { TaskCard, type TaskCardFixtureState } from "./TaskCard";
@@ -33,6 +33,10 @@ const fixture = requestedFixture === "app-shell"
   || requestedFixture === "task-recurring-menu"
   || requestedFixture === "habits"
   || requestedFixture === "board-filters"
+  || requestedFixture === "board-filters-reduced"
+  || requestedFixture === "board-empty"
+  || requestedFixture === "board-loading"
+  || requestedFixture === "board-error"
   || requestedFixture === "calendar-day"
   || requestedFixture === "calendar-week"
   || requestedFixture === "matrix"
@@ -346,8 +350,15 @@ function ListEditorFixture({ mode }: { mode: "create" | "edit" }) {
   );
 }
 
-function ListBoardFixture({ aggregate, showFilters = false }: { aggregate: boolean; showFilters?: boolean }) {
-  const baseline = aggregate ? allListsBoardFixtureSnapshot : listBoardFixtureSnapshot;
+const emptyBoardLane = { count: 0, aggregateEstSeconds: 0, tasks: [] };
+const emptyBoardFixtureSnapshot: ListBoardSnapshot = {
+  ...listBoardFixtureSnapshot, backlog: emptyBoardLane, thisWeek: emptyBoardLane,
+  today: emptyBoardLane, done: emptyBoardLane, todayCompletionCount: 0,
+  thisWeekCompletionCount: 0, doneMonthCompletionCount: 0,
+};
+
+function ListBoardFixture({ aggregate, showFilters = false, empty = false }: { aggregate: boolean; showFilters?: boolean; empty?: boolean }) {
+  const baseline = empty ? emptyBoardFixtureSnapshot : aggregate ? allListsBoardFixtureSnapshot : listBoardFixtureSnapshot;
   const snapshot = showFilters ? { ...baseline, displayToday: "2026-09-08", weekStartsOn: 1 } : baseline;
   return (
     <AppShell
@@ -611,7 +622,10 @@ function VisualFixtureSurface() {
   if (fixture === "task-card-states") return <TaskCardStatesFixture />;
   if (fixture === "task-recurring-menu") return <RecurringParentMenuFixture />;
   if (fixture === "habits") return <HabitsFixture />;
-  if (fixture === "board-filters") return <ListBoardFixture aggregate={false} showFilters />;
+  if (fixture === "board-filters" || fixture === "board-filters-reduced") return <ListBoardFixture aggregate={false} showFilters />;
+  if (fixture === "board-empty") return <ListBoardFixture aggregate={false} empty />;
+  if (fixture === "board-loading" || fixture === "board-error") return <AppShell fixtureMode homeContent={
+    <BoardReadState error={fixture === "board-error" ? "The local planning board could not be read." : null} />} />;
   if (fixture === "calendar-day" || fixture === "calendar-week") return <PlanningFixture view="calendar" mode={fixture === "calendar-day" ? "Day" : "Week"} />;
   if (fixture === "matrix" || fixture === "matrix-review") return <PlanningFixture view="matrix" />;
   if (fixture === "routines-tasks" || fixture === "routines-habits") return <RoutinesPlanningFixture />;
@@ -654,6 +668,10 @@ function boardFilterGeometry() {
   const overdue = option("Dates", "Overdue");
   const today = option("Dates", "Today");
   const noEstimate = option("Estimated time", "No estimate");
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const closedTransform = getComputedStyle(panel).transform;
+  const durationMs = (element: Element) => Math.round(Math.max(...getComputedStyle(element).transitionDuration
+    .split(",").map(value => value.trim().endsWith("ms") ? parseFloat(value) : parseFloat(value) * 1000)));
   const actualTaskIds = () => Array.from(document.querySelectorAll<HTMLElement>('[data-board-task="task-card"]'))
     .map(task => task.dataset.taskId);
   const overdueId = "51111111-1111-4111-8111-111111111115";
@@ -672,6 +690,8 @@ function boardFilterGeometry() {
   flushSync(() => noEstimate.click());
   const crossGroup = noEstimate.checked && status() === "0 / 7 tasks"
     && !actualTaskIds().includes(overdueId) && !actualTaskIds().includes(todayId);
+  const filteredEmpty = Array.from(document.querySelectorAll<HTMLElement>('.list-board-lane:not([data-folded="true"]) [data-board-empty="filtered"]'))
+    .some(node => node.textContent === "No matching tasks" && node.getBoundingClientRect().height > 0);
   flushSync(() => clear.click());
   const cleared = status() === "7 / 7 tasks" && clear.disabled
     && !overdue.checked && !today.checked && !noEstimate.checked && !trigger.querySelector("b");
@@ -680,6 +700,15 @@ function boardFilterGeometry() {
   const escapeRestored = panel.dataset.open === "false" && document.activeElement === trigger;
   flushSync(() => trigger.click());
   flushSync(() => overdue.click());
+  // Rapid repeated toggles must preserve the selection and leave one open panel.
+  for (let i = 0; i < 3; i++) {
+    flushSync(() => trigger.click());
+    flushSync(() => trigger.click());
+  }
+  const rapidToggle = panel.dataset.open === "true" && overdue.checked && status() === "1 / 7 tasks";
+  const motion = { reducedMotion, panelMs: durationMs(panel), rowMs: durationMs(overdue.closest("label")!),
+    noDisplacement: closedTransform === "none" && getComputedStyle(panel).transform === "none",
+    property: getComputedStyle(panel).transitionProperty };
   // Final screenshot shows an actual active filter, not an artificial overlay.
   const finalActive = trigger.getAttribute("aria-expanded") === "true" && trigger.getAttribute("aria-label") === "Filters, 1 active"
     && trigger.querySelector("b")?.textContent === "1" && status() === "1 / 7 tasks" && overdue.checked;
@@ -698,11 +727,53 @@ function boardFilterGeometry() {
   const last = panel.querySelector("fieldset:last-child")!.getBoundingClientRect();
   const bottomReachable = panel.scrollTop > 0 && last.bottom <= rect.bottom + 1;
   panel.scrollTop = 0;
-  return { initial, one, sameGroup, crossGroup, cleared, escapeRestored, finalActive, surface,
+  return { initial, one, sameGroup, crossGroup, cleared, escapeRestored, finalActive, surface, filteredEmpty, rapidToggle, motion,
     contained: panel.scrollWidth <= panel.clientWidth + 1 && rect.left >= main.left - 1
       && rect.right <= main.right + 1 && rect.top >= main.top - 1 && rect.bottom <= main.bottom + 1
       && rect.width > 0 && rect.height > 0,
     scrollable: panel.scrollHeight > panel.clientHeight && bottomReachable };
+}
+
+function boardReadGeometry() {
+  const board = document.querySelector<HTMLElement>(".list-board")!;
+  const main = board.closest("main")!.getBoundingClientRect();
+  const bounds = board.getBoundingClientRect();
+  if (fixture === "board-empty") {
+    const lanes = Array.from(board.querySelectorAll<HTMLElement>(".list-board-lane"));
+    const empty = lanes.map(lane => ({
+      title: lane.dataset.boardLane,
+      label: lane.querySelector("[data-board-empty]")?.textContent,
+      state: lane.querySelector<HTMLElement>("[data-board-empty]")?.dataset.boardEmpty,
+      count: lane.querySelector(".list-board-lane__count")?.textContent?.trim(),
+    }));
+    const slots = Array.from(board.querySelectorAll<HTMLButtonElement>("[data-board-add-task],[data-board-add-task-top]"));
+    const sides = lanes.filter(lane => lane.dataset.folded === "true");
+    const toggles = sides.map(lane => {
+      const button = lane.querySelector<HTMLButtonElement>(".list-board-lane__toggle")!;
+      flushSync(() => button.click());
+      const expanded = button.getAttribute("aria-expanded") === "true" && !lane.hasAttribute("data-folded")
+        && (lane.querySelector<HTMLElement>("[data-board-empty]")?.getBoundingClientRect().height ?? 0) > 0;
+      flushSync(() => button.click());
+      return expanded && button.getAttribute("aria-expanded") === "false";
+    });
+    return { state: "empty", empty, slots: slots.length, readOnly: slots.every(button => button.disabled),
+      noCards: !board.querySelector(".list-board-task"), toggles: toggles.length === 2 && toggles.every(Boolean),
+      contained: bounds.width > 0 && bounds.left >= main.left - 1 && bounds.right <= main.right + 1 };
+  }
+  const state = board.dataset.listBoard;
+  const heading = board.querySelector<HTMLElement>("strong")!;
+  const reference = document.createElement("span");
+  reference.style.cssText = "position:absolute;visibility:hidden;background:var(--workspace-card);color:var(--color-destructive);font-size:var(--font-size-section-title)";
+  document.body.append(reference);
+  const surface = getComputedStyle(board).backgroundColor === getComputedStyle(reference).backgroundColor;
+  const type = getComputedStyle(heading).fontSize === getComputedStyle(reference).fontSize;
+  const destructive = getComputedStyle(heading).color === getComputedStyle(reference).color;
+  reference.remove();
+  if (state === "error") board.focus();
+  return { state, role: board.getAttribute("role"), heading: heading.textContent, surface, type, destructive,
+    focused: document.activeElement === board, noCards: !board.querySelector(".list-board-task"),
+    contained: bounds.width > 0 && bounds.left >= main.left - 1 && bounds.right <= main.right + 1
+      && bounds.top >= main.top - 1 && bounds.bottom <= main.bottom + 1 };
 }
 
 function semanticPrimary(button: HTMLButtonElement) {
@@ -1255,7 +1326,9 @@ const visualContract = fixture === "app-shell"
                 fixture, theme, viewport: captureViewport, ...shellContract(), calendar: calendarGeometry(),
               } : fixture === "matrix" || fixture === "matrix-review" ? {
                 fixture, theme, viewport: captureViewport, ...shellContract(), matrix: matrixGeometry(),
-              } : fixture === "board-filters" ? {
+              } : fixture === "board-empty" || fixture === "board-loading" || fixture === "board-error" ? {
+                fixture, theme, viewport: captureViewport, ...shellContract(), boardRead: boardReadGeometry(),
+              } : fixture === "board-filters" || fixture === "board-filters-reduced" ? {
                 fixture, theme, viewport: captureViewport, ...shellContract(), filters: boardFilterGeometry(),
               } : fixture === "habits" ? {
                 fixture, theme, viewport: captureViewport, ...shellContract(), habits: habitsGeometry(),

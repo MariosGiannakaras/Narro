@@ -1,4 +1,6 @@
 import fs from "node:fs";
+import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 
 const root = new URL("../", import.meta.url);
 const read = (relative) => fs.readFileSync(new URL(relative, root), "utf8").replace(/\r\n/g, "\n");
@@ -13,6 +15,8 @@ const css = read("src/visualFixtures.css");
 const vite = read("vite.config.ts");
 const capture = read("scripts/capture-visual-fixtures.ps1");
 const validator = read("scripts/validate-visual-fixtures.mjs");
+// Catch syntax failures before Windows runs the expensive screenshot batch.
+execFileSync(process.execPath, ["--check", fileURLToPath(new URL("scripts/validate-visual-fixtures.mjs", root))], { stdio: "inherit" });
 const readyCapture = read("scripts/capture-ready-fixture-cdp.mjs");
 
 for (const baseline of ["tests/visual-fixtures/light.json", "tests/visual-fixtures/dark.json"]) {
@@ -107,3 +111,11 @@ requireText(validator, '"verticallyContained"', "actual planning scrollport cont
 requireText(read("src/ListBoard.tsx"), "fixture={planningFixture?.calendar}", "actual Calendar read-only fixture wiring");
 requireText(read("src/ListBoard.tsx"), "fixtureSnapshot={planningFixture?.matrix}", "actual Matrix read-only fixture wiring");
 requireText(source, "planningSwitchGeometry", "rapid real Board/Calendar/Matrix navigation without native writes");
+
+requireText(read("src/ListBoard.tsx"), "if (error) return <BoardReadState error={error} errorRef={boardErrorRef} />", "shared authoritative Board error presentation");
+requireText(read("src/ListBoard.tsx"), "if (!snapshot) return <BoardReadState error={null} />", "shared loading presentation, not an empty Board");
+requireText(source, "function boardReadGeometry()", "actual empty, loading and error state contracts");
+requireText(source, "const filteredEmpty =", "actual zero-match distinction");
+requireText(source, "const rapidToggle =", "repeated real filter disclosure retains selection");
+requireText(validator, "reduced motion contract differs", "computed reduced-motion and displacement acceptance");
+for (const name of ["board-empty", "board-loading", "board-error", "board-filters-reduced"]) requireText(capture, '"' + name + '"', "Board read or motion capture");

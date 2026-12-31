@@ -398,8 +398,43 @@ for (const theme of themes) {
   invariant(filtered.fixture === "board-filters" && filterDom.includes('aria-label="Filters, 1 active"'),
     `${filterLabel} exact active filter fixture missing`);
   validateShellContract(filtered, filterLabel, theme);
-  for (const check of ["initial", "one", "sameGroup", "crossGroup", "cleared", "escapeRestored", "finalActive", "surface", "contained", "scrollable"]) {
+  for (const check of ["initial", "one", "sameGroup", "crossGroup", "cleared", "escapeRestored", "finalActive", "surface", "contained", "scrollable", "filteredEmpty", "rapidToggle"]) {
     invariant(filtered.filters?.[check] === true, `${filterLabel} actual filter ${check} failed: ${JSON.stringify(filtered.filters)}`);
+  }
+
+  invariant(filtered.filters.motion?.reducedMotion === false && filtered.filters.motion.panelMs === 150
+    && filtered.filters.motion.rowMs === 120, `${filterLabel} normal motion token duration differs: ${JSON.stringify(filtered.filters.motion)}`);
+  const reducedLabel = `board-filters-reduced-${theme}`;
+  validatePng(path.join(outputDirectory, reducedLabel + ".png"), reducedLabel);
+  const { dom: reducedDom, contract: reduced } = readVisualContract(path.join(outputDirectory, reducedLabel + ".html"), reducedLabel);
+  invariant(reduced.fixture === "board-filters-reduced" && reducedDom.includes('aria-label="Filters, 1 active"'),
+    `${reducedLabel} active selection identity differs`);
+  validateShellContract(reduced, reducedLabel, theme);
+  for (const check of ["initial", "one", "sameGroup", "crossGroup", "cleared", "escapeRestored", "finalActive", "surface", "contained", "scrollable", "filteredEmpty", "rapidToggle"]) {
+    invariant(reduced.filters?.[check] === true, `${reducedLabel} actual filter ${check} failed: ${JSON.stringify(reduced.filters)}`);
+  }
+  invariant(reduced.filters.motion?.reducedMotion === true && reduced.filters.motion.panelMs <= 1
+    && reduced.filters.motion.rowMs <= 1 && reduced.filters.motion.noDisplacement
+    && reduced.filters.motion.property === "opacity",
+    `${reducedLabel} reduced motion contract differs: ${JSON.stringify(reduced.filters.motion)}`);
+
+  for (const state of ["empty", "loading", "error"]) {
+    const label = `board-${state}-${theme}`;
+    validatePng(path.join(outputDirectory, label + ".png"), label);
+    const { contract } = readVisualContract(path.join(outputDirectory, label + ".html"), label);
+    invariant(contract.fixture === "board-" + state, `${label} read state identity differs`);
+    validateShellContract(contract, label, theme);
+    const b = contract.boardRead;
+    invariant(b?.state === state && b.contained && b.noCards, `${label} authoritative read state differs: ${JSON.stringify(b)}`);
+    if (state === "empty") {
+      invariant(b.empty?.length === 4 && b.empty.every(lane => lane.label === "All Clear" && lane.state === "clear"
+        && (lane.title === "Done" ? lane.count === "0 completed this month" : lane.count === "0 tasks"))
+        && b.slots === 6 && b.readOnly && b.toggles, `${label} empty lane/add geometry or disclosure differs: ${JSON.stringify(b)}`);
+    } else {
+      invariant(b.surface && b.type && (state === "error" ? b.role === "alert" && b.destructive && b.focused
+        && b.heading === "List board could not be loaded." : b.role === "status" && b.heading === "Loading your local planning board…"),
+        `${label} read-state accessible role, type or surface differs: ${JSON.stringify(b)}`);
+    }
   }
 
   for (const mode of ["day", "week"]) {
@@ -426,7 +461,7 @@ for (const theme of themes) {
     const { dom, contract } = readVisualContract(path.join(outputDirectory, label + ".html"), label);
     invariant(contract.fixture === mode && dom.includes('class="matrix-view"'), `${label} real Matrix identity missing`);
     validateShellContract(contract, label, theme);
-    for (const check of ["initial", "primary", folded", "unfolded", "staged", "review", "clean", "gridContained", "contained", "planningTab", "planningSwitch", "localScrollReachable", "verticallyContained"]) {
+    for (const check of ["initial", "primary", "folded", "unfolded", "staged", "review", "clean", "gridContained", "contained", "planningTab", "planningSwitch", "localScrollReachable", "verticallyContained"]) {
       invariant(contract.matrix?.[check] === true, `${label} rendered Matrix ${check} failed: ${JSON.stringify(contract.matrix)}`);
     }
     const m = contract.matrix;

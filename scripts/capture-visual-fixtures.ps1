@@ -227,6 +227,10 @@ try {
             "task-recurring-menu",
             "habits",
             "board-filters",
+            "board-filters-reduced",
+            "board-empty",
+            "board-loading",
+            "board-error",
             "calendar-day",
             "calendar-week",
             "matrix",
@@ -248,6 +252,8 @@ try {
                 -DomPath $fixtureDom `
                 -ViewportWidth $(if ($fixture -eq 'list-board-wide') { 1920 } else { 1280 }) `
                 -ViewportHeight $(if ($fixture -eq 'list-board-wide') { 1080 } else { 720 }) `
+                -ReducedMotion:($fixture -eq 'board-filters-reduced') `
+                -NormalMotion:($fixture -eq 'board-filters') `
                 -ReadyMarker 'data-visual-fixture-ready="true"'
         }
 

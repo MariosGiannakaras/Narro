@@ -913,7 +913,7 @@ function BoardLane({
             );
           })
         ) : laneDropTarget ? null : (
-          <div className="list-board-lane__empty type-metadata">{limited ? "No matching tasks" : "All Clear"}</div>
+          <div className="list-board-lane__empty type-metadata" data-board-empty={limited ? "filtered" : "clear"}>{limited ? "No matching tasks" : "All Clear"}</div>
         )}
         {showLaneEndPlaceholder ? <DropPlaceholder height={dragState?.sourceHeight} /> : null}
         {createEditor && !createEditor.insertAtTop ? (
@@ -968,6 +968,21 @@ function BoardLane({
 function fixtureOptions(snapshot: ListBoardSnapshot | undefined): ListBoardOption[] {
   if (!snapshot || snapshot.target.kind !== "list" || !snapshot.target.id) return [];
   return [{ id: snapshot.target.id, title: snapshot.target.title, color: snapshot.target.color }];
+}
+
+// Shared production read states: render the authoritative error or loading state,
+// never a misleading empty task list while the native projection is unavailable.
+export function BoardReadState({ error, errorRef }: { error: string | null; errorRef?: React.Ref<HTMLElement> }) {
+  return error ? (
+    <section ref={errorRef} tabIndex={-1} className="list-board list-board--message" data-list-board="error" role="alert">
+      <strong className="type-section-title">List board could not be loaded.</strong>
+      <span className="type-task-title">{error}</span>
+    </section>
+  ) : (
+    <section className="list-board list-board--message" data-list-board="loading" role="status">
+      <strong className="type-section-title">Loading your local planning board…</strong>
+    </section>
+  );
 }
 
 export function ListBoard({
@@ -1378,22 +1393,9 @@ export function ListBoard({
     return { tags, ...selectBoardTasks(tasks, filters, snapshot.displayToday ?? "", activeTaskId, snapshot.weekStartsOn ?? 1) };
   }, [snapshot, filters, activeTaskId]);
 
-  if (error) {
-    return (
-      <section ref={boardErrorRef} tabIndex={-1} className="list-board list-board--message" data-list-board="error" role="alert">
-        <strong>List board could not be loaded.</strong>
-        <span>{error}</span>
-      </section>
-    );
-  }
+  if (error) return <BoardReadState error={error} errorRef={boardErrorRef} />;
 
-  if (!snapshot) {
-    return (
-      <section className="list-board list-board--message" data-list-board="loading" role="status">
-        Loading your local planning board…
-      </section>
-    );
-  }
+  if (!snapshot) return <BoardReadState error={null} />;
 
   // Keep the authoritative snapshot for mutations and Focus. Draft owners stay
   // mounted until they release the row, even when a saved edit removes a match.

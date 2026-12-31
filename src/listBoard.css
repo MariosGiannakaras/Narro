@@ -1923,3 +1923,33 @@
   flex: 1 1 0;
   min-height: 0;
 }
+
+/* Read-state surfaces share Main card roles. No fake skeleton progress, no
+   change to native reads, existing focus owner, or the lane/add action layout. */
+.app-shell .list-board--message {
+  gap: var(--space-2);
+  background: var(--workspace-card);
+  border-color: var(--workspace-edge);
+  box-shadow: var(--workspace-shadow);
+  overflow-wrap: anywhere;
+}
+.app-shell .list-board--message strong { margin: 0; }
+.app-shell .list-board--message[data-list-board="error"] strong {
+  color: var(--color-destructive);
+}
+.app-shell .list-board--message[data-list-board="error"]:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: -2px;
+}
+.app-shell .list-board-lane__empty {
+  text-align: center;
+  font-weight: var(--font-weight-medium);
+}
+.app-shell .list-board-lane__empty[data-board-empty="filtered"] {
+  background: var(--board-card-surface);
+  border-color: var(--board-card-edge);
+}
+@media (forced-colors: active) {
+  .app-shell .list-board--message,
+  .app-shell .list-board-lane__empty[data-board-empty="filtered"] { border-color: CanvasText; }
+}
