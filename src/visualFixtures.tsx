@@ -885,6 +885,19 @@ function inlineBoardGeometry() {
   const blankGuard = createConfirm.disabled;
   setText(createInput, "Plan the next review");
   const createDraft = host.dataset.createDraft === "Plan the next review" && !createConfirm.disabled;
+  // Escape belongs to the input method while a composition is active, even in
+  // the estimate field which does not use the quick-Tag keyboard handler.
+  escape(createInput, true);
+  const createTitleCompositionPreserved = createForm.isConnected && document.activeElement === createInput
+    && createInput.value === "Plan the next review" && host.dataset.createIntents === "0";
+  const estimateInput = el<HTMLInputElement>('[data-task-create-est="true"]');
+  estimateInput.focus();
+  setText(estimateInput, "00:30");
+  escape(estimateInput, true);
+  const createEstimateCompositionPreserved = createForm.isConnected && document.activeElement === estimateInput
+    && estimateInput.value === "00:30" && createInput.value === "Plan the next review"
+    && host.dataset.createIntents === "0";
+  createInput.focus();
   const motionStyle = getComputedStyle(createForm);
   const animation = { name: motionStyle.animationName, duration: motionStyle.animationDuration,
     reduced: window.matchMedia("(prefers-reduced-motion: reduce)").matches };
@@ -906,7 +919,10 @@ function inlineBoardGeometry() {
     const freshInput = el<HTMLInputElement>('[data-task-create-title="true"]');
     interruptedCreate = interruptedCreate && document.activeElement === freshInput && freshInput.value === "";
     setText(freshInput, "Discard interrupted draft");
-    escape(freshInput);
+    // Ordinary Escape must still cancel from either input.
+    const cancelInput = i === 2 ? el<HTMLInputElement>('[data-task-create-est="true"]') : freshInput;
+    cancelInput.focus();
+    escape(cancelInput);
     interruptedCreate = interruptedCreate && !el('[data-board-task-create="editor"]');
   }
   interruptedCreate = interruptedCreate && host.dataset.createIntents === "1";
@@ -955,7 +971,8 @@ function inlineBoardGeometry() {
   // Leave the actual create form and committed card in the final capture.
   return { titleFocused, titleDraft, compositionPreserved, titleLocked, titlePendingGuard, titleRestored, titleIntent,
     noFocusSteal, createFocused, blankGuard, createDraft, createLocked, createPendingGuard, createIntent, createCancelled,
-    interruptedCreate, notOptimistic, completionSingleIntent, committed, refreshNoReplay, remountNoReplay, animation };
+    createTitleCompositionPreserved, createEstimateCompositionPreserved, interruptedCreate, notOptimistic,
+    completionSingleIntent, committed, refreshNoReplay, remountNoReplay, animation };
 }
 
 function boardReadGeometry() {

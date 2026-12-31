@@ -112,6 +112,10 @@ for (const [needle, label] of [
   ['onSubmit={handleSubmit}', "same atomic submit handler"],
   ['disabled={pending || title.trim().length === 0}', "preserved pending and empty-title guard"],
 ]) requireText(createEditor, needle, label);
+const compositionGuard = "if (event.defaultPrevented || event.nativeEvent.isComposing) return;";
+if (createEditor.split(compositionGuard).length !== 3) {
+  throw new Error("Both inline create inputs must preserve IME composition and previously handled key events.");
+}
 const cancelAt = createEditor.indexOf('data-task-create-cancel="true"');
 const titleAt = createEditor.indexOf('data-task-create-title="true"');
 const estimateAt = createEditor.indexOf('data-task-create-est="true"');

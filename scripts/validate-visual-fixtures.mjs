@@ -461,7 +461,8 @@ for (const theme of themes) {
     const c = contract.inlineBoard;
     for (const check of ["titleFocused", "titleDraft", "compositionPreserved", "titleLocked", "titlePendingGuard",
       "titleRestored", "titleIntent", "noFocusSteal", "createFocused", "blankGuard", "createDraft", "createLocked",
-      "createPendingGuard", "createIntent", "createCancelled", "interruptedCreate", "notOptimistic",
+      "createPendingGuard", "createIntent", "createCancelled", "createTitleCompositionPreserved",
+      "createEstimateCompositionPreserved", "interruptedCreate", "notOptimistic",
       "completionSingleIntent", "committed", "refreshNoReplay", "remountNoReplay"]) {
       invariant(c?.[check] === true, `${label} real inline control ${check} failed: ${JSON.stringify(c)}`);
     }

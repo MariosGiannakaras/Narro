@@ -351,6 +351,7 @@ export function InlineCreateEditor({
             value={title}
             onChange={(event) => quickTags.change(event.currentTarget)}
             onKeyDown={(event) => {
+              if (event.defaultPrevented || event.nativeEvent.isComposing) return;
               if (quickTags.keyDown(event)) return;
               if (event.key !== "Escape" || pending) return;
               event.preventDefault();
@@ -372,6 +373,7 @@ export function InlineCreateEditor({
               if (liveEstimatePreview !== null) event.currentTarget.select();
             }}
             onKeyDown={(event) => {
+              if (event.defaultPrevented || event.nativeEvent.isComposing) return;
               if (event.key !== "Escape" || pending) return;
               event.preventDefault();
               onCancel();
