@@ -1,6 +1,6 @@
 # W4 · Ενιαίο φύλλο παρατήρησης Windows
 
-Φάση 1/5 αναθεώρησης εμφάνισης · 23/23 λειτουργικές υλοποιήσεις · 99/99 υποβήματα · D13 PENDING. **HOLD:** [νέα οπτική κατεύθυνση](VISUAL-REFINEMENT.md). Μην εκκινήσεις το ιστορικό artifact 18259091028 ως W4· απαιτείται νέο exact-source build. Όλες οι παρακάτω φυσικές παρατηρήσεις παραμένουν **NOT RUN**. Τα [πλήρη κριτήρια V01–V22](IMPLEMENTATION.md) ορίζουν αριθμούς και όρια. Η [αντιστοίχιση 22/22 V με αυτοματοποιημένα τεκμήρια](../../work-log/2026-12-30-m11-phase3-review.md#checkpoint-8--phase-35--2323-implementations--9999-substeps--d07-33--d18-44) καταγράφει το ακριβές PASS του CI και χωρίζει τις υπολειπόμενες φυσικές ενέργειες.
+Φάση 4/5 · 23/23 λειτουργικές υλοποιήσεις · 99/99 υποβήματα · D13 PENDING. **HOLD:** νέος υποψήφιος revision 5, ακριβής πηγαίος bf313a3 / CI [52958820448](https://github.com/MariosGiannakaras/Narro/actions/runs/52958820448) PASS. Αναμένεται build και ανεξάρτητη ταυτοποίηση ZIP/EXE. Μην εκκινήσεις το ιστορικό artifact 18259091028. Όλες οι φυσικές παρατηρήσεις παραμένουν NOT RUN (0/22). [Κριτήρια V01–V22](IMPLEMENTATION.md), [ανασκόπηση και αντιστοίχιση τεκμηρίων](../../work-log/2026-12-30-m11-phase3-review.md).
 
 ## Πριν την έναρξη
 
@@ -49,4 +49,4 @@
 - Απαραίτητα αρχεία: `physical.json`, `w4-receipt.json`, `src-tauri/target-physical/release/narro.exe`, `scripts/physical-session.mjs`, `scripts/upload-physical-evidence.py`. Επιβεβαίωσε run/attempt, byte count και SHA-256 όλων των μελών του manifest, embedded SHA/feature στην πραγματική έναρξη και 100% Windows/app zoom με κανονικές κινήσεις. Το workflow δεν αποτελεί φυσικό PASS.
 - Χρησιμοποίησε το matched controller για την κοινή διαδρομή. Σε κανονική έξοδο/relaunch ακολούθησε τις εντολές mark/launch του controller. Πριν από κάθε νέα λήψη πάγωσε, συνέλεξε και μεταφόρτωσε το προηγούμενο packet με επαλήθευση SHA256· διατήρησε V10 μία φορά και τα ίδια IDs. Αρχική/τελική τιμή, χρόνος τεκμηρίου και PASS/FAIL/INCONCLUSIVE/NOT RUN για καθένα V01–V22. Καμία αλλαγή ρολογιού, reset δεδομένων, αναγκαστικό motion/DPI ή αυτόματη αποδοχή.
 
-**Build admission update:** Historical phase 4 PASS preserved; phase 1 visual revision active. Require new exact-source QA/build/artifact before host admission. Physical 0/22, D13 PENDING.
+**Build admission update:** Revised phases 1–3 complete; revision 5 requested for source `bf313a3718e4adb55a78b81df84ea7d41d1bd72a` / run 52958820448. Build and independently verified new artifact receipt pending. Historical phase 4 PASS preserved but not admissible. Physical 0/22, D13 PENDING.

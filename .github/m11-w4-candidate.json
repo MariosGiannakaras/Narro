@@ -1,8 +1,8 @@
 {
-  "sourceSha": "b1aee019f71538bc172a34b1457e38864a1a7ba1",
-  "sourceRunId": 52782229784,
-  "purpose": "M11 phase 4 / W4 bulk physical acceptance V01–V22",
-  "requestRevision": 4,
-  "previousBuildRun": 52777984209,
-  "reason": "Native resting checkpoint/ack allowlist and primary renderer error propagation corrected; exact source CI passed."
+  "sourceSha": "bf313a3718e4adb55a78b81df84ea7d41d1bd72a",
+  "sourceRunId": 52958820448,
+  "purpose": "M11 R6 phase 4 / revised W4 bulk physical acceptance V01–V22",
+  "requestRevision": 5,
+  "previousBuildRun": 52791164879,
+  "reason": "R1–R5 visual refinement and IME guard accepted; consolidated source CI and scoped pre-physical review complete. Build exact revised source once."
 }
