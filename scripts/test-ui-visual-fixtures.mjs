@@ -132,3 +132,8 @@ requireText(read("src/TaskCard.tsx"), "dismissed && document.activeElement === d
 requireText(validator, "real inline control", "actual title/create/commit interaction admission");
 requireText(validator, "bilingual/long-token title geometry differs", "full accessible title and two-line containment");
 for (const name of ["board-long-titles", "board-inline", "board-inline-reduced"]) requireText(capture, '"' + name + '"', "Board title/inline visual capture");
+requireText(source, "node.getAnimations({ subtree: true })", "actual completion feedback animation inspection");
+for (const name of ["interruptedCreate", "completionSingleIntent", "refreshNoReplay", "remountNoReplay"]) {
+  requireText(source, name, "actual R5 interrupted interaction or completion replay check");
+  requireText(validator, '"' + name + '"', "R5 rendered regression admission");
+}

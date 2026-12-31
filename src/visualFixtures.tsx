@@ -615,9 +615,12 @@ function InlineBoardInteractionSurface() {
   const [createIntents, setCreateIntents] = useState(0);
   const [completionPending, setCompletionPending] = useState(false);
   const [completed, setCompleted] = useState(false);
+  const [completionIntents, setCompletionIntents] = useState(0);
+  const [completionProjection, setCompletionProjection] = useState(0);
   return <section className="board-inline-fixture" data-inline-fixture="true"
     data-title-intents={titleIntents} data-create-intents={createIntents}
-    data-title-draft={draft} data-create-draft={createTitle}>
+    data-title-draft={draft} data-create-draft={createTitle}
+    data-completion-intents={completionIntents} data-completion-projection={completionProjection}>
     <h1 className="type-section-title">Inline task controls</h1>
     <div className="board-inline-fixture__grid">
       <div data-inline-part="title">
@@ -642,12 +645,13 @@ function InlineBoardInteractionSurface() {
       </div>
       <div data-inline-part="completion">
         <p className="type-metadata">Authoritative completion projection</p>
-        <TaskCard task={{ ...listBoardFixtureSnapshot.backlog.tasks[0],
-          completedAt: completed ? "2026-09-08T09:00:00Z" : null }} aggregateView={false}
+        <TaskCard key={completionProjection >= 3 ? "restored" : "current"}
+          task={{ ...listBoardFixtureSnapshot.backlog.tasks[0],
+            completedAt: completed ? "2026-09-08T09:00:00Z" : null }} aggregateView={false}
           historyEnabled={false} interactionDisabled={completionPending}
-          onComplete={() => setCompletionPending(true)} />
+          onComplete={() => { setCompletionIntents(n => n + 1); setCompletionPending(true); }} />
         <button type="button" className="board-inline-fixture__control" data-fixture-project-completion
-          onClick={() => { setCompleted(true); setCompletionPending(false); }}>Supply committed projection</button>
+          onClick={() => { setCompleted(true); setCompletionPending(false); setCompletionProjection(n => n + 1); }}>Supply committed projection</button>
       </div>
     </div>
   </section>;
@@ -895,6 +899,17 @@ function inlineBoardGeometry() {
   createInput.focus();
   escape(createInput);
   const createCancelled = !el('[data-board-task-create="editor"]');
+  // Reopen/cancel immediately, before the entry animation could finish.
+  let interruptedCreate = true;
+  for (let i = 0; i < 3; i++) {
+    click(el("[data-fixture-create]"));
+    const freshInput = el<HTMLInputElement>('[data-task-create-title="true"]');
+    interruptedCreate = interruptedCreate && document.activeElement === freshInput && freshInput.value === "";
+    setText(freshInput, "Discard interrupted draft");
+    escape(freshInput);
+    interruptedCreate = interruptedCreate && !el('[data-board-task-create="editor"]');
+  }
+  interruptedCreate = interruptedCreate && host.dataset.createIntents === "1";
   click(el("[data-fixture-create]"));
   setText(el<HTMLInputElement>('[data-task-create-title="true"]'), "Prepare next review");
   const complete = el<HTMLButtonElement>('[data-inline-part="completion"] [data-task-completion-control="complete"]');
@@ -902,6 +917,9 @@ function inlineBoardGeometry() {
   const pendingCard = el('[data-inline-part="completion"] .list-board-task');
   const notOptimistic = complete.disabled && pendingCard.dataset.completed === "false"
     && !pendingCard.querySelector(".list-board-task__completion-mark svg");
+  click(complete);
+  const completionSingleIntent = host.dataset.completionIntents === "1"
+    && pendingCard.dataset.completed === "false";
   click(el("[data-fixture-project-completion]"));
   const mark = el('[data-inline-part="completion"] .list-board-task__completion-mark');
   const reference = document.createElement("span");
@@ -909,11 +927,35 @@ function inlineBoardGeometry() {
   document.body.append(reference);
   const committed = pendingCard.dataset.completed === "true" && !!mark.querySelector("svg")
     && getComputedStyle(mark).backgroundColor === getComputedStyle(reference).backgroundColor;
+  // A refresh supplies a new task object with the same authoritative completedAt.
+  // A remount models returning to an already-completed task, not a new completion.
+  // Only inspect feedback animations on the completion mark, not unrelated hover.
+  const settled = (node: HTMLElement) => {
+    void getComputedStyle(node).animationName;
+    return node.getAnimations({ subtree: true }).every(a => a.playState === "finished" || a.playState === "idle");
+  };
+  // Allow the initial committed feedback to finish; never finish a replay.
+  for (const active of mark.getAnimations({ subtree: true })) {
+    const endTime = active.effect?.getComputedTiming().endTime;
+    if (typeof endTime === "number" && Number.isFinite(endTime) && active.playState !== "finished") active.finish();
+  }
+  const initialSettled = settled(mark);
+  click(el("[data-fixture-project-completion]"));
+  const refreshedMark = el('[data-inline-part="completion"] .list-board-task__completion-mark');
+  const refreshNoReplay = initialSettled && host.dataset.completionProjection === "2" && refreshedMark === mark
+    && !!refreshedMark.querySelector("svg") && settled(refreshedMark)
+    && getComputedStyle(refreshedMark).backgroundColor === getComputedStyle(reference).backgroundColor;
+  click(el("[data-fixture-project-completion]"));
+  const restoredMark = el('[data-inline-part="completion"] .list-board-task__completion-mark');
+  const remountNoReplay = host.dataset.completionProjection === "3" && restoredMark !== refreshedMark
+    && !!restoredMark.querySelector("svg") && settled(restoredMark)
+    && getComputedStyle(restoredMark).backgroundColor === getComputedStyle(reference).backgroundColor
+    && host.dataset.completionIntents === "1" && !el('[data-inline-part="completion"] [data-task-completion-control="complete"]');
   reference.remove();
   // Leave the actual create form and committed card in the final capture.
   return { titleFocused, titleDraft, compositionPreserved, titleLocked, titlePendingGuard, titleRestored, titleIntent,
     noFocusSteal, createFocused, blankGuard, createDraft, createLocked, createPendingGuard, createIntent, createCancelled,
-    notOptimistic, committed, animation };
+    interruptedCreate, notOptimistic, completionSingleIntent, committed, refreshNoReplay, remountNoReplay, animation };
 }
 
 function boardReadGeometry() {
