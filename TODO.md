@@ -829,7 +829,7 @@ Do **not** analyze/fix findings opportunistically while the capture campaign is 
 
 ### User-directed visual revision
 
-- [ ] Complete [R1–R6](docs/m11-windows/VISUAL-REFINEMENT.md); R1 source implemented, R2–R5 partial in parallel (CI 52878818777 fast-source 122/122, visual 26/27 sole validator syntax failure; corrected and added fast Node syntax check; verified eight integrated planning screenshots and 14 affected DOM contracts, Board read-state and reduced filter fixtures added, exact-head CI pending; remaining typography/local feedback/motion review and acceptance outstanding), R6 pending, revised verification 0/6. Do not repeat unaffected functional audits. No physical launch of the historical artifact.
+- [ ] Complete [R1–R6](docs/m11-windows/VISUAL-REFINEMENT.md); R1 source and scoped automated checkpoint verified on f11a8eb; R2–R5 partial (CI 52882384412 fast-source 122/122, visual 27/27 PASS; verified Board read/motion and R1 artifacts; adaptive Calendar initial scroll and Main type-role/glyph measurements added, new CI pending; remaining long-title/inline, navigation and local motion acceptance gaps outstanding), R6 pending, scoped automated acceptance 1/6. Do not repeat unaffected functional audits. No physical launch of the historical artifact.
 
 ### M11 shared requirements across the five stages
 

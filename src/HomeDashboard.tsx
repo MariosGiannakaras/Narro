@@ -212,7 +212,7 @@ function ListCard({
           card.previewTasks.map((task, index) => (
             <div className="home-list-card__task" key={task.id}>
               <span className="home-list-card__task-ordinal type-metadata" aria-hidden="true">{index + 1}</span>
-              <span className="home-list-card__task-title">{task.title}</span>
+              <span className="home-list-card__task-title type-task-title">{task.title}</span>
               {task.estSeconds ? (
                 <span className="home-list-card__task-est type-metadata">
                   {formatEstimate(task.estSeconds)}

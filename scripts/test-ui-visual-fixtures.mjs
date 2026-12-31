@@ -119,3 +119,8 @@ requireText(source, "const filteredEmpty =", "actual zero-match distinction");
 requireText(source, "const rapidToggle =", "repeated real filter disclosure retains selection");
 requireText(validator, "reduced motion contract differs", "computed reduced-motion and displacement acceptance");
 for (const name of ["board-empty", "board-loading", "board-error", "board-filters-reduced"]) requireText(capture, '"' + name + '"', "Board read or motion capture");
+
+requireText(source, "function mainTypeGeometry()", "computed Main navigation and task typography, Greek/Latin glyph widths");
+requireText(source, "initialBlockVisible", "actual first working block visible after initial Calendar scroll");
+requireText(validator, '"initialBlockVisible"', "Calendar working block admission");
+requireText(validator, "Main task/nav typography or glyph metrics differs", "actual type role validation");

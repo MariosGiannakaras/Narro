@@ -853,6 +853,13 @@ function calendarGeometry() {
   const main = mainElement.getBoundingClientRect();
   const viewport = scroll.getBoundingClientRect();
   const savedTop = scroll.scrollTop;
+  const firstBlock = scroll.querySelector<HTMLElement>('[data-calendar-block="visual-block-review"]')!;
+  const stickyHeader = firstBlock.closest(".calendar-day")!.querySelector<HTMLElement>(".calendar-day-top")!;
+  const headerBottom = stickyHeader.getBoundingClientRect().bottom;
+  const blockRect = firstBlock.getBoundingClientRect();
+  const visibleBlockHeight = Math.max(0, Math.min(blockRect.bottom, viewport.bottom) - Math.max(blockRect.top, headerBottom, viewport.top));
+  const availableTimeline = Math.max(0, viewport.bottom - Math.max(headerBottom, viewport.top));
+  const initialBlockVisible = availableTimeline > 0 && visibleBlockHeight >= Math.min(24, availableTimeline / 2);
   scroll.scrollTop = scroll.scrollHeight;
   const scrollEndReachable = scroll.scrollTop > 0 && scroll.scrollHeight - scroll.clientHeight - scroll.scrollTop <= 2;
   scroll.scrollTop = savedTop;
@@ -861,7 +868,8 @@ function calendarGeometry() {
     width: Math.round(block.getBoundingClientRect().width),
   }));
   const counts = root.querySelectorAll("[data-calendar-day]").length;
-  return { initial, next, today, month, day, week, actualVisible, actualHidden, habit, createOpen, escapeRestored, planningTab, planningSwitch, scrollEndReachable,
+  return { initial, next, today, month, day, week, actualVisible, actualHidden, habit, createOpen, escapeRestored, planningTab, planningSwitch, scrollEndReachable, initialBlockVisible,
+    visibleBlockHeight: Math.round(visibleBlockHeight), availableTimeline: Math.round(availableTimeline),
     primary: semanticPrimary(primary), blocks, counts,
     finalMode: mode(), scrollWidth: scroll.scrollWidth, clientWidth: scroll.clientWidth,
     internalScroll: scroll.scrollHeight > scroll.clientHeight && (initialMode === "Day" || scroll.scrollWidth > scroll.clientWidth),
@@ -1103,6 +1111,30 @@ function readLayoutViewport() {
   };
 }
 
+function mainTypeGeometry() {
+  const probe = document.createElement("span");
+  probe.className = "type-task-title";
+  probe.style.cssText = "position:absolute;visibility:hidden;white-space:nowrap";
+  document.body.append(probe);
+  const expected = getComputedStyle(probe);
+  const expectedSize = expected.fontSize, expectedWeight = expected.fontWeight, expectedLine = expected.lineHeight;
+  const labels = Array.from(document.querySelectorAll<HTMLElement>(".app-shell__nav-button:not(.app-shell__nav-button--create), .home-list-card__task-title"));
+  const consistent = labels.every(label => {
+    const style = getComputedStyle(label);
+    return style.fontSize === expectedSize && style.fontWeight === expectedWeight && style.lineHeight === expectedLine;
+  });
+  const canvas = document.createElement("canvas");
+  const ctx = canvas.getContext("2d")!;
+  const samples = ["Prepare project review", "Προετοιμασία παρουσίασης", "0123456789"];
+  ctx.font = expectedWeight + " " + expectedSize + " " + getComputedStyle(document.body).fontFamily;
+  const configured = samples.map(sample => Math.round(ctx.measureText(sample).width * 100) / 100);
+  ctx.font = expectedWeight + " " + expectedSize + " system-ui, sans-serif";
+  const system = samples.map(sample => Math.round(ctx.measureText(sample).width * 100) / 100);
+  probe.remove();
+  return { consistent, labels: labels.length, size: expectedSize, weight: expectedWeight, lineHeight: expectedLine,
+    configured, system };
+}
+
 const shellContract = () => ({
   shell: readVisualNode(".app-shell", ["width", "height", "backgroundColor"]),
   sidebar: readVisualNode(".app-shell__sidebar", ["width", "height", "backgroundColor"]),
@@ -1270,6 +1302,7 @@ const visualContract = fixture === "app-shell"
         listCard: readVisualNode('[data-home-card="list"]', ["width", "height", "backgroundColor", "borderRadius"]),
         taskPreviewRow: readVisualNode('[data-home-card="all-lists"] .home-list-card__task', ["width", "height", "backgroundColor", "borderRadius"]),
         taskPreviewOrdinal: readVisualNode('[data-home-card="all-lists"] .home-list-card__task-ordinal', ["color"]),
+        mainType: mainTypeGeometry(),
       }
     : fixture === "list-card-states"
       ? {

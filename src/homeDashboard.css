@@ -123,6 +123,7 @@
   color: var(--color-text-primary);
   font-size: var(--font-size-section-title);
   font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-section-title);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -214,6 +215,7 @@
 
 .home-list-card__task-title {
   min-width: 0;
+  color: var(--color-text-primary);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

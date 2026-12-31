@@ -32,6 +32,15 @@ export function minuteOfDay(time: string) {
   return Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
 }
 
+// Preserve up to one hour of context when there is room. In a short
+// scrollport the sticky day header must not leave the working-start slot
+// below the fold. This is presentation only, never a drop coordinate.
+export function initialCalendarScrollTop(start: string, viewportHeight: number, headerHeight: number) {
+  const available = Math.max(0, viewportHeight - headerHeight);
+  const leadMinutes = Math.min(60, Math.floor(available / (3 * minuteHeight)));
+  return Math.max(0, (minuteOfDay(start) - leadMinutes) * minuteHeight);
+}
+
 // Coordinates use elapsed time. The two copies of a repeated hour have
 // distinct positions and offsets. Missing hours have no drop surface.
 export function calendarClock(timeZone: string) {

@@ -1,7 +1,7 @@
 import { useLayoutEffect, type CSSProperties, type MouseEvent } from "react";
 import type { CalendarBlock } from "./calendarApi";
 import type { CalendarOverlay } from "./calendarOverlays";
-import { calendarClock, durationLabel, layoutDay, minuteHeight, minuteMs, minuteOfDay, snapInstant, type CalendarMode, type DayRange } from "./calendarLayout";
+import { calendarClock, durationLabel, initialCalendarScrollTop, layoutDay, minuteHeight, minuteMs, minuteOfDay, snapInstant, type CalendarMode, type DayRange } from "./calendarLayout";
 import type { ListBoardTask } from "./listBoardApi";
 import type { useCalendarDrag } from "./useCalendarDrag";
 import { formatVisibleTime } from "./dateTimeFormat";
@@ -37,8 +37,10 @@ export function CalendarGrid({ clock, ranges, mode, cursor, now, tasks, blocks, 
   const today = clock.local(now).day;
   const capacity = hours ? minuteOfDay(hours.to) - minuteOfDay(hours.from) : 480;
   useLayoutEffect(() => {
-    if (!drag.scroller.current || month) return;
-    drag.scroller.current.scrollTop = Math.max(0, (minuteOfDay(hours?.from ?? "08:00") - 60) * minuteHeight);
+    const scroller = drag.scroller.current;
+    if (!scroller || month) return;
+    const header = scroller.querySelector<HTMLElement>(".calendar-day-top");
+    scroller.scrollTop = initialCalendarScrollTop(hours?.from ?? "08:00", scroller.clientHeight, header?.offsetHeight ?? 0);
   }, [month, drag.scroller]);
   function dayCell(range: DayRange) {
     const { day, startMs, endMs } = range;

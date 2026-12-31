@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
-import { calendarClock, initialDuration, layoutDay, minuteHeight, minuteMs, snapInstant, viewDays } from "../src/calendarLayout.ts";
+import { calendarClock, initialCalendarScrollTop, initialDuration, layoutDay, minuteHeight, minuteMs, snapInstant, viewDays } from "../src/calendarLayout.ts";
 import { choose, choicesById, directions, estimateLoad, newPlan, protectedMove, recoverPlan, undoChoice } from "../src/matrixPlan.ts";
 import { calendarMonthDays, calendarMonthLabel, shiftCalendarMonth, validCalendarDate } from "../src/scheduleCalendar.ts";
 
@@ -31,6 +31,12 @@ assert.equal(viewDays("2026-01-01", "Month", 1, true).length, 30);
 assert.deepEqual(viewDays("2026-01-04", "Day", 1, true), ["2026-01-04"]);
 assert.equal(initialDuration(0), 30);
 assert.equal(initialDuration(20 * 60), 20);
+// Tall view retains one hour of context; short view shows working-start
+// without changing minuteHeight, drag coordinates or subsequent user scroll.
+assert.equal(initialCalendarScrollTop("08:00", 600, 96), 420 * minuteHeight);
+assert.equal(initialCalendarScrollTop("08:00", 144, 96), 471 * minuteHeight);
+assert.equal(initialCalendarScrollTop("00:00", 600, 96), 0);
+assert.equal(initialCalendarScrollTop("08:00", 80, 96), 480 * minuteHeight);
 const clock = calendarClock("Europe/Athens");
 // Execute the Calendar editor's close and layout callbacks in commit order.
 // The opener cannot receive focus while the form still disables it.
