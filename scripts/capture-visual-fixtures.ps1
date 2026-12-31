@@ -230,7 +230,9 @@ try {
             "calendar-day",
             "calendar-week",
             "matrix",
-            "matrix-review"
+            "matrix-review",
+            "routines-tasks",
+            "routines-habits"
         )
 
         foreach ($fixture in $fixtures) {

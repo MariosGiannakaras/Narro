@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import { isRetryableDevToolsPortReadError } from "./edgeCdpDevToolsPortErrors.mjs";
-import { waitForOwnedBlankPage } from "./edgeCdpPageReadiness.mjs";
+import { waitForOwnedBlankPage, readyFixtureCompletionDeadline } from "./edgeCdpPageReadiness.mjs";
 
 // These sequential DOM/focus regressions require live frame progression and
 // their actual completion marker, not the CLI virtual-time screenshot deadline.
@@ -42,7 +42,9 @@ if (integration && (fixtureUrl.searchParams.get("scenario") !== "m7-integration"
 // M7 runs the full sequential interaction corpus (~20s on the local Edge
 // preflight), including controlled native waits. Keep a hard outer bound,
 // while completion is still exclusively the fixture's actual semantic result.
-const deadline = Date.now() + (integration ? 60_000 : 25_000);
+const startedAt = Date.now();
+const deadline = startedAt + (integration ? 60_000 : 25_000);
+const timings = { startedAt, startupDeadline: deadline, connectedAt: null, navigatedAt: null, completionDeadline: null, observations: 0 };
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const viewport = options.kind === "shortcuts"
   ? { width: 1000, height: 700 }
@@ -185,6 +187,7 @@ function complete(value) {
 }
 try {
   await connect();
+  timings.connectedAt = Date.now();
   await command("Page.enable"); await command("Runtime.enable"); await command("Network.enable");
   await command("Emulation.setDeviceMetricsOverride", { ...viewport, deviceScaleFactor: 1, mobile: false });
   if (options.kind === "print") await command("Emulation.setEmulatedMedia", { media: "print" });
@@ -194,8 +197,11 @@ try {
   await command("Page.bringToFront");
   const navigation = await command("Page.navigate", { url: options.url });
   if (navigation.errorText) throw new Error(`Fixture navigation: ${navigation.errorText}`);
-  while (Date.now() < deadline) {
+  timings.navigatedAt = Date.now();
+  timings.completionDeadline = readyFixtureCompletionDeadline(options.kind, deadline, timings.navigatedAt);
+  while (Date.now() < timings.completionDeadline) {
     observed = await state();
+    timings.observations++;
     if (complete(observed)) break;
     await sleep(50);
   }
@@ -223,7 +229,7 @@ try {
     } catch (error) { failure ??= `Could not retain fixture DOM/PNG: ${error}`; }
   }
   try {
-    await fs.writeFile(options.html + ".diagnostics.json", JSON.stringify({ failure, observed, events, stderr, kind: options.kind, url: options.url }, null, 2));
+    await fs.writeFile(options.html + ".diagnostics.json", JSON.stringify({ failure, observed, events, stderr, timings, kind: options.kind, url: options.url }, null, 2));
   } catch (error) {
     failure ??= `Could not write fixture diagnostics: ${error}`;
   } finally {

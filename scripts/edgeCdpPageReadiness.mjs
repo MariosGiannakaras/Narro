@@ -17,3 +17,10 @@ export async function waitForOwnedBlankPage({ listPages, isAlive, now, sleep, de
   }
   throw new Error(`Owned blank Edge target readiness deadline${lastTransient ? `: ${lastTransient}` : ""}`);
 }
+
+/** Wide Board uses a bounded render phase after successful navigation. Startup
+ * and CDP setup must not consume the first render observation. Other fixtures
+ * retain their existing shared deadline, including the M7 semantic corpus. */
+export function readyFixtureCompletionDeadline(kind, startupDeadline, navigatedAt) {
+  return kind === "wide-board" ? navigatedAt + 25_000 : startupDeadline;
+}

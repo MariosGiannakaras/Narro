@@ -91,3 +91,11 @@ requireText(validator, "rendered Calendar", "Calendar actual contract validation
 requireText(validator, "rendered Matrix", "Matrix actual contract validation");
 requireText(read("src/useCalendarData.ts"), "if (fixture || lock.current || readError) return false;", "Calendar fixture cannot invoke native writes");
 requireText(read("src/MatrixView.tsx"), "if (fixtureSnapshot || lock.current || disabled", "Matrix fixture cannot invoke native writes");
+
+requireText(source, "function routinesGeometry()", "actual Routines tabs, search, cancellation and panel containment");
+requireText(source, "fixtureRows={routineRows}", "deterministic real Routines read-only data");
+requireText(source, "<HabitRoutinesView", "shared production Habit routines view");
+requireText(read("src/RoutinesPanel.tsx"), "if (fixtureRows || busy.current || readError) return;", "Routines fixture cannot invoke native writes");
+for (const name of ["routines-tasks", "routines-habits"]) requireText(capture, '"' + name + '"', "Routines visual fixture");
+requireText(validator, "rendered Routines", "Routines actual contract validation");
+requireText(readyCapture, "readyFixtureCompletionDeadline(options.kind, deadline, timings.navigatedAt)", "bounded wide Board render phase after navigation");

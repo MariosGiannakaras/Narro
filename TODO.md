@@ -829,7 +829,7 @@ Do **not** analyze/fix findings opportunistically while the capture campaign is 
 
 ### User-directed visual revision
 
-- [ ] Complete [R1–R6](docs/m11-windows/VISUAL-REFINEMENT.md); R1 source implemented, R2–R5 partial in parallel (CI 52860626538 exact 9c47d40 fast-source 122/122 and visual 27/27 PASS; Board filter actual screenshots reviewed, vertical clipping fixed; actual Calendar Day/Week and Matrix/Review fixtures and planning toolbar/grid refinements added, new exact-head CI pending; Routines and remaining shared typography/motion review outstanding), R6 pending, revised verification 0/6. Do not repeat unaffected functional audits. No physical launch of the historical artifact.
+- [ ] Complete [R1–R6](docs/m11-windows/VISUAL-REFINEMENT.md); R1 source implemented, R2–R5 partial in parallel (CI 52865766162 fast-source 122/122, visual 14/27; wide Board pre-observation timeout aborted subsequent generic captures; separated bounded wide render deadline and added phase diagnostics, Routines Tasks/Habits visual fixtures and appearance; exact-head CI and actual Calendar/Matrix/Routines/filter review pending; remaining typography and local feedback/reduced-motion review outstanding), R6 pending, revised verification 0/6. Do not repeat unaffected functional audits. No physical launch of the historical artifact.
 
 ### M11 shared requirements across the five stages
 

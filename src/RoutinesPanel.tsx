@@ -12,6 +12,7 @@ type Props = {
   displayTimezone: string;
   onClose: () => void;
   renderHabits: (query: string) => ReactNode;
+  fixtureRows?: TaskRoutine[];
 };
 type Filter = "All" | "Tasks" | "Habits";
 type Action = "delete" | "skip" | "pause" | "resume";
@@ -32,8 +33,8 @@ function confirmationText({ row, action }: PendingAction) {
   return "Resume this rule?";
 }
 
-export function RoutinesPanel({ displayTimezone, onClose, renderHabits }: Props) {
-  const [rows, setRows] = useState<TaskRoutine[] | null>(null);
+export function RoutinesPanel({ displayTimezone, onClose, renderHabits, fixtureRows }: Props) {
+  const [rows, setRows] = useState<TaskRoutine[] | null>(fixtureRows ?? null);
   const [filter, setFilter] = useState<Filter>("All");
   const [query, setQuery] = useState("");
   const [editId, setEditId] = useState<string | null>(null);
@@ -48,6 +49,7 @@ export function RoutinesPanel({ displayTimezone, onClose, renderHabits }: Props)
   const generation = useRef(0);
 
   const refresh = useCallback(async () => {
+    if (fixtureRows) return;
     const request = ++generation.current;
     try {
       const next = await listTaskRoutines();
@@ -61,12 +63,13 @@ export function RoutinesPanel({ displayTimezone, onClose, renderHabits }: Props)
     } catch (failure) {
       if (request === generation.current) setReadError(formatInvokeError(failure));
     }
-  }, []);
+  }, [fixtureRows]);
 
   useEffect(() => {
     let disposed = false;
     let unlisten: (() => void) | undefined;
     search.current?.focus();
+    if (fixtureRows) return;
     void refresh();
     window.addEventListener("focus", refresh);
     const whenVisible = () => { if (!document.hidden) void refresh(); };
@@ -84,7 +87,7 @@ export function RoutinesPanel({ displayTimezone, onClose, renderHabits }: Props)
       window.removeEventListener("focus", refresh);
       unlisten?.();
     };
-  }, [refresh]);
+  }, [refresh, fixtureRows]);
 
   const closeRow = () => {
     setEditId(null);
@@ -97,7 +100,7 @@ export function RoutinesPanel({ displayTimezone, onClose, renderHabits }: Props)
   };
 
   const apply = async ({ row, action }: PendingAction) => {
-    if (busy.current || readError) return;
+    if (fixtureRows || busy.current || readError) return;
     busy.current = true;
     setSaving(true);
     setError(null);
@@ -142,7 +145,7 @@ export function RoutinesPanel({ displayTimezone, onClose, renderHabits }: Props)
         </div>
         <input ref={search} type="search" aria-label="Search routines" placeholder="Search routines"
           value={query} onChange={event => { setConfirmation(null); setQuery(event.target.value); }} />
-        <div role="group" aria-label="Routine type" className="routines-panel__actions">
+        <div role="group" aria-label="Routine type" className="routines-panel__actions routines-panel__tabs">
           {(["All", "Tasks", "Habits"] as const).map(item =>
             <button type="button" key={item} aria-pressed={filter === item}
               onClick={() => { setConfirmation(null); setFilter(item); }}>{item}</button>)}
@@ -151,7 +154,7 @@ export function RoutinesPanel({ displayTimezone, onClose, renderHabits }: Props)
         {error && <p role="alert">{error}</p>}
         {status && <p role="status">{status}</p>}
       </header>
-      <div hidden={filter === "Habits"}>
+      <div className="routines-panel__tasks" hidden={filter === "Habits"}>
         {rows === null && !readError && <p role="status">Loading routines…</p>}
         {rows && !matches.size && <p className="type-metadata">{query.trim() ? "No matching tasks." : "Use Repeat on a task to create a routine."}</p>}
         {rows?.map(row => {
@@ -160,7 +163,7 @@ export function RoutinesPanel({ displayTimezone, onClose, renderHabits }: Props)
           if (!matches.has(rule.id) && !editing) return null;
           const confirming = confirmation?.row.recurrence.id === rule.id ? confirmation : null;
           const actionButton = (action: Action, label: string) =>
-            <button type="button" disabled={controlsDisabled} onClick={event => {
+            <button type="button" data-destructive={action === "delete" || undefined} disabled={controlsDisabled || (!!fixtureRows && action === "resume")} onClick={event => {
               opener.current = event.currentTarget;
               setError(null);
               setStatus("");
@@ -169,16 +172,16 @@ export function RoutinesPanel({ displayTimezone, onClose, renderHabits }: Props)
               else setConfirmation(intent);
             }}>{label}</button>;
           return (
-            <article key={rule.id} className="routines-panel__row" aria-label={row.title}>
+            <article key={rule.id} className="routines-panel__row" aria-label={row.title} data-routine-paused={!rule.isActive || undefined}>
               <strong>{row.title}</strong>
               <p className="type-metadata">{row.listTitle}</p>
               <p className="type-metadata">{routineFrequency(rule)}
                 {rule.endLocalDate && " · through " + recurrenceDateLabel(rule.endLocalDate)}
                 {rule.maxOccurrences != null && ` · ${rule.maxOccurrences} occurrence${rule.maxOccurrences === 1 ? "" : "s"}`}
               </p>
-              <p className="type-metadata">{nextLabel(row)}</p>
+              <p className="type-metadata routines-panel__next">{nextLabel(row)}</p>
               <div className="routines-panel__actions">
-                <button type="button" disabled={controlsDisabled || Boolean(editId && !editing)} aria-expanded={editing} onClick={event => {
+                <button type="button" disabled={!!fixtureRows || controlsDisabled || Boolean(editId && !editing)} aria-expanded={editing} onClick={event => {
                   if (editing) { closeRow(); return; }
                   opener.current = event.currentTarget;
                   setConfirmation(null);
@@ -192,11 +195,11 @@ export function RoutinesPanel({ displayTimezone, onClose, renderHabits }: Props)
                   {actionButton("delete", "Delete")}
                 </>}
               </div>
-              {confirming && <div role="group" aria-label="Confirm routine change">
+              {confirming && <div className="routines-panel__confirmation" role="group" aria-label="Confirm routine change">
                 <p>{confirmationText(confirming)}</p>
                 <div className="routines-panel__actions">
                   <button type="button" autoFocus disabled={saving} onClick={closeRow}>Cancel</button>
-                  <button type="button" disabled={controlsDisabled} onClick={() => void apply(confirming)}>Confirm</button>
+                  <button type="button" className="routines-panel__confirm" data-destructive={confirming.action === "delete" || undefined} disabled={!!fixtureRows || controlsDisabled} onClick={() => void apply(confirming)}>Confirm</button>
                 </div>
               </div>}
               {editing && <TaskScheduleDialog presentation="inline" routineRuleId={rule.id}
@@ -210,7 +213,7 @@ export function RoutinesPanel({ displayTimezone, onClose, renderHabits }: Props)
           );
         })}
       </div>
-      <div hidden={filter === "Tasks"}>{renderHabits(query.trim())}</div>
+      <div className="routines-panel__habits" hidden={filter === "Tasks"}>{renderHabits(query.trim())}</div>
     </aside>
   );
 }

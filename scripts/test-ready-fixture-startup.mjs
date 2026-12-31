@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { waitForOwnedBlankPage } from "./edgeCdpPageReadiness.mjs";
+import { waitForOwnedBlankPage, readyFixtureCompletionDeadline } from "./edgeCdpPageReadiness.mjs";
 
 const target = { type: "page", url: "about:blank", webSocketDebuggerUrl: "ws://127.0.0.1:1/owned" };
 function environment(listPages, isAlive = () => true) {
@@ -43,3 +43,12 @@ assert.equal(isPreMountBufferFailure({ ...transient, failure: "M7 integration as
 assert.equal(isPreMountBufferFailure({ ...transient, kind: "wide-board" }, url), false);
 assert.equal(isPreMountBufferFailure(null, url), false);
 console.log("M7 pre-mount buffer retry classification and semantic fail-closed boundaries: PASS.");
+
+// CI 52865766162: the owned target reached navigation but the shared budget
+// expired with zero observations. Keep both startup and completion bounded.
+assert.equal(readyFixtureCompletionDeadline("wide-board", 25_000, 26_000), 51_000);
+assert.equal(readyFixtureCompletionDeadline("wide-board", 25_000, 5_000), 30_000);
+for (const kind of ["m7-integration", "preferences", "shortcuts", "print", "floating-lifecycle"]) {
+  assert.equal(readyFixtureCompletionDeadline(kind, 25_000, 26_000), 25_000);
+}
+console.log("Wide Board bounded post-navigation observation budget: PASS.");

@@ -8,7 +8,9 @@ import { ListBoard } from "./ListBoard";
 import type { ListBoardSnapshot, ListBoardTask } from "./listBoardApi";
 import { ListEditorModal } from "./ListEditorModal";
 import { TaskCard, type TaskCardFixtureState } from "./TaskCard";
-import { TodayHabitsView } from "./Habits";
+import { TodayHabitsView, HabitRoutinesView } from "./Habits";
+import { RoutinesPanel } from "./RoutinesPanel";
+import type { TaskRoutine, BoardRecurrenceRule } from "./taskScheduleApi";
 import { CalendarView, type CalendarCapacity } from "./CalendarView";
 import { MatrixView } from "./MatrixView";
 import { boardInventory } from "./boardFilters";
@@ -37,6 +39,8 @@ const fixture = requestedFixture === "app-shell"
   || requestedFixture === "calendar-week"
   || requestedFixture === "matrix"
   || requestedFixture === "matrix-review"
+  || requestedFixture === "routines-tasks"
+  || requestedFixture === "routines-habits"
   ? requestedFixture
   : "foundation";
 const wideBoard = fixture === "list-board-wide";
@@ -541,6 +545,40 @@ function MatrixPlanningFixture() {
     dayMinutes={480} weekMinutes={2400} onEdit={fixtureAction} fixtureSnapshot={matrixFixtureSnapshot} />} />;
 }
 
+const routineDay = "2026-09-08";
+const routineList = planningBoard.target.id!;
+const routineBase: BoardRecurrenceRule = {
+  id: "visual-rule-weekly", intervalCount: 1, unit: "week", weekdayMask: 2,
+  monthDay: null, startsLocalDate: routineDay, localTime: "09:00", timezone: "Europe/Athens",
+  replaceExisting: false, isActive: true, updatedAt: "2026-09-08T06:00:00Z",
+};
+const routineRows: TaskRoutine[] = [
+  { taskId: planningBoard.backlog.tasks[0].id, listId: routineList, listTitle: "Work", title: "Weekly review",
+    recurrence: routineBase, nextLocalDate: routineDay },
+  { taskId: planningBoard.backlog.tasks[1].id, listId: routineList, listTitle: "Work", title: "Monthly planning",
+    recurrence: { ...routineBase, id: "visual-rule-monthly", unit: "month", monthDay: 8, weekdayMask: 0, isActive: false },
+    nextLocalDate: null },
+];
+const routineHabits = {
+  today: routineDay, lists: [{ id: routineList, title: "Work" }], periods: [],
+  habits: [
+    { id: "routine-read", listId: routineList, version: 1, paused: false, next: routineDay,
+      config: { ...newHabit(routineDay), name: "Read a chapter", target: 1 } },
+    { id: "routine-practice", listId: routineList, version: 1, paused: true, next: routineDay,
+      config: { ...newHabit(routineDay), name: "Practice", unit: "seconds" as const, target: 600, timer: true } },
+  ],
+};
+
+function RoutinesPlanningFixture() {
+  const [open, setOpen] = useState(true);
+  return <AppShell fixtureMode homeContent={<section className="routines-visual-fixture" data-routines-visual-fixture="true">
+    {!open ? <button type="button" onClick={() => setOpen(true)}>Open routines</button> :
+      <RoutinesPanel displayTimezone={planningBoard.displayTimezone} fixtureRows={routineRows} onClose={() => setOpen(false)}
+        renderHabits={query => <HabitRoutinesView listId={null} query={query} data={routineHabits} busy={false}
+          change={async () => false} />} />}
+  </section>} />;
+}
+
 function VisualFixtureSurface() {
   if (fixture === "app-shell") {
     return <AppShell fixtureMode homeContent={<ShellPlaceholderFixture />} />;
@@ -584,6 +622,7 @@ function VisualFixtureSurface() {
   if (fixture === "board-filters") return <ListBoardFixture aggregate={false} showFilters />;
   if (fixture === "calendar-day" || fixture === "calendar-week") return <CalendarPlanningFixture mode={fixture === "calendar-day" ? "Day" : "Week"} />;
   if (fixture === "matrix" || fixture === "matrix-review") return <MatrixPlanningFixture />;
+  if (fixture === "routines-tasks" || fixture === "routines-habits") return <RoutinesPlanningFixture />;
   return <FoundationFixtureSurface />;
 }
 
@@ -778,6 +817,69 @@ function matrixGeometry() {
     gridContained: fixture === "matrix-review" || grid().scrollWidth <= grid().clientWidth + 1,
     contained: rect.left >= main.left - 1 && rect.right <= main.right + 1 && rect.width > 0,
     cardCount: root.querySelectorAll(".matrix-card").length };
+}
+
+function routinesGeometry() {
+  const host = document.querySelector<HTMLElement>(".routines-visual-fixture")!;
+  const panel = () => host.querySelector<HTMLElement>(".routines-panel")!;
+  const button = (label: string, scope: ParentNode = panel()) =>
+    Array.from(scope.querySelectorAll<HTMLButtonElement>("button")).find(el => el.textContent === label)!;
+  const click = (element: HTMLElement) => flushSync(() => element.click());
+  const tab = (label: string) => button(label, panel().querySelector(".routines-panel__tabs")!);
+  const tasks = () => panel().querySelector<HTMLElement>(".routines-panel__tasks")!;
+  const habits = () => panel().querySelector<HTMLElement>(".routines-panel__habits")!;
+  const search = panel().querySelector<HTMLInputElement>('[aria-label="Search routines"]')!;
+  const setQuery = (value: string) => flushSync(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(search, value);
+    search.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  const all = !tasks().hidden && !habits().hidden && tasks().querySelectorAll(".routines-panel__row").length === 2
+    && habits().querySelectorAll("[data-habit-rule]").length === 2;
+  click(tab("Tasks"));
+  const tasksOnly = !tasks().hidden && habits().hidden && tab("Tasks").getAttribute("aria-pressed") === "true";
+  setQuery("weekly");
+  const taskSearch = tasks().querySelectorAll(".routines-panel__row").length === 1
+    && tasks().querySelector("article")?.getAttribute("aria-label") === "Weekly review";
+  setQuery("");
+  const paused = tasks().querySelector('[data-routine-paused="true"] .routines-panel__next')?.textContent === "Paused";
+  const active = tasks().querySelector<HTMLElement>('article[aria-label="Weekly review"]')!;
+  click(button("Pause", active));
+  const confirmation = active.querySelector<HTMLElement>('[aria-label="Confirm routine change"]');
+  const confirmOpen = !!confirmation && confirmation.textContent?.includes("Outstanding tasks stay.") === true;
+  click(button("Cancel", confirmation!));
+  const cancel = !active.querySelector('[aria-label="Confirm routine change"]');
+  click(tab("Habits"));
+  const habitsOnly = tasks().hidden && !habits().hidden && tab("Habits").getAttribute("aria-pressed") === "true";
+  setQuery("practice");
+  const habitSearch = habits().querySelectorAll("[data-habit-rule]").length === 1
+    && habits().querySelector('[data-habit-paused="true"]')?.textContent?.includes("Practice") === true;
+  setQuery("");
+  const create = button("+ New habit", habits());
+  const createPrimary = semanticPrimary(create);
+  click(create);
+  const editor = habits().querySelector<HTMLFormElement>("form.habit-editor")!;
+  const editorOpen = !!editor && editor.querySelector('input[maxlength="200"]') === document.activeElement;
+  flushSync(() => editor.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })));
+  const editorCancel = !habits().querySelector("form.habit-editor");
+  // Exercise the real panel close handler, then remount the read-only view.
+  const close = panel().querySelector<HTMLButtonElement>('[aria-label="Close routines"]')!;
+  click(close);
+  const closed = !host.querySelector(".routines-panel");
+  click(button("Open routines", host));
+  click(tab(fixture === "routines-tasks" ? "Tasks" : "Habits"));
+  const visibleRoot = fixture === "routines-tasks" ? tasks() : habits();
+  const card = visibleRoot.querySelector<HTMLElement>(fixture === "routines-tasks" ? ".routines-panel__row" : ".habit-rule")!;
+  const reference = document.createElement("span");
+  reference.style.cssText = "position:absolute;visibility:hidden;background:var(--workspace-card)";
+  document.body.append(reference);
+  const cardSurface = getComputedStyle(card).backgroundColor === getComputedStyle(reference).backgroundColor;
+  reference.remove();
+  const rect = panel().getBoundingClientRect();
+  const bounds = host.closest("main")!.getBoundingClientRect();
+  return { all, tasksOnly, taskSearch, paused, confirmOpen, cancel, habitsOnly, habitSearch, createPrimary, editorOpen, editorCancel, closed, cardSurface,
+    contained: rect.left >= bounds.left - 1 && rect.right <= bounds.right + 1 && rect.top >= bounds.top - 1
+      && rect.bottom <= bounds.bottom + 1 && panel().scrollWidth <= panel().clientWidth + 1,
+    finalTab: panel().querySelector('.routines-panel__tabs [aria-pressed="true"]')?.textContent };
 }
 
 function habitsGeometry() {
@@ -1115,7 +1217,9 @@ const visualContract = fixture === "app-shell"
                   parentCard: readVisualNode('[data-task-recurring-menu-fixture="true"] .list-board-task', ["width", "height", "borderRadius"]),
                   menu: readVisualNode('[data-task-recurring-menu-fixture="true"] .overlay-menu[data-open="true"]', ["width", "height", "borderRadius"]),
                 }
-              : fixture === "calendar-day" || fixture === "calendar-week" ? {
+              : fixture === "routines-tasks" || fixture === "routines-habits" ? {
+                fixture, theme, viewport: captureViewport, ...shellContract(), routines: routinesGeometry(),
+              } : fixture === "calendar-day" || fixture === "calendar-week" ? {
                 fixture, theme, viewport: captureViewport, ...shellContract(), calendar: calendarGeometry(),
               } : fixture === "matrix" || fixture === "matrix-review" ? {
                 fixture, theme, viewport: captureViewport, ...shellContract(), matrix: matrixGeometry(),

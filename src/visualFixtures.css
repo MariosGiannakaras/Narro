@@ -204,3 +204,12 @@ body.visual-fixture-body {
 }
 .habits-visual-fixture__grid > div { min-width: 0; }
 .habits-visual-fixture__grid p { margin: 0 0 var(--space-2); }
+
+.routines-visual-fixture {
+  display: flex;
+  justify-content: flex-end;
+  align-items: flex-start;
+  height: 100%;
+  min-height: 0;
+}
+.routines-visual-fixture > .routines-panel { max-height: 100%; }

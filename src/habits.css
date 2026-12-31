@@ -102,3 +102,42 @@
   min-height: 1.75rem;
   padding: 0;
 }
+
+/* Routines and editor match the main control hierarchy; Today keeps its
+   existing completion semantics and compact layout. */
+.habit-group--routines {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  padding: 0;
+}
+.habit-group--routines .habit-rule {
+  background: var(--workspace-card);
+  border: 1px solid var(--workspace-edge);
+  border-radius: var(--radius-task-card);
+  box-shadow: var(--workspace-shadow);
+  padding: var(--space-3);
+  gap: var(--space-1);
+}
+.habit-group--routines .habit-rule > strong {
+  font-size: var(--font-size-task-title);
+  font-weight: var(--font-weight-semibold);
+}
+.habit-rule__meta, .habit-rule__next { color: var(--color-text-secondary); }
+.habit-rule[data-habit-paused="true"] .habit-rule__next { font-weight: var(--font-weight-semibold); }
+.habit-group--routines .habit-row { margin-block-start: var(--space-1); }
+.habit-group--routines .habit-routines__create,
+.habit-group--routines .habit-routines__create:hover:not(:disabled) {
+  color: var(--color-accent-on-solid);
+  background: var(--color-accent-solid);
+  border-color: var(--color-accent-solid);
+  min-height: 2rem;
+}
+.habit-group--routines .habit-editor fieldset {
+  background: var(--workspace-card);
+  border-color: var(--workspace-edge);
+  padding: var(--space-3);
+}
+@media (forced-colors: active) {
+  .habit-group--routines .habit-rule, .habit-group--routines .habit-editor fieldset { border-color: CanvasText; }
+}

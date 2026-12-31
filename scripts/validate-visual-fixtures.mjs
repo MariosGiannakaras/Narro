@@ -436,6 +436,20 @@ for (const theme of themes) {
       `${label} final Matrix mode/area geometry differs: ${JSON.stringify(m)}`);
   }
 
+  for (const mode of ["tasks", "habits"]) {
+    const label = `routines-${mode}-${theme}`;
+    validatePng(path.join(outputDirectory, label + ".png"), label);
+    const { dom, contract } = readVisualContract(path.join(outputDirectory, label + ".html"), label);
+    invariant(contract.fixture === "routines-" + mode && dom.includes('data-routines-visual-fixture="true"'),
+      `${label} real Routines identity missing`);
+    validateShellContract(contract, label, theme);
+    for (const check of ["all", "tasksOnly", "taskSearch", "paused", "confirmOpen", "cancel", "habitsOnly",
+      "habitSearch", "createPrimary", "editorOpen", "editorCancel", "closed", "cardSurface", "contained"]) {
+      invariant(contract.routines?.[check] === true, `${label} rendered Routines ${check} failed: ${JSON.stringify(contract.routines)}`);
+    }
+    invariant(contract.routines.finalTab === (mode === "tasks" ? "Tasks" : "Habits"), `${label} final tab differs`);
+  }
+
   validateListEditorFixture(theme, "create");
   validateListEditorFixture(theme, "edit");
   validateListBoardFixture(theme, false);

@@ -70,3 +70,80 @@
   .routines-panel__header { position: static; }
   .routines-panel { scroll-padding-top: var(--space-2); }
 }
+
+/* Main workspace hierarchy; keep the existing panel scroll owner and all
+   disclosure, query, confirmation and native mutation handlers. */
+.routines-panel {
+  background: var(--workspace-lane);
+  border-color: var(--workspace-edge);
+  border-radius: var(--radius-panel);
+}
+.routines-panel__header {
+  background: var(--workspace-lane);
+}
+.routines-panel__row:not([hidden]) {
+  padding: var(--space-3);
+  margin-block-end: var(--space-2);
+  border: 1px solid var(--workspace-edge);
+  border-radius: var(--radius-task-card);
+  background: var(--workspace-card);
+  box-shadow: var(--workspace-shadow);
+}
+.routines-panel__row > strong {
+  font-size: var(--font-size-task-title);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-task-title);
+}
+.routines-panel__row[data-routine-paused="true"] .routines-panel__next {
+  font-weight: var(--font-weight-semibold);
+}
+.routines-panel__actions button, .routines-panel__header input {
+  font: inherit;
+  font-size: var(--font-size-metadata);
+  min-height: 2rem;
+  background: var(--workspace-card);
+  transition: background-color var(--motion-duration-hover-focus) var(--motion-ease-enter),
+    border-color var(--motion-duration-hover-focus) var(--motion-ease-enter),
+    color var(--motion-duration-hover-focus) var(--motion-ease-enter);
+}
+.routines-panel__actions button:enabled:hover {
+  background: var(--color-surface-interactive-hover);
+  border-color: var(--workspace-edge);
+}
+.routines-panel__tabs {
+  padding: var(--space-1);
+  border-radius: var(--radius-control);
+  background: var(--color-surface-interactive);
+}
+.routines-panel__tabs button {
+  background: transparent;
+  border-color: transparent;
+  color: var(--color-text-secondary);
+}
+.routines-panel__tabs button[aria-pressed="true"] {
+  background: var(--workspace-card);
+  border-color: transparent;
+  color: var(--color-text-primary);
+  box-shadow: var(--workspace-shadow);
+}
+.routines-panel__confirmation {
+  display: grid;
+  gap: var(--space-2);
+  border: 1px solid var(--workspace-edge);
+  border-radius: var(--radius-control);
+  padding: var(--space-2);
+  background: var(--workspace-lane);
+}
+.routines-panel__confirmation p { margin: 0; font-size: var(--font-size-metadata); }
+.routines-panel__actions button[data-destructive="true"] { color: var(--color-destructive); }
+.routines-panel__actions button[data-destructive="true"]:enabled:hover { background: var(--color-destructive-surface); }
+.routines-panel__confirm:not([data-destructive="true"]),
+.routines-panel__confirm:not([data-destructive="true"]):enabled:hover {
+  color: var(--color-accent-on-solid);
+  background: var(--color-accent-solid);
+  border-color: var(--color-accent-solid);
+}
+@media (forced-colors: active) {
+  .routines-panel, .routines-panel__row:not([hidden]) { border-color: CanvasText; }
+  .routines-panel__tabs button[aria-pressed="true"] { border-color: Highlight; }
+}

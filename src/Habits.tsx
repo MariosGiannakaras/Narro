@@ -163,6 +163,17 @@ export function HabitRoutines(props: RoutineProps) {
 
 function RoutineGroup(props: RoutineProps) {
   const { data, alert, change, busy } = useHabits(props);
+  return <HabitRoutinesView listId={props.listId} query={props.query} data={data} busy={busy} alert={alert} change={change} />;
+}
+
+export function HabitRoutinesView({ listId, query, data, busy, alert, change }: {
+  listId: string | null;
+  query: string;
+  data: Snapshot | null;
+  busy: boolean;
+  alert?: ReactNode;
+  change: (owner: Pick<Habit, "id" | "version" | "listId">, action: Action) => Promise<boolean>;
+}) {
   const [editor, setEditor] = useState<{ habit?: Habit; listId: string } | null>(null);
   const [deleting, setDeleting] = useState<Habit | null>(null);
   const trigger = useRef<HTMLButtonElement | null>(null);
@@ -174,26 +185,26 @@ function RoutineGroup(props: RoutineProps) {
   }
   if (!data) return alert || <span role="status">Loading habits…</span>;
   const filtered = data.habits.filter(h => h.id === editor?.habit?.id || h.id === deleting?.id ||
-    [h.config.name, describe(h.config), ...h.config.slots.map(s => s.label)].join(" ").toLowerCase().includes(props.query.toLowerCase()));
+    [h.config.name, describe(h.config), ...h.config.slots.map(s => s.label)].join(" ").toLowerCase().includes(query.toLowerCase()));
   const form = editor && <HabitEditor original={editor.habit} data={data} listId={editor.listId} busy={busy}
     close={close} save={async (config, listId) => {
       const owner = editor.habit ?? { id: "", version: 0, listId };
       if (await change(owner, { kind: editor.habit ? "edit" : "create", config })) close();
     }} />;
   const blocked = busy || !!editor || !!deleting;
-  return <section className="habit-group" aria-label="Habit routines">
-    <button type="button" ref={create} disabled={blocked || !data.lists.length}
+  return <section className="habit-group habit-group--routines" aria-label="Habit routines">
+    <button type="button" className="habit-routines__create" ref={create} disabled={blocked || !data.lists.length}
       onClick={e => { trigger.current = e.currentTarget; setEditor({ listId: data.lists[0].id }); }}>+ New habit</button>
     {alert}
     {!data.lists.length && <span>Create a list first.</span>}
     {!editor?.habit && form}
     {editor?.habit && !data.habits.some(h => h.id === editor.habit?.id) &&
       <><span role="alert">This habit was deleted. Your draft is still here.</span>{form}</>}
-    {filtered.map(h => <div key={h.id} className="habit-rule">
+    {filtered.map(h => <div key={h.id} className="habit-rule" data-habit-rule={h.id} data-habit-paused={h.paused || undefined}>
       <strong>{h.config.name}</strong>
-      {!props.listId && <span>{data.lists.find(l => l.id === h.listId)?.title}</span>}
-      <span>{describe(h.config)}</span>
-      <span>{h.paused ? "Paused" : "Next · " + h.next}</span>
+      {!listId && <span className="habit-rule__meta">{data.lists.find(l => l.id === h.listId)?.title}</span>}
+      <span className="habit-rule__meta">{describe(h.config)}</span>
+      <span className="habit-rule__next">{h.paused ? "Paused" : "Next · " + h.next}</span>
       <div className="habit-row">
         <button type="button" disabled={blocked}
           onClick={e => { trigger.current = e.currentTarget; setEditor({ habit: h, listId: h.listId }); }}>Edit</button>
