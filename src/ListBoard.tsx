@@ -289,7 +289,7 @@ function DropPlaceholder({ height }: { height?: number }) {
   );
 }
 
-function InlineCreateEditor({
+export function InlineCreateEditor({
   tags, onTagsChange,
   title,
   est,

@@ -231,6 +231,9 @@ try {
             "board-empty",
             "board-loading",
             "board-error",
+            "board-long-titles",
+            "board-inline",
+            "board-inline-reduced",
             "calendar-day",
             "calendar-week",
             "matrix",
@@ -252,8 +255,8 @@ try {
                 -DomPath $fixtureDom `
                 -ViewportWidth $(if ($fixture -eq 'list-board-wide') { 1920 } else { 1280 }) `
                 -ViewportHeight $(if ($fixture -eq 'list-board-wide') { 1080 } else { 720 }) `
-                -ReducedMotion:($fixture -eq 'board-filters-reduced') `
-                -NormalMotion:($fixture -eq 'board-filters') `
+                -ReducedMotion:($fixture -in @('board-filters-reduced', 'board-inline-reduced')) `
+                -NormalMotion:($fixture -in @('board-filters', 'board-inline')) `
                 -ReadyMarker 'data-visual-fixture-ready="true"'
         }
 

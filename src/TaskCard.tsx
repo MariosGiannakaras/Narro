@@ -448,7 +448,7 @@ function InlineTitleEditor({ editor, done }: { editor: TaskCardTitleEditor; done
     if (!editor.pending && editor.ready !== false && !editor.conflict && !editor.error) editor.onSubmit();
   };
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key !== "Escape") return;
+    if (event.key !== "Escape" || event.defaultPrevented || event.nativeEvent.isComposing) return;
     event.preventDefault();
     if (!editor.pending) editor.onCancel();
   };
@@ -720,6 +720,18 @@ export function TaskCard({
   interactionDisabled = false,
 }: TaskCardProps) {
   const state = fixtureState ?? derivedState(task);
+  const titleOpenRef = useRef<HTMLButtonElement>(null);
+  const titleWasEditing = useRef(false);
+  const titleEditing = Boolean(titleEditor);
+  useLayoutEffect(() => {
+    const dismissed = titleWasEditing.current && !titleEditing;
+    titleWasEditing.current = titleEditing;
+    // The form's focused control may disappear after asynchronous discard or
+    // save. Do not steal focus if the user moved elsewhere while it was pending.
+    if (dismissed && document.activeElement === document.body) {
+      titleOpenRef.current?.focus({ preventScroll: true });
+    }
+  }, [titleEditing]);
   const scheduled = scheduleLabel(task);
   const deadlineLabel = formatDeadline(task.deadline);
   const datesLabel = deadlineLabel
@@ -843,6 +855,7 @@ export function TaskCard({
               {onTitleEdit ? (
                 <button
                   type="button"
+                  ref={titleOpenRef}
                   className="list-board-task__title list-board-task__title-button"
                   title={task.title}
                   aria-label={`Edit task title: ${task.title}`}

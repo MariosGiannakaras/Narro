@@ -124,3 +124,11 @@ requireText(source, "function mainTypeGeometry()", "computed Main navigation and
 requireText(source, "initialBlockVisible", "actual first working block visible after initial Calendar scroll");
 requireText(validator, '"initialBlockVisible"', "Calendar working block admission");
 requireText(validator, "Main task/nav typography or glyph metrics differs", "actual type role validation");
+
+requireText(source, "function longBoardGeometry()", "actual bilingual and long-token Board title containment");
+requireText(source, "function inlineBoardGeometry()", "real controlled inline forms and committed state checks");
+requireText(source, "<InlineCreateEditor", "shared production create form");
+requireText(read("src/TaskCard.tsx"), "dismissed && document.activeElement === document.body", "local title focus restoration only when focus was lost");
+requireText(validator, "real inline control", "actual title/create/commit interaction admission");
+requireText(validator, "bilingual/long-token title geometry differs", "full accessible title and two-line containment");
+for (const name of ["board-long-titles", "board-inline", "board-inline-reduced"]) requireText(capture, '"' + name + '"', "Board title/inline visual capture");

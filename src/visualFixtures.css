@@ -213,3 +213,11 @@ body.visual-fixture-body {
   min-height: 0;
 }
 .routines-visual-fixture > .routines-panel { max-height: 100%; }
+
+/* Evidence-only host: real controls, no native writes or layout override
+   on the TaskCard itself. Keep both editors in ordinary Main columns. */
+.board-inline-fixture h1 { margin: 0 0 var(--space-3); text-align: left; }
+.board-inline-fixture__grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); align-items: start; }
+.board-inline-fixture__grid > div { min-width: 0; display: grid; gap: var(--space-2); }
+.board-inline-fixture__grid p { margin: 0; color: var(--color-text-secondary); }
+.board-inline-fixture__control { font-size: var(--font-size-metadata); justify-self: start; }

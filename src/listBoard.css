@@ -1953,3 +1953,18 @@
   .app-shell .list-board--message,
   .app-shell .list-board-lane__empty[data-board-empty="filtered"] { border-color: CanvasText; }
 }
+
+/* Pending task titles may use a second line rather than losing all useful
+   context in a narrow lane. Keep Done compact and the full title accessible
+   through the existing title/accessible-name attributes. Never animate the
+   title or its reserved action rail; drag uses the actual measured card. */
+.app-shell .list-board__lanes .list-board-lane:not([data-board-lane="Done"]) .list-board-task__title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.app-shell .list-board-task__title-input {
+  background: var(--board-card-surface);
+}

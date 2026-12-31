@@ -442,6 +442,35 @@ for (const theme of themes) {
     }
   }
 
+  const longLabel = `board-long-titles-${theme}`;
+  validatePng(path.join(outputDirectory, longLabel + ".png"), longLabel);
+  const { contract: longBoard } = readVisualContract(path.join(outputDirectory, longLabel + ".html"), longLabel);
+  invariant(longBoard.fixture === "board-long-titles", `${longLabel} identity differs`);
+  validateShellContract(longBoard, longLabel, theme);
+  const l = longBoard.longBoard;
+  invariant(l?.titles?.length === 3 && l.titles.every(title => title.fullTitle && title.width > 0 && title.height > 0
+    && title.twoLines && title.clamp && title.horizontal && title.contained && title.separated)
+    && l.compactDone && l.restored && l.noMissingCards, `${longLabel} bilingual/long-token title geometry differs: ${JSON.stringify(l)}`);
+
+  for (const variant of ["board-inline", "board-inline-reduced"]) {
+    const label = `${variant}-${theme}`;
+    validatePng(path.join(outputDirectory, label + ".png"), label);
+    const { contract } = readVisualContract(path.join(outputDirectory, label + ".html"), label);
+    invariant(contract.fixture === variant, `${label} identity differs`);
+    validateShellContract(contract, label, theme);
+    const c = contract.inlineBoard;
+    for (const check of ["titleFocused", "titleDraft", "compositionPreserved", "titleLocked", "titlePendingGuard",
+      "titleRestored", "titleIntent", "noFocusSteal", "createFocused", "blankGuard", "createDraft", "createLocked",
+      "createPendingGuard", "createIntent", "createCancelled", "notOptimistic", "committed"]) {
+      invariant(c?.[check] === true, `${label} real inline control ${check} failed: ${JSON.stringify(c)}`);
+    }
+    const a = c.animation;
+    invariant(variant === "board-inline-reduced"
+      ? a.reduced && a.name === "none"
+      : !a.reduced && a.name === "board-inline-enter" && a.duration === "0.18s",
+      `${label} inline motion differs: ${JSON.stringify(a)}`);
+  }
+
   for (const mode of ["day", "week"]) {
     const label = `calendar-${mode}-${theme}`;
     validatePng(path.join(outputDirectory, label + ".png"), label);

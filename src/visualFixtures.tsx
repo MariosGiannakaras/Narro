@@ -4,7 +4,8 @@ import { createRoot } from "react-dom/client";
 import "./App.css";
 import { AppShell } from "./AppShell";
 import { HomeDashboard, type HomeListCardSnapshot, type HomeSnapshot } from "./HomeDashboard";
-import { BoardReadState, ListBoard } from "./ListBoard";
+import { BoardReadState, InlineCreateEditor, ListBoard } from "./ListBoard";
+import type { Tag } from "./tagDraft";
 import type { ListBoardSnapshot, ListBoardTask } from "./listBoardApi";
 import { ListEditorModal } from "./ListEditorModal";
 import { TaskCard, type TaskCardFixtureState } from "./TaskCard";
@@ -37,6 +38,9 @@ const fixture = requestedFixture === "app-shell"
   || requestedFixture === "board-empty"
   || requestedFixture === "board-loading"
   || requestedFixture === "board-error"
+  || requestedFixture === "board-long-titles"
+  || requestedFixture === "board-inline"
+  || requestedFixture === "board-inline-reduced"
   || requestedFixture === "calendar-day"
   || requestedFixture === "calendar-week"
   || requestedFixture === "matrix"
@@ -357,8 +361,20 @@ const emptyBoardFixtureSnapshot: ListBoardSnapshot = {
   thisWeekCompletionCount: 0, doneMonthCompletionCount: 0,
 };
 
-function ListBoardFixture({ aggregate, showFilters = false, empty = false }: { aggregate: boolean; showFilters?: boolean; empty?: boolean }) {
-  const baseline = empty ? emptyBoardFixtureSnapshot : aggregate ? allListsBoardFixtureSnapshot : listBoardFixtureSnapshot;
+const longTitleGreek = "Προετοιμασία αναλυτικής παρουσίασης για την επόμενη εβδομαδιαία συνάντηση και αναθεώρηση του προγραμματισμού";
+const longTitleLatin = "Prepare the detailed quarterly presentation and review the customer feedback before the next planning session";
+const longTitleToken = "UnbrokenIdentifierForAnImportedTaskThatMustNotOverflowTheReservedActionRail";
+const longBoardFixtureSnapshot: ListBoardSnapshot = {
+  ...listBoardFixtureSnapshot,
+  today: { ...listBoardFixtureSnapshot.today, tasks: listBoardFixtureSnapshot.today.tasks.map((task, i) =>
+    ({ ...task, title: i === 0 ? longTitleGreek : longTitleLatin })) },
+  thisWeek: { ...listBoardFixtureSnapshot.thisWeek, tasks: listBoardFixtureSnapshot.thisWeek.tasks.map((task, i) =>
+    i === 0 ? { ...task, title: longTitleToken } : task) },
+  done: { ...listBoardFixtureSnapshot.done, tasks: listBoardFixtureSnapshot.done.tasks.map(task => ({ ...task, title: longTitleLatin })) },
+};
+
+function ListBoardFixture({ aggregate, showFilters = false, empty = false, longTitles = false }: { aggregate: boolean; showFilters?: boolean; empty?: boolean; longTitles?: boolean }) {
+  const baseline = empty ? emptyBoardFixtureSnapshot : longTitles ? longBoardFixtureSnapshot : aggregate ? allListsBoardFixtureSnapshot : listBoardFixtureSnapshot;
   const snapshot = showFilters ? { ...baseline, displayToday: "2026-09-08", weekStartsOn: 1 } : baseline;
   return (
     <AppShell
@@ -582,6 +598,61 @@ function RoutinesPlanningFixture() {
   </section>} />;
 }
 
+// Render the actual inline forms with isolated state, without native IPC.
+// Requests only increment local intent counters. Completion is displayed only
+// after an independently supplied read projection, never on a pending click.
+function InlineBoardInteractionSurface() {
+  const task = listBoardFixtureSnapshot.today.tasks[0];
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(task.title);
+  const [titlePending, setTitlePending] = useState(false);
+  const [titleIntents, setTitleIntents] = useState(0);
+  const [creating, setCreating] = useState(false);
+  const [createTitle, setCreateTitle] = useState("");
+  const [est, setEst] = useState("");
+  const [tags, setTags] = useState<Tag[]>([]);
+  const [createPending, setCreatePending] = useState(false);
+  const [createIntents, setCreateIntents] = useState(0);
+  const [completionPending, setCompletionPending] = useState(false);
+  const [completed, setCompleted] = useState(false);
+  return <section className="board-inline-fixture" data-inline-fixture="true"
+    data-title-intents={titleIntents} data-create-intents={createIntents}
+    data-title-draft={draft} data-create-draft={createTitle}>
+    <h1 className="type-section-title">Inline task controls</h1>
+    <div className="board-inline-fixture__grid">
+      <div data-inline-part="title">
+        <p className="type-metadata">Title editor · isolated draft</p>
+        <TaskCard task={task} aggregateView={false} historyEnabled={false}
+          onTitleEdit={() => { setDraft(task.title); setEditing(true); }}
+          titleEditor={editing ? { value: draft, pending: titlePending, ready: true,
+            onChange: setDraft, onSubmit: () => setTitleIntents(n => n + 1), onCancel: () => setEditing(false) } : undefined} />
+        <button type="button" className="board-inline-fixture__control" data-fixture-title-pending
+          onClick={() => setTitlePending(v => !v)} aria-pressed={titlePending}>Pending title request</button>
+      </div>
+      <div data-inline-part="create">
+        <p className="type-metadata">Create editor · isolated draft</p>
+        {creating ? <InlineCreateEditor tags={tags} onTagsChange={setTags} title={createTitle} est={est}
+          autoParseEstFromTitle={false} pending={createPending} resetOrdinal={0} laneTitle="Today"
+          onChange={setCreateTitle} onEstChange={setEst} onSubmit={() => setCreateIntents(n => n + 1)}
+          onCancel={() => setCreating(false)} /> :
+          <button type="button" className="list-board-lane__add-task motion-interactive"
+            data-fixture-create onClick={() => { setCreateTitle(""); setEst(""); setTags([]); setCreating(true); }}>+ Add task</button>}
+        <button type="button" className="board-inline-fixture__control" data-fixture-create-pending
+          onClick={() => setCreatePending(v => !v)} aria-pressed={createPending}>Pending create request</button>
+      </div>
+      <div data-inline-part="completion">
+        <p className="type-metadata">Authoritative completion projection</p>
+        <TaskCard task={{ ...listBoardFixtureSnapshot.backlog.tasks[0],
+          completedAt: completed ? "2026-09-08T09:00:00Z" : null }} aggregateView={false}
+          historyEnabled={false} interactionDisabled={completionPending}
+          onComplete={() => setCompletionPending(true)} />
+        <button type="button" className="board-inline-fixture__control" data-fixture-project-completion
+          onClick={() => { setCompleted(true); setCompletionPending(false); }}>Supply committed projection</button>
+      </div>
+    </div>
+  </section>;
+}
+
 function VisualFixtureSurface() {
   if (fixture === "app-shell") {
     return <AppShell fixtureMode homeContent={<ShellPlaceholderFixture />} />;
@@ -624,6 +695,8 @@ function VisualFixtureSurface() {
   if (fixture === "habits") return <HabitsFixture />;
   if (fixture === "board-filters" || fixture === "board-filters-reduced") return <ListBoardFixture aggregate={false} showFilters />;
   if (fixture === "board-empty") return <ListBoardFixture aggregate={false} empty />;
+  if (fixture === "board-long-titles") return <ListBoardFixture aggregate={false} longTitles />;
+  if (fixture === "board-inline" || fixture === "board-inline-reduced") return <AppShell fixtureMode homeContent={<InlineBoardInteractionSurface />} />;
   if (fixture === "board-loading" || fixture === "board-error") return <AppShell fixtureMode homeContent={
     <BoardReadState error={fixture === "board-error" ? "The local planning board could not be read." : null} />} />;
   if (fixture === "calendar-day" || fixture === "calendar-week") return <PlanningFixture view="calendar" mode={fixture === "calendar-day" ? "Day" : "Week"} />;
@@ -732,6 +805,115 @@ function boardFilterGeometry() {
       && rect.right <= main.right + 1 && rect.top >= main.top - 1 && rect.bottom <= main.bottom + 1
       && rect.width > 0 && rect.height > 0,
     scrollable: panel.scrollHeight > panel.clientHeight && bottomReachable };
+}
+
+function longBoardGeometry() {
+  const root = document.querySelector<HTMLElement>(".list-board")!;
+  const titles = [longTitleGreek, longTitleLatin, longTitleToken].map(value => {
+    const title = Array.from(root.querySelectorAll<HTMLElement>(".list-board-task__title"))
+      .find(node => node.textContent === value && node.closest(".list-board-lane")?.getAttribute("data-board-lane") !== "Done")!;
+    const card = title.closest<HTMLElement>(".list-board-task")!;
+    const rail = card.querySelector<HTMLElement>(".list-board-task__action-slot")!;
+    const box = title.getBoundingClientRect(), cardBox = card.getBoundingClientRect(), railBox = rail.getBoundingClientRect();
+    const css = getComputedStyle(title), lineHeight = parseFloat(css.lineHeight);
+    return { fullTitle: title.title === value, width: Math.round(box.width), height: Math.round(box.height),
+      twoLines: box.height > lineHeight + 1 && box.height <= lineHeight * 2 + 1,
+      clamp: css.webkitLineClamp === "2", horizontal: title.scrollWidth <= title.clientWidth + 1,
+      contained: box.left >= cardBox.left - 1 && box.right <= cardBox.right + 1
+        && box.top >= cardBox.top - 1 && box.bottom <= cardBox.bottom + 1,
+      separated: railBox.top >= box.bottom - 1 || railBox.left >= box.right - 1 };
+  });
+  const done = root.querySelector<HTMLElement>('[data-board-lane="Done"]')!;
+  const toggle = done.querySelector<HTMLButtonElement>(".list-board-lane__toggle")!;
+  flushSync(() => toggle.click());
+  const title = done.querySelector<HTMLElement>(".list-board-task__title")!;
+  const compactDone = title.title === longTitleLatin && getComputedStyle(title).whiteSpace === "nowrap"
+    && title.getBoundingClientRect().height <= parseFloat(getComputedStyle(title).lineHeight) + 1;
+  flushSync(() => toggle.click());
+  return { titles, compactDone, restored: done.dataset.folded === "true", noMissingCards: root.querySelectorAll(".list-board-task").length === 7 };
+}
+
+function inlineBoardGeometry() {
+  const host = document.querySelector<HTMLElement>("[data-inline-fixture]")!;
+  const el = <T extends HTMLElement = HTMLElement>(selector: string) => host.querySelector<T>(selector)!;
+  const click = (node: HTMLElement) => flushSync(() => node.click());
+  const setText = (node: HTMLInputElement, value: string) => flushSync(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(node, value);
+    node.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  const escape = (node: HTMLElement, isComposing = false) => flushSync(() => node.dispatchEvent(
+    new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true, isComposing })));
+  const submit = (form: HTMLElement) => flushSync(() => form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
+  const titleButton = () => el<HTMLButtonElement>('[data-task-title-control="open"]');
+  click(titleButton());
+  let input = el<HTMLInputElement>('[data-task-title-control="input"]');
+  const titleFocused = document.activeElement === input;
+  setText(input, longTitleGreek);
+  const titleDraft = host.dataset.titleDraft === longTitleGreek && input.value === longTitleGreek;
+  escape(input, true);
+  const compositionPreserved = !!el('[data-task-title-editor="true"]');
+  click(el("[data-fixture-title-pending]"));
+  const titleLocked = input.disabled && el<HTMLButtonElement>('[data-task-title-control="save"]').disabled
+    && el<HTMLButtonElement>('[data-task-title-control="cancel"]').disabled;
+  submit(el('[data-task-title-editor="true"]'));
+  escape(input);
+  const titlePendingGuard = host.dataset.titleIntents === "0" && !!el('[data-task-title-editor="true"]');
+  click(el("[data-fixture-title-pending]"));
+  input.focus();
+  escape(input);
+  const titleRestored = !el('[data-task-title-editor="true"]') && document.activeElement === titleButton()
+    && titleButton().textContent === listBoardFixtureSnapshot.today.tasks[0].title;
+  click(titleButton());
+  input = el<HTMLInputElement>('[data-task-title-control="input"]');
+  setText(input, longTitleLatin);
+  submit(el('[data-task-title-editor="true"]'));
+  const titleIntent = host.dataset.titleIntents === "1";
+  // A delayed dismissal must not take focus from an unrelated control.
+  const outside = el<HTMLButtonElement>("[data-fixture-title-pending]");
+  outside.focus();
+  click(el('[data-task-title-control="cancel"]'));
+  const noFocusSteal = document.activeElement === outside && !el('[data-task-title-editor="true"]');
+  click(el("[data-fixture-create]"));
+  const createInput = el<HTMLInputElement>('[data-task-create-title="true"]');
+  const createForm = el<HTMLFormElement>('[data-board-task-create="editor"]');
+  const createFocused = document.activeElement === createInput;
+  const createConfirm = el<HTMLButtonElement>(".list-board-task-create__confirm");
+  const blankGuard = createConfirm.disabled;
+  setText(createInput, "Plan the next review");
+  const createDraft = host.dataset.createDraft === "Plan the next review" && !createConfirm.disabled;
+  const motionStyle = getComputedStyle(createForm);
+  const animation = { name: motionStyle.animationName, duration: motionStyle.animationDuration,
+    reduced: window.matchMedia("(prefers-reduced-motion: reduce)").matches };
+  click(el("[data-fixture-create-pending]"));
+  const createLocked = createInput.disabled && createConfirm.disabled && el<HTMLButtonElement>('[data-task-create-cancel="true"]').disabled;
+  submit(createForm);
+  escape(createInput);
+  const createPendingGuard = host.dataset.createIntents === "0" && !!el('[data-board-task-create="editor"]');
+  click(el("[data-fixture-create-pending]"));
+  click(createConfirm);
+  const createIntent = host.dataset.createIntents === "1";
+  createInput.focus();
+  escape(createInput);
+  const createCancelled = !el('[data-board-task-create="editor"]');
+  click(el("[data-fixture-create]"));
+  setText(el<HTMLInputElement>('[data-task-create-title="true"]'), "Prepare next review");
+  const complete = el<HTMLButtonElement>('[data-inline-part="completion"] [data-task-completion-control="complete"]');
+  click(complete);
+  const pendingCard = el('[data-inline-part="completion"] .list-board-task');
+  const notOptimistic = complete.disabled && pendingCard.dataset.completed === "false"
+    && !pendingCard.querySelector(".list-board-task__completion-mark svg");
+  click(el("[data-fixture-project-completion]"));
+  const mark = el('[data-inline-part="completion"] .list-board-task__completion-mark');
+  const reference = document.createElement("span");
+  reference.style.cssText = "position:absolute;visibility:hidden;background:var(--color-completed)";
+  document.body.append(reference);
+  const committed = pendingCard.dataset.completed === "true" && !!mark.querySelector("svg")
+    && getComputedStyle(mark).backgroundColor === getComputedStyle(reference).backgroundColor;
+  reference.remove();
+  // Leave the actual create form and committed card in the final capture.
+  return { titleFocused, titleDraft, compositionPreserved, titleLocked, titlePendingGuard, titleRestored, titleIntent,
+    noFocusSteal, createFocused, blankGuard, createDraft, createLocked, createPendingGuard, createIntent, createCancelled,
+    notOptimistic, committed, animation };
 }
 
 function boardReadGeometry() {
@@ -1359,6 +1541,10 @@ const visualContract = fixture === "app-shell"
                 fixture, theme, viewport: captureViewport, ...shellContract(), calendar: calendarGeometry(),
               } : fixture === "matrix" || fixture === "matrix-review" ? {
                 fixture, theme, viewport: captureViewport, ...shellContract(), matrix: matrixGeometry(),
+              } : fixture === "board-long-titles" ? {
+                fixture, theme, viewport: captureViewport, ...shellContract(), longBoard: longBoardGeometry(),
+              } : fixture === "board-inline" || fixture === "board-inline-reduced" ? {
+                fixture, theme, viewport: captureViewport, ...shellContract(), inlineBoard: inlineBoardGeometry(),
               } : fixture === "board-empty" || fixture === "board-loading" || fixture === "board-error" ? {
                 fixture, theme, viewport: captureViewport, ...shellContract(), boardRead: boardReadGeometry(),
               } : fixture === "board-filters" || fixture === "board-filters-reduced" ? {
