@@ -11,8 +11,6 @@ import { TaskCard, type TaskCardFixtureState } from "./TaskCard";
 import { TodayHabitsView, HabitRoutinesView } from "./Habits";
 import { RoutinesPanel } from "./RoutinesPanel";
 import type { TaskRoutine, BoardRecurrenceRule } from "./taskScheduleApi";
-import { CalendarView, type CalendarCapacity } from "./CalendarView";
-import { MatrixView } from "./MatrixView";
 import { boardInventory } from "./boardFilters";
 import type { CalendarReadFixture } from "./useCalendarData";
 import type { CalendarMode } from "./calendarLayout";
@@ -527,22 +525,16 @@ const matrixFixtureSnapshot: MatrixSnapshot = {
       active: false, protectedLane: index === 4 };
   }),
 };
-const ignorePlanningWrite = async () => { throw new Error("Read-only visual fixture cannot perform native writes."); };
 const calendarFixtures = {
   Day: { ...calendarFixtureReads, now: calendarFixtureNow, mode: "Day" as const },
   Week: { ...calendarFixtureReads, now: calendarFixtureNow, mode: "Week" as const },
 };
 
-function CalendarPlanningFixture({ mode }: { mode: Extract<CalendarMode, "Day" | "Week"> }) {
-  const [capacity, setCapacity] = useState<CalendarCapacity>({ weekdays: false, working: true, from: "08:00", to: "17:00" });
-  return <AppShell fixtureMode homeContent={<CalendarView board={planningBoard} tasks={planningTasks}
-    filtersActive={false} capacity={capacity} setCapacity={setCapacity} onEdit={fixtureAction}
-    onStart={ignorePlanningWrite} onWeekStartChange={ignorePlanningWrite} fixture={calendarFixtures[mode]} />} />;
-}
-
-function MatrixPlanningFixture() {
-  return <AppShell fixtureMode homeContent={<MatrixView board={planningBoard} tasks={planningTasks}
-    dayMinutes={480} weekMinutes={2400} onEdit={fixtureAction} fixtureSnapshot={matrixFixtureSnapshot} />} />;
+function PlanningFixture({ view, mode = "Day" }: { view: "calendar" | "matrix"; mode?: Extract<CalendarMode, "Day" | "Week"> }) {
+  return <AppShell fixtureMode homeContent={<ListBoard target={{ kind: "list", id: planningBoard.target.id! }}
+    fixtureSnapshot={planningBoard} fixtureShowFilters
+    fixturePlanning={{ initialView: view, calendar: calendarFixtures[mode], matrix: matrixFixtureSnapshot,
+      capacity: { weekdays: false, working: view === "calendar", from: "08:00", to: "17:00" } }} />} />;
 }
 
 const routineDay = "2026-09-08";
@@ -620,8 +612,8 @@ function VisualFixtureSurface() {
   if (fixture === "task-recurring-menu") return <RecurringParentMenuFixture />;
   if (fixture === "habits") return <HabitsFixture />;
   if (fixture === "board-filters") return <ListBoardFixture aggregate={false} showFilters />;
-  if (fixture === "calendar-day" || fixture === "calendar-week") return <CalendarPlanningFixture mode={fixture === "calendar-day" ? "Day" : "Week"} />;
-  if (fixture === "matrix" || fixture === "matrix-review") return <MatrixPlanningFixture />;
+  if (fixture === "calendar-day" || fixture === "calendar-week") return <PlanningFixture view="calendar" mode={fixture === "calendar-day" ? "Day" : "Week"} />;
+  if (fixture === "matrix" || fixture === "matrix-review") return <PlanningFixture view="matrix" />;
   if (fixture === "routines-tasks" || fixture === "routines-habits") return <RoutinesPlanningFixture />;
   return <FoundationFixtureSurface />;
 }
@@ -723,7 +715,26 @@ function semanticPrimary(button: HTMLButtonElement) {
   return matches;
 }
 
+function planningSwitchGeometry(finalView: "calendar" | "matrix") {
+  const board = document.querySelector<HTMLElement>(".list-board")!;
+  const tabs = board.querySelector<HTMLElement>(".planning-switch")!;
+  const select = (name: "Board" | "Matrix" | "Calendar") => {
+    const target = Array.from(tabs.querySelectorAll<HTMLButtonElement>("button")).find(el => el.textContent === name)!;
+    flushSync(() => target.click());
+    const expected = name.toLowerCase();
+    const lanes = board.querySelector<HTMLElement>(".list-board__lanes")!;
+    return board.dataset.planningView === expected && target.getAttribute("aria-pressed") === "true"
+      && (name === "Board" ? !lanes.hidden : lanes.hidden)
+      && !!board.querySelector(name === "Calendar" ? ".calendar-view" : name === "Matrix" ? ".matrix-view" : ".list-board__lanes");
+  };
+  const boardSelected = select("Board");
+  const alternate = select(finalView === "calendar" ? "Matrix" : "Calendar");
+  const restored = select(finalView === "calendar" ? "Calendar" : "Matrix");
+  return boardSelected && alternate && restored;
+}
+
 function calendarGeometry() {
+  const planningSwitch = planningSwitchGeometry("calendar");
   const root = document.querySelector<HTMLElement>(".calendar-view")!;
   const date = root.querySelector<HTMLInputElement>('[aria-label="Calendar date"]')!;
   const period = root.querySelector<HTMLElement>(".calendar-mode-switch")!;
@@ -733,6 +744,8 @@ function calendarGeometry() {
   const grid = () => root.querySelector<HTMLElement>(".calendar-grid")!;
   const mode = () => grid().dataset.mode;
   const initialMode = fixture === "calendar-day" ? "Day" : "Week";
+  const planning = root.closest<HTMLElement>(".list-board")!;
+  const planningTab = planning.querySelector(".planning-switch [aria-pressed=\"true\"]")?.textContent === "Calendar";
   const initial = date.value === planningBoard.displayToday && mode() === initialMode
     && period.querySelector('[aria-pressed="true"]')?.textContent === initialMode;
   click(root.querySelector<HTMLButtonElement>('[aria-label="Next period"]')!);
@@ -765,26 +778,35 @@ function calendarGeometry() {
   flushSync(() => draft.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })));
   const escapeRestored = !root.querySelector("form") && document.activeElement === primary;
   const scroll = root.querySelector<HTMLElement>(".calendar-scroll")!;
-  const main = root.closest("main")!.getBoundingClientRect();
+  const mainElement = root.closest<HTMLElement>("main")!;
+  const main = mainElement.getBoundingClientRect();
   const viewport = scroll.getBoundingClientRect();
+  const savedTop = scroll.scrollTop;
+  scroll.scrollTop = scroll.scrollHeight;
+  const scrollEndReachable = scroll.scrollTop > 0 && scroll.scrollHeight - scroll.clientHeight - scroll.scrollTop <= 2;
+  scroll.scrollTop = savedTop;
   const blocks = Array.from(root.querySelectorAll<HTMLElement>("[data-calendar-block]")).map(block => ({
     id: block.dataset.calendarBlock, height: Math.round(block.getBoundingClientRect().height),
     width: Math.round(block.getBoundingClientRect().width),
   }));
   const counts = root.querySelectorAll("[data-calendar-day]").length;
-  return { initial, next, today, month, day, week, actualVisible, actualHidden, habit, createOpen, escapeRestored,
+  return { initial, next, today, month, day, week, actualVisible, actualHidden, habit, createOpen, escapeRestored, planningTab, planningSwitch, scrollEndReachable,
     primary: semanticPrimary(primary), blocks, counts,
     finalMode: mode(), scrollWidth: scroll.scrollWidth, clientWidth: scroll.clientWidth,
     internalScroll: scroll.scrollHeight > scroll.clientHeight && (initialMode === "Day" || scroll.scrollWidth > scroll.clientWidth),
-    contained: viewport.left >= main.left - 1 && viewport.right <= main.right + 1 && viewport.width > 0 && viewport.height > 0 };
+    contained: viewport.left >= main.left - 1 && viewport.right <= main.right + 1 && viewport.width > 0 && viewport.height > 0,
+    verticallyContained: viewport.top >= main.top - 1 && viewport.bottom <= main.bottom + 1 };
 }
 
 function matrixGeometry() {
+  const planningSwitch = planningSwitchGeometry("matrix");
   const root = document.querySelector<HTMLElement>(".matrix-view")!;
   const button = (label: string) => Array.from(root.querySelectorAll<HTMLButtonElement>("button"))
     .find(el => el.textContent === label)!;
   const click = (el: HTMLElement) => flushSync(() => el.click());
   const grid = () => root.querySelector<HTMLElement>(".matrix-grid")!;
+  const planning = root.closest<HTMLElement>(".list-board")!;
+  const planningTab = planning.querySelector(".planning-switch [aria-pressed=\"true\"]")?.textContent === "Matrix";
   const initial = root.querySelectorAll("[data-matrix-area]").length === 5 && root.querySelectorAll(".matrix-card").length === 6;
   const primary = semanticPrimary(button("Quick Prioritize"));
   const fold = root.querySelector<HTMLButtonElement>('[data-matrix-area="unsorted"] button[aria-expanded]')!;
@@ -808,14 +830,24 @@ function matrixGeometry() {
   const clean = fixture === "matrix-review" || root.querySelectorAll(".matrix-card[data-staged]").length === 0;
   const main = root.closest("main")!.getBoundingClientRect();
   const rect = root.getBoundingClientRect();
-  const areas = Array.from(root.querySelectorAll<HTMLElement>("[data-matrix-area]")).map(area => ({
+  const areaElements = Array.from(root.querySelectorAll<HTMLElement>("[data-matrix-area]"));
+  const areas = areaElements.map(area => ({
     key: area.dataset.matrixArea, width: Math.round(area.getBoundingClientRect().width),
     height: Math.round(area.getBoundingClientRect().height),
   }));
-  return { initial, primary, folded, unfolded, staged, review, clean,
+  const gridRect = fixture === "matrix-review" ? rect : grid().getBoundingClientRect();
+  const localScrollReachable = fixture === "matrix-review" || areaElements.every(area => {
+    const saved = area.scrollTop;
+    area.scrollTop = area.scrollHeight;
+    const reachable = area.scrollHeight - area.clientHeight - area.scrollTop <= 2;
+    area.scrollTop = saved;
+    return reachable;
+  });
+  return { initial, primary, folded, unfolded, staged, review, clean, planningTab, planningSwitch, localScrollReachable,
     finalReview: !!root.querySelector(".matrix-review"), areas,
     gridContained: fixture === "matrix-review" || grid().scrollWidth <= grid().clientWidth + 1,
     contained: rect.left >= main.left - 1 && rect.right <= main.right + 1 && rect.width > 0,
+    verticallyContained: gridRect.top >= main.top - 1 && gridRect.bottom <= main.bottom + 1,
     cardCount: root.querySelectorAll(".matrix-card").length };
 }
 

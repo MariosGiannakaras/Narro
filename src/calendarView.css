@@ -12,7 +12,7 @@
 .planning-switch [aria-pressed=true], .calendar-view :is([aria-pressed=true],[aria-current=date]) {
   color:var(--color-accent-solid); border-color:currentColor;
 }
-.calendar-view { display:grid; gap:var(--space-2); min-width:0; font-size:.875rem; }
+.calendar-view { display:flex; flex-direction:column; gap:var(--space-2); min-width:0; min-height:0; font-size:.875rem; }
 .calendar-bar { min-width:0; }
 .calendar-bar details { position:relative; }
 .calendar-options {
@@ -21,7 +21,7 @@
   border:1px solid var(--color-border-subtle); border-radius:var(--radius-panel);
   background:var(--color-surface-raised); box-shadow:var(--elevation-overlay);
 }
-.calendar-body { display:flex; min-width:0; height:clamp(20rem, 66vh, 60rem); gap:.5rem; }
+.calendar-body { display:flex; min-width:0; flex:1 1 0; min-height:8rem; gap:.5rem; }
 .calendar-body > aside {
   width:clamp(9rem,18%,16rem); flex:none; overflow:auto; overflow-wrap:anywhere;
   padding:.65rem; background:var(--color-surface-deep); border-radius:var(--radius-panel);
@@ -31,10 +31,11 @@
 .calendar-scroll { flex:1; min-width:0; overflow:auto; overscroll-behavior:contain; }
 .calendar-grid { display:grid; align-items:start; gap:1px; background:var(--color-border-subtle); }
 .calendar-day,.calendar-month-cell { min-width:0; background:var(--workspace-lane); }
-.calendar-day-top { position:sticky; top:0; z-index:5; height:8rem; background:var(--workspace-lane); }
+.calendar-day-top { position:sticky; top:0; z-index:5; height:6rem; background:var(--workspace-lane);
+  display:grid; grid-template-rows:auto minmax(0,1fr); }
 .calendar-day-heading { padding:.35rem; gap:.2rem; justify-content:space-between; }
 .calendar-day-heading [data-heavy] { color:var(--color-accent-solid); font-weight:700; }
-.calendar-notices { display:grid; gap:2px; padding:0 .25rem; overflow:auto; max-height:4rem; }
+.calendar-notices { display:grid; align-content:start; min-height:0; gap:2px; padding:0 .25rem; overflow:auto; max-height:3.25rem; }
 .calendar-month-cell { min-height:9rem; align-self:stretch; }
 .calendar-month-cell .calendar-notices { max-height:12rem; }
 .calendar-month-cell[data-muted] { opacity:.7; }
@@ -141,3 +142,11 @@
   .calendar-view .calendar-mode-switch button[aria-pressed="true"] { border-color: Highlight; }
   .calendar-body > aside { border-color: CanvasText; }
 }
+
+/* Only the timeline/unscheduled columns scroll in a normal Main viewport.
+   Toolbar and draft controls retain their natural height and keyboard access. */
+.calendar-view > :not(.calendar-body) { flex: 0 0 auto; }
+.calendar-body > aside, .calendar-scroll { min-height: 0; }
+.calendar-scroll { scrollbar-width: thin; }
+.calendar-day-heading > button { font-size: var(--font-size-metadata); }
+.calendar-day-heading > .type-metadata { font-variant-numeric: tabular-nums; }

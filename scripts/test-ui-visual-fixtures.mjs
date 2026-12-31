@@ -84,8 +84,8 @@ console.log("Visual fixture harness contract checks passed.");
 
 requireText(source, "function calendarGeometry()", "actual Calendar interactions and block geometry");
 requireText(source, "function matrixGeometry()", "actual Matrix stage/review/discard behavior");
-requireText(source, "fixture={calendarFixtures[mode]}", "deterministic real Calendar read-only data");
-requireText(source, "fixtureSnapshot={matrixFixtureSnapshot}", "deterministic real Matrix read-only data");
+requireText(source, "calendar: calendarFixtures[mode]", "deterministic real Calendar read-only data through ListBoard");
+requireText(source, "matrix: matrixFixtureSnapshot", "deterministic real Matrix read-only data through ListBoard");
 for (const name of ["calendar-day", "calendar-week", "matrix", "matrix-review"]) requireText(capture, '"' + name + '"', "planning visual fixture");
 requireText(validator, "rendered Calendar", "Calendar actual contract validation");
 requireText(validator, "rendered Matrix", "Matrix actual contract validation");
@@ -99,3 +99,11 @@ requireText(read("src/RoutinesPanel.tsx"), "if (fixtureRows || busy.current || r
 for (const name of ["routines-tasks", "routines-habits"]) requireText(capture, '"' + name + '"', "Routines visual fixture");
 requireText(validator, "rendered Routines", "Routines actual contract validation");
 requireText(readyCapture, "readyFixtureCompletionDeadline(options.kind, deadline, timings.navigatedAt)", "bounded wide Board render phase after navigation");
+
+requireText(source, "fixturePlanning={{ initialView: view", "actual planning views mount in the production Board header");
+requireText(source, "scrollEndReachable", "Calendar internal scrolling reaches end");
+requireText(source, "localScrollReachable", "Matrix area internal scrolling reaches end");
+requireText(validator, '"verticallyContained"', "actual planning scrollport containment");
+requireText(read("src/ListBoard.tsx"), "fixture={planningFixture?.calendar}", "actual Calendar read-only fixture wiring");
+requireText(read("src/ListBoard.tsx"), "fixtureSnapshot={planningFixture?.matrix}", "actual Matrix read-only fixture wiring");
+requireText(source, "planningSwitchGeometry", "rapid real Board/Calendar/Matrix navigation without native writes");

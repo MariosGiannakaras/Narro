@@ -1906,3 +1906,20 @@
     background-color var(--motion-duration-hover-focus) var(--motion-ease-enter),
     border-color var(--motion-duration-hover-focus) var(--motion-ease-enter);
 }
+
+/* Calendar/Matrix share the allocated Main scrollport rather than a second
+   window-relative height. Keep the existing Board layout and all fixed/portal
+   overlays untouched. In a short window, overflow remains reachable in Main. */
+.list-board:is([data-planning-view="calendar"], [data-planning-view="matrix"]) {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+.list-board:is([data-planning-view="calendar"], [data-planning-view="matrix"]) > .list-board__header {
+  flex: 0 0 auto;
+}
+.list-board:is([data-planning-view="calendar"], [data-planning-view="matrix"]) > :is(.calendar-view, .matrix-view) {
+  flex: 1 1 0;
+  min-height: 0;
+}

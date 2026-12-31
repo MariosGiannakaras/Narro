@@ -1,9 +1,10 @@
 import { TodayHabits, HabitRoutines } from "./Habits";
 import { RoutinesPanel } from "./RoutinesPanel";
 import { presentFocusForBlitz } from "./focusEntryApi";
-import { CalendarView } from "./CalendarView";
+import { CalendarView, type CalendarViewFixture, type CalendarCapacity } from "./CalendarView";
 import { minuteOfDay } from "./calendarLayout";
 import { MatrixView } from "./MatrixView";
+import type { MatrixSnapshot } from "./matrixApi";
 import { focusModeForTask } from "./FocusLiveActions";
 import { BoardFilterPicker } from "./BoardFilterPicker";
 import { boardInventory, filterCount, selectBoardTasks, visibleLane, type BoardFilters } from "./boardFilters";
@@ -97,6 +98,7 @@ type ListBoardProps = {
   target: ListBoardRequestTarget;
   fixtureSnapshot?: ListBoardSnapshot;
   fixtureShowFilters?: boolean;
+  fixturePlanning?: { initialView: "calendar" | "matrix"; calendar: CalendarViewFixture; matrix: MatrixSnapshot; capacity: CalendarCapacity };
   fixtureReorderState?: ListBoardFixtureReorderState;
   onTargetChange?: (target: ListBoardRequestTarget) => void;
 };
@@ -975,6 +977,7 @@ export function ListBoard({
   searchFocusRequest = null,
   fixtureSnapshot,
   fixtureShowFilters = false,
+  fixturePlanning,
   fixtureReorderState,
   onTargetChange,
 }: ListBoardProps) {
@@ -989,9 +992,10 @@ export function ListBoard({
     });
   }, []);
   const [searchReveal, setSearchReveal] = useState<string | null>(null);
-  const [planningView, setPlanningView] = useState<"board" | "calendar" | "matrix">("board");
+  const planningFixture = fixtureSnapshot ? fixturePlanning : undefined;
+  const [planningView, setPlanningView] = useState<"board" | "calendar" | "matrix">(planningFixture?.initialView ?? "board");
   const detailView = planningView !== "board";
-  const [capacity, setCapacity] = useState({ working:false, weekdays:false, from:"09:00", to:"17:00" });
+  const [capacity, setCapacity] = useState<CalendarCapacity>(planningFixture?.capacity ?? { working:false, weekdays:false, from:"09:00", to:"17:00" });
   const dayMinutes = capacity.working && capacity.from && capacity.to && capacity.from < capacity.to
     ? minuteOfDay(capacity.to) - minuteOfDay(capacity.from) : 480;
   const [calendarTask, setCalendarTask] = useState<string | null>(null);
@@ -2534,6 +2538,7 @@ export function ListBoard({
     <section
       className="list-board"
       data-list-board="main"
+      data-planning-view={planningView}
       data-board-target={snapshot.target.kind}
       data-board-reorder-enabled={interactionReorderEnabled ? "true" : "false"}
       data-board-task-editor={editorState?.kind ?? "idle"}
@@ -2617,10 +2622,10 @@ export function ListBoard({
         </div>
 
         <div className="list-board__controls">
-          {!fixtureSnapshot && <div role="group" aria-label="Planning view" className="planning-switch">
+          {(!fixtureSnapshot || planningFixture) && <div role="group" aria-label="Planning view" className="planning-switch">
             {(["board","matrix","calendar"] as const).map(view =>
               <button type="button" key={view} aria-pressed={planningView === view}
-                disabled={!interactionIdle || tagEditors.size > 0}
+                disabled={(!interactionIdle && !planningFixture) || tagEditors.size > 0}
                 onClick={() => { setPlanningView(view); setCalendarTask(null); }}>
                 {view[0].toUpperCase() + view.slice(1)}
               </button>)}
@@ -2634,6 +2639,7 @@ export function ListBoard({
       </header>
 
       {planningView === "matrix" && <MatrixView key={snapshot.target.id ?? "all"} board={snapshot}
+        fixtureSnapshot={planningFixture?.matrix}
         dayMinutes={dayMinutes} weekMinutes={dayMinutes * (capacity.weekdays ? 5 : 7)}
         tasks={boardInventory(snapshot).filter(t => projection?.matches.has(t.id))}
         onEdit={task => {
@@ -2642,14 +2648,17 @@ export function ListBoard({
           setCalendarTask(task.id);
         }} />}
       {planningView === "calendar" && <CalendarView key={snapshot.target.id ?? "all"} board={snapshot}
+        fixture={planningFixture?.calendar}
         capacity={capacity} setCapacity={setCapacity}
         tasks={boardInventory(snapshot).filter(t => projection?.matches.has(t.id))}
         filtersActive={filterCount(filters) > 0}
         onWeekStartChange={async startsOn => {
+          if (planningFixture) throw new Error("Read-only visual fixture cannot perform native writes.");
           await invoke("set_calendar_week", { expected: snapshot.weekStartsOn ?? 1, startsOn });
           await emitBoardInvalidated();
         }}
         onStart={async task => {
+          if (planningFixture) throw new Error("Read-only visual fixture cannot start a native timer.");
           await startTimerTask(task.id, focusModeForTask(timerPayload?.runtime.timer.mode ?? null, task),
             { ...focusQueueAdmission(snapshot, task, false), calendarStart: true });
           await presentStartedTask();

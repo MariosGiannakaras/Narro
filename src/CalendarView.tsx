@@ -18,7 +18,7 @@ type Props = {
   onEdit: (task: ListBoardTask) => void;
   onStart: (task: ListBoardTask) => Promise<void>;
   onWeekStartChange: (day: number) => Promise<void>;
-  fixture?: CalendarReadFixture & { now: number; mode: CalendarMode };
+  fixture?: CalendarViewFixture;
 };
 type Placement = Extract<CalendarAction, { kind: "create" | "move" | "add" }>;
 type Draft = Omit<Request, "action"> & { action: Placement };
@@ -29,6 +29,7 @@ function savedMode(): CalendarMode {
 }
 
 export type CalendarCapacity = { weekdays: boolean; working: boolean; from: string; to: string };
+export type CalendarViewFixture = CalendarReadFixture & { now: number; mode: CalendarMode };
 export function CalendarView({ board, tasks, filtersActive, onEdit, onStart, onWeekStartChange, capacity, setCapacity, fixture }: Props) {
   const [mode, setMode] = useState(() => fixture?.mode ?? savedMode());
   const zone = board.displayTimezone;

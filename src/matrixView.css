@@ -1,6 +1,9 @@
 .matrix-view {
   container-type: inline-size;
+  display: flex;
+  flex-direction: column;
   min-width: 0;
+  min-height: 0;
   color: var(--color-text-primary);
 }
 .matrix-view :is(button, select) {
@@ -29,7 +32,9 @@
   display: grid;
   gap: var(--space-3);
   grid-template-columns: minmax(13rem, .75fr) repeat(2, minmax(15rem, 1fr));
-  grid-template-rows: repeat(2, minmax(14rem, 32vh));
+  grid-template-rows: repeat(2, minmax(7rem, 1fr));
+  flex: 1 1 0;
+  min-height: 0;
   overflow: auto;
   padding: var(--space-1);
 }
@@ -152,3 +157,10 @@
 .matrix-view .matrix-details {
   font-variant-numeric: tabular-nums;
 }
+
+/* The Main workspace owns outer layout, while areas keep their local scroll
+   and existing pointer targets. Review/Quick remain reachable at small heights. */
+.matrix-view > :not(.matrix-grid, .matrix-quick, .matrix-review) { flex: 0 0 auto; }
+.matrix-view > :is(.matrix-quick, .matrix-review) { min-height: 0; overflow: auto; }
+.matrix-area { min-height: 0; overscroll-behavior: contain; scrollbar-width: thin; }
+.matrix-grid { overscroll-behavior: contain; scrollbar-width: thin; }

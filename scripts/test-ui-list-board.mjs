@@ -209,3 +209,6 @@ requireText(css, ".board-filters label:has(input:checked)", "stable selected fil
 requireText(css, "--board-filter-available-height", "filter panel scrollport height bound");
 requireText(fixtures, "rect.bottom <= main.bottom + 1", "actual filter vertical containment");
 requireText(fixtures, "last.bottom <= rect.bottom + 1", "last filter group reachable by panel scroll");
+
+requireText(component, 'data-planning-view={planningView}', "scope planning layout without changing Board");
+requireText(css, '.list-board:is([data-planning-view="calendar"], [data-planning-view="matrix"])', "planning layout uses allocated Main height");
