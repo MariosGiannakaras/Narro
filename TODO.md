@@ -829,7 +829,7 @@ Do **not** analyze/fix findings opportunistically while the capture campaign is 
 
 ### User-directed visual revision
 
-- [ ] Complete [R1–R6](docs/m11-windows/VISUAL-REFINEMENT.md); R1 scoped automated accepted on f11a8eb, R3/R4 on 423fc0d (CI 52886369167 fast-source 122/122, visual 27/27 PASS; verified Home/Calendar and other workspace/native renderer screenshots). R2 source implemented with long-title/real inline normal/reduced evidence defined, new exact-head CI pending; R5 partial and R6 pending. 4/6 source complete, 3/6 scoped automated accepted. Do not repeat unaffected functional audits. No physical launch of the historical artifact.
+- [ ] Complete [R1–R6](docs/m11-windows/VISUAL-REFINEMENT.md); R1 scoped automated accepted on f11a8eb, R3/R4 on 423fc0d, R2 on 105742d ([CI 52924212836](https://github.com/MariosGiannakaras/Narro/actions/runs/52924212836), 2/2 jobs PASS, ten reviewed Board PNGs and DOM contracts). 4/6 source complete, 4/6 scoped automated accepted; R5 partial and R6 pending. Finish R5 targeted motion gap review using the existing exact-source corpus and source/native-handler regression results: verify committed feedback does not replay on refresh, interrupted/repeated disclosure and navigation, and motion ownership/normal-reduced behavior where affected. Add only missing executable coverage or a justified source fix; do not recapture accepted R2 evidence or alter Focus Motion v4. Then consolidate R1–R5, complete phase 2/3 and build one revised Windows candidate (R6). W4 remains 0/22 and must use that exact candidate. Do not repeat unaffected functional audits or launch the historical artifact.
 
 ### M11 shared requirements across the five stages
 
