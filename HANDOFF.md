@@ -1,8 +1,10 @@
 # Narro · Current handoff
 
-**2026-12-31 · M11 · PHASE 5 ACTIVE · REVISED W4 CANDIDATE VERIFIED**
+**2027-01-01 · M11 · PHASE 5 ACTIVE · W4 EXECUTION PLAN READY**
 
-**Owner** · Shared implementation on `develop`. Prior consolidated source and Windows candidate verified; now historical due to user-directed visual revision. Keep main stable; no physical W4 until revised candidate.
+**Owner** · Shared implementation on `develop`. Revision 5 is the verified Windows candidate. Keep `main` stable.
+
+**2027-01-01 preparation** · Phase 5/5 · 23/23 implementations · 99/99 substeps · D08 5/5 · D09 5/5 · D20 4/4 · D13 pending · W4 0/22. [Execution plan](docs/m11-windows/W4-CHECKLIST.md) updated after syncing to `cef0861a`. Local ZIP digest, CRC, receipt, manifest and 5/5 member hashes verified against revision 5. No host launch, recording or physical verdict. Preserve the single V10 key, use an independent 110-second record for V22 and check the listed keyboard and navigation risks on the admitted binary.
 
 **Progress reporting** · Read the [live counters](docs/m11-windows/IMPLEMENTATION.md#delivery) before each update. Include phase x/5, implementations x/y, substeps x/y and active D x/y. Update totals with the affected rows in one commit.
 
