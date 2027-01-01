@@ -134,7 +134,9 @@ export function CalendarView({ board, tasks, filtersActive, onEdit, onStart, onW
       }
     }}
     onKeyDown={e => {
-      if (e.key !== "Escape" || data.busy || (!draft && !overlap)) return;
+      if (e.key !== "Escape" || e.defaultPrevented || e.nativeEvent.isComposing
+        || data.busy || (!draft && !overlap)) return;
+      e.preventDefault();
       e.stopPropagation();
       if (overlap) data.setOverlap(null);
       else close();

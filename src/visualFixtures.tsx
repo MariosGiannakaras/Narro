@@ -1087,8 +1087,22 @@ function calendarGeometry() {
   click(primary);
   const draft = root.querySelector<HTMLInputElement>('input[aria-label="Task title"]')!;
   const createOpen = !!draft && document.activeElement === draft;
-  flushSync(() => draft.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })));
-  const escapeRestored = !root.querySelector("form") && document.activeElement === primary;
+  const draftText = "Προγραμματισμός επόμενης εργασίας";
+  flushSync(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(draft, draftText);
+    draft.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  const composingEscape = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true, isComposing: true });
+  flushSync(() => draft.dispatchEvent(composingEscape));
+  const compositionPreserved = draft.isConnected && document.activeElement === draft
+    && draft.value === draftText && !composingEscape.defaultPrevented;
+  const consumedEscape = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+  consumedEscape.preventDefault();
+  flushSync(() => draft.dispatchEvent(consumedEscape));
+  const consumedEscapePreserved = draft.isConnected && document.activeElement === draft && draft.value === draftText;
+  const ordinaryEscape = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+  flushSync(() => draft.dispatchEvent(ordinaryEscape));
+  const escapeRestored = ordinaryEscape.defaultPrevented && !root.querySelector("form") && document.activeElement === primary;
   const scroll = root.querySelector<HTMLElement>(".calendar-scroll")!;
   const mainElement = root.closest<HTMLElement>("main")!;
   const main = mainElement.getBoundingClientRect();
@@ -1109,7 +1123,7 @@ function calendarGeometry() {
     width: Math.round(block.getBoundingClientRect().width),
   }));
   const counts = root.querySelectorAll("[data-calendar-day]").length;
-  return { initial, next, today, month, day, week, actualVisible, actualHidden, habit, createOpen, escapeRestored, planningTab, planningSwitch, scrollEndReachable, initialBlockVisible,
+  return { initial, next, today, month, day, week, actualVisible, actualHidden, habit, createOpen, compositionPreserved, consumedEscapePreserved, escapeRestored, planningTab, planningSwitch, scrollEndReachable, initialBlockVisible,
     visibleBlockHeight: Math.round(visibleBlockHeight), availableTimeline: Math.round(availableTimeline),
     primary: semanticPrimary(primary), blocks, counts,
     finalMode: mode(), scrollWidth: scroll.scrollWidth, clientWidth: scroll.clientWidth,

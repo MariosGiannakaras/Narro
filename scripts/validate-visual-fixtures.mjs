@@ -480,7 +480,7 @@ for (const theme of themes) {
     invariant(contract.fixture === "calendar-" + mode && dom.includes('class="calendar-view"'), `${label} real Calendar identity missing`);
     validateShellContract(contract, label, theme);
     for (const check of ["initial", "next", "today", "month", "day", "week", "actualVisible", "actualHidden", "habit",
-      "createOpen", "escapeRestored", "primary", "internalScroll", "contained", "planningTab", "planningSwitch", "scrollEndReachable", "verticallyContained", "initialBlockVisible"]) {
+      "createOpen", "compositionPreserved", "consumedEscapePreserved", "escapeRestored", "primary", "internalScroll", "contained", "planningTab", "planningSwitch", "scrollEndReachable", "verticallyContained", "initialBlockVisible"]) {
       invariant(contract.calendar?.[check] === true, `${label} rendered Calendar ${check} failed: ${JSON.stringify(contract.calendar)}`);
     }
     const c = contract.calendar;

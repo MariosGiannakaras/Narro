@@ -92,6 +92,10 @@ requireText(source, "calendar: calendarFixtures[mode]", "deterministic real Cale
 requireText(source, "matrix: matrixFixtureSnapshot", "deterministic real Matrix read-only data through ListBoard");
 for (const name of ["calendar-day", "calendar-week", "matrix", "matrix-review"]) requireText(capture, '"' + name + '"', "planning visual fixture");
 requireText(validator, "rendered Calendar", "Calendar actual contract validation");
+for (const name of ["compositionPreserved", "consumedEscapePreserved"]) {
+  requireText(source, name, "Calendar actual draft Escape regression");
+  requireText(validator, '"' + name + '"', "Calendar required Escape regression evidence");
+}
 requireText(validator, "rendered Matrix", "Matrix actual contract validation");
 requireText(read("src/useCalendarData.ts"), "if (fixture || lock.current || readError) return false;", "Calendar fixture cannot invoke native writes");
 requireText(read("src/MatrixView.tsx"), "if (fixtureSnapshot || lock.current || disabled", "Matrix fixture cannot invoke native writes");

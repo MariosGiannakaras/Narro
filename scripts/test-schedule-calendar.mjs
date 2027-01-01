@@ -72,6 +72,30 @@ for (const state of ["enabled", "removed", "disabled", "left-calendar"]) {
   assert.equal(doc.activeElement, state === "enabled" ? opener : state === "left-calendar" ? outside : root);
   assert.equal(context.trigger.current, null);
 }
+// Execute the real section Escape handler, including the innermost overlap.
+const keyStart = view.indexOf("    onKeyDown={e => {");
+const keyEnd = view.indexOf("    }}>", keyStart);
+assert(keyStart >= 0 && keyEnd > keyStart);
+const keyBody = view.slice(keyStart + "    onKeyDown={".length, keyEnd + 5);
+for (const scenario of [
+  { key: "Escape", composing: true, draft: true, overlap: false, consumed: false, busy: false, expected: "none" },
+  { key: "Escape", composing: false, draft: true, overlap: false, consumed: true, busy: false, expected: "none" },
+  { key: "Escape", composing: false, draft: true, overlap: false, consumed: false, busy: true, expected: "none" },
+  { key: "Escape", composing: false, draft: false, overlap: false, consumed: false, busy: false, expected: "none" },
+  { key: "Enter", composing: false, draft: true, overlap: false, consumed: false, busy: false, expected: "none" },
+  { key: "Escape", composing: false, draft: true, overlap: true, consumed: false, busy: false, expected: "overlap" },
+  { key: "Escape", composing: false, draft: true, overlap: false, consumed: false, busy: false, expected: "draft" },
+]) {
+  const calls = [];
+  const handler = runInNewContext(keyBody, {
+    draft: scenario.draft ? {} : null, overlap: scenario.overlap ? {} : null,
+    data: { busy: scenario.busy, setOverlap: value => { assert.equal(value, null); calls.push("overlap"); } },
+    close: () => calls.push("draft"),
+  });
+  handler({ key: scenario.key, defaultPrevented: scenario.consumed, nativeEvent: { isComposing: scenario.composing },
+    preventDefault: () => calls.push("prevent"), stopPropagation: () => calls.push("stop") });
+  assert.deepEqual(calls, scenario.expected === "none" ? [] : ["prevent", "stop", scenario.expected]);
+}
 const form = view.slice(view.indexOf("<form "), view.indexOf("</form>"));
 const fields = form.match(/<(?:input|select)\b[^>]+/g);
 assert.equal(fields.length, 6);
