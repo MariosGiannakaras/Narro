@@ -50,7 +50,7 @@ jobs:
             }
             const {data: comparison} = await github.rest.repos.compareCommitsWithBasehead({owner, repo, basehead: sourceSha + "..." + context.sha});
             if (!["identical", "ahead"].includes(comparison.status) || !Array.isArray(comparison.files) || comparison.files.length >= 300) throw Error("Cannot establish candidate ancestry");
-            const tracking = new Set(["HANDOFF.md","STATUS.md","TODO.md","docs/m11-windows/IMPLEMENTATION.md","docs/m11-windows/W4-CHECKLIST.md","work-log/2026-12-30-m11-phase3-review.md",requestPath,".github/workflows/m11-w4-candidate.yml"]);
+            const tracking = new Set(["HANDOFF.md","STATUS.md","TODO.md","docs/m11-windows/IMPLEMENTATION.md","docs/m11-windows/VISUAL-REFINEMENT.md","docs/m11-windows/W4-CHECKLIST.md","work-log/2026-12-30-m11-phase3-review.md",requestPath,".github/workflows/m11-w4-candidate.yml"]);
             for (const changed of comparison.files) {
               if (!tracking.has(changed.filename) || changed.previous_filename) throw Error("Unverified application change: " + changed.filename);
             }

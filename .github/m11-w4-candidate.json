@@ -1,8 +1,8 @@
 {
-  "sourceSha": "bf313a3718e4adb55a78b81df84ea7d41d1bd72a",
-  "sourceRunId": 52958820448,
+  "sourceSha": "dc39e0e66da7548f51746b2f2062ce39fc51dd74",
+  "sourceRunId": 53137144692,
   "purpose": "M11 R6 phase 4 / revised W4 bulk physical acceptance V01–V22",
-  "requestRevision": 5,
-  "previousBuildRun": 52791164879,
-  "reason": "R1–R5 visual refinement and IME guard accepted; consolidated source CI and scoped pre-physical review complete. Build exact revised source once."
+  "requestRevision": 6,
+  "previousBuildRun": 52976290368,
+  "reason": "Windows cold-start ordering and Calendar composing/consumed Escape fixes; exact consolidated source CI and focused pre-physical review PASS."
 }
