@@ -43,6 +43,23 @@ for (const forbidden of [
 }
 
 const setup = lib.indexOf(".setup(|app|", builder);
+// W4 cold upgrade: WebViews dispatched Home, alerts and timer reads while
+// SQLite was still migrating. Neither renderer may start in that interval.
+const context = lib.slice(lib.indexOf("let context = tauri::generate_context!()"), builder);
+invariant(context.includes("MAIN_WINDOW_LABEL") && context.includes("FOCUS_SURFACE_LABEL")
+  && context.includes("window.create = false"), "Both Windows WebViews must defer automatic creation");
+const ordered = ["initialize_persistence(app)?", "TimerService::recover(connection)",
+  "app.manage(timer_service);", "build_main_window(app.handle())", "create_windows_focus_webview(app)?",
+  "app.manage(StartupWindowsReady)"];
+let previous = setup;
+for (const step of ordered) {
+  const at = lib.indexOf(step, setup);
+  invariant(at > previous, "Startup order must protect cold database reads at " + step);
+  previous = at;
+}
+invariant(callback.indexOf("try_state::<StartupWindowsReady>()") >= 0
+  && callback.indexOf("try_state::<StartupWindowsReady>()") < callback.indexOf("request_show_or_recreate_main"),
+  "Secondary launch cannot race first window creation");
 invariant(singleInstance < setup, "single-instance ownership must be established before persistence/background setup");
 invariant(
   packageJson.includes('"test:single-instance-runtime"')

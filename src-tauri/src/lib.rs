@@ -3336,6 +3336,8 @@ fn create_windows_focus_webview(app: &tauri::App) -> std::io::Result<()> {
     Ok(())
 }
 
+struct StartupWindowsReady;
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     #[cfg(feature = "physical-observability")]
@@ -3347,15 +3349,11 @@ pub fn run() {
     #[cfg(windows)]
     let context = {
         let mut context = context;
-        // The Windows builder sets the dedicated WebView2 data directory.
-        if let Some(focus) = context
-            .config_mut()
-            .app
-            .windows
-            .iter_mut()
-            .find(|window| window.label == FOCUS_SURFACE_LABEL)
-        {
-            focus.create = false;
+        // Automatic WebViews can issue IPC before setup finishes upgrading SQLite.
+        for window in &mut context.config_mut().app.windows {
+            if window.label == MAIN_WINDOW_LABEL || window.label == FOCUS_SURFACE_LABEL {
+                window.create = false;
+            }
         }
         context
     };
@@ -3366,7 +3364,9 @@ pub fn run() {
         .plugin(tauri_plugin_single_instance::init(
             |app_handle, _argv, _cwd| {
                 validation_log::record_single_instance_attempt(app_handle);
-                request_show_or_recreate_main(app_handle.clone());
+                if app_handle.try_state::<StartupWindowsReady>().is_some() {
+                    request_show_or_recreate_main(app_handle.clone());
+                }
             },
         ))
         .on_window_event(|window, event| {
@@ -3585,24 +3585,6 @@ pub fn run() {
             }
         })
         .setup(|app| {
-            #[cfg(windows)]
-            create_windows_focus_webview(app)?;
-            validation_log::initialize(app)
-                .map_err(|error| startup_error("initialize M7 validation logging", error))?;
-            timer_diagnostics::initialize().map_err(|error| {
-                startup_error("initialize opt-in Timer first-fault diagnostics", error)
-            })?;
-            let focus = get_window(app.handle(), FOCUS_SURFACE_LABEL)?;
-            floating_placement::ensure_fixed_focus_host_size(&focus)?;
-            timer_region::apply(&focus, timer_region::panel_logical_size())?;
-            focus
-                .set_always_on_top(false)
-                .map_err(|error| startup_error("initialize Focus topmost state", error))?;
-            focus
-                .set_skip_taskbar(false)
-                .map_err(|error| startup_error("initialize Focus taskbar state", error))?;
-            record_focus_surface_presentation(FocusSurfacePresentation::Panel);
-            install_tray(app)?;
             let mut connection = initialize_persistence(app)?;
             let shortcut_preferences = shortcut_settings::load_from_connection(
                 &mut connection,
@@ -3623,6 +3605,28 @@ pub fn run() {
                 .map_err(|error| startup_error("recover authoritative timer runtime", error))?;
             app.manage(timer_service.time_taken_invalidator());
             app.manage(timer_service);
+            #[cfg(windows)]
+            build_main_window(app.handle())
+                .map_err(|error| startup_error("create Main WebView", error))?;
+            #[cfg(windows)]
+            create_windows_focus_webview(app)?;
+            validation_log::initialize(app)
+                .map_err(|error| startup_error("initialize M7 validation logging", error))?;
+            timer_diagnostics::initialize().map_err(|error| {
+                startup_error("initialize opt-in Timer first-fault diagnostics", error)
+            })?;
+            let focus = get_window(app.handle(), FOCUS_SURFACE_LABEL)?;
+            floating_placement::ensure_fixed_focus_host_size(&focus)?;
+            timer_region::apply(&focus, timer_region::panel_logical_size())?;
+            focus
+                .set_always_on_top(false)
+                .map_err(|error| startup_error("initialize Focus topmost state", error))?;
+            focus
+                .set_skip_taskbar(false)
+                .map_err(|error| startup_error("initialize Focus taskbar state", error))?;
+            record_focus_surface_presentation(FocusSurfacePresentation::Panel);
+            install_tray(app)?;
+            app.manage(StartupWindowsReady);
             recurrence_service::install_background_orchestration(
                 background_database_path.clone(),
                 app.handle().clone(),
