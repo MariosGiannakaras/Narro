@@ -83,6 +83,6 @@
 - SHA-256 EXE: `b1f6cc82e98e16c49a5d1b4df24b24eb422126402dd5531ac932127267cbde2a`
 - Ανεξάρτητος έλεγχος ZIP CRC/SHA-256, receipt, manifest και 5/5 payload μελών PASS. Packaged Focus runtime και CI logging probe PASS. Receipt physicalHost NOT RUN. Χρησιμοποίησε το EXE και τον controller από αυτό το ZIP.
 - Πριν τις V παρατηρήσεις, επιβεβαίωσε την εκκίνηση με υπάρχουσα βάση και τη διατήρηση δεδομένων, έπειτα Calendar Escape κατά τη σύνθεση, ήδη χειρισμένο Escape και συνήθη ακύρωση με επαναφορά εστίασης. Μην κατασκευάσεις upgrade με reset ή επαναφορά προσωπικής βάσης. Η επιτυχής εκκίνηση ήδη αναβαθμισμένης βάσης δεν αποδεικνύει από μόνη της cold upgrade.
-- Προγενέστερη καταγραφή draft release 506421692 / asset 983474475: μόνο metadata ελεγμένα εδώ. Διατήρησε το πρωτότυπο και συμφιλίωσε το περιεχόμενο με τα κριτήρια πριν επαναλάβεις πράξεις, ειδικά V10. Καμία φυσική αποδοχή από CI.
+- Προγενέστερη καταγραφή draft release 506421692 / asset 983474475: [τοπική ανασκόπηση του πρώτου πακέτου](../../work-log/2027-01-02-w4-recovery.md). Η καταγραφή διακόπηκε πριν από την έξοδο. Χρησιμοποίησε το ίδιο παιδί V10 και τα δύο αποθηκευμένα διαστήματα V17. Διατήρησε το πρωτότυπο και συμφιλίωσε το περιεχόμενο με τα κριτήρια πριν επαναλάβεις πράξεις, ειδικά V10. Καμία φυσική αποδοχή από CI.
 
 **Build admission update (2027-01-01):** Revision 6 exact-source and Windows CI PASS; independent package verification complete. R6 closed, phase 5 host admission pending; W4 0/22 accepted, D13 PENDING.
