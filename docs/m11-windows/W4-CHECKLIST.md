@@ -85,4 +85,6 @@
 - Πριν τις V παρατηρήσεις, επιβεβαίωσε την εκκίνηση με υπάρχουσα βάση και τη διατήρηση δεδομένων, έπειτα Calendar Escape κατά τη σύνθεση, ήδη χειρισμένο Escape και συνήθη ακύρωση με επαναφορά εστίασης. Μην κατασκευάσεις upgrade με reset ή επαναφορά προσωπικής βάσης. Η επιτυχής εκκίνηση ήδη αναβαθμισμένης βάσης δεν αποδεικνύει από μόνη της cold upgrade.
 - Προγενέστερη καταγραφή draft release 506421692 / asset 983474475: [τοπική ανασκόπηση του πρώτου πακέτου](../../work-log/2027-01-02-w4-recovery.md). Η καταγραφή διακόπηκε πριν από την έξοδο. Χρησιμοποίησε το ίδιο παιδί V10 και τα δύο αποθηκευμένα διαστήματα V17. Διατήρησε το πρωτότυπο και συμφιλίωσε το περιεχόμενο με τα κριτήρια πριν επαναλάβεις πράξεις, ειδικά V10. Καμία φυσική αποδοχή από CI.
 
-**Build admission update (2027-01-01):** Revision 6 exact-source and Windows CI PASS; independent package verification complete. R6 closed, phase 5 host admission pending; W4 0/22 accepted, D13 PENDING.
+**Build admission update (2027-01-01):** Revision 6 exact-source and Windows CI PASS; independent package verification complete. R6 closed, phase 5 host admission subsequently performed; W4 0/22 accepted, D13 PENDING.
+
+**2027-01-02** · Phase 5/5 · 23/23 implementations · 99/99 substeps · D21 5/5 · D12 4/4 · D13 pending · W4 0/22 accepted. [Revision 6](../../work-log/2027-01-02-w4-revision6.md) · Η καταγραφή σταμάτησε πριν την έξοδο. Έλεγξε πρώτα Quit, ανάκτηση και επαλήθευση μεταφόρτωσης. Κράτησε το ίδιο παιδί V10 και τα δύο διαστήματα V17. Έλεγξε το υλικό πριν επαναλάβεις την απλή ακύρωση με Escape.
