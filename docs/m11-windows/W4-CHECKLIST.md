@@ -88,3 +88,5 @@
 **Build admission update (2027-01-01):** Revision 6 exact-source and Windows CI PASS; independent package verification complete. R6 closed, phase 5 host admission subsequently performed; W4 0/22 accepted, D13 PENDING.
 
 **2027-01-02** · Phase 5/5 · 23/23 implementations · 99/99 substeps · D21 5/5 · D12 4/4 · D13 pending · W4 0/22 accepted. [Revision 6](../../work-log/2027-01-02-w4-revision6.md) · Η καταγραφή σταμάτησε πριν την έξοδο. Κανονική έξοδος στα διαγνωστικά, ανάκτηση και μεταφόρτωση UPLOADED_VERIFIED (988490551). Ολοκληρώθηκε η συνδυασμένη ανασκόπηση. Διατήρησε το παιδί V10 και τα δύο διαστήματα V17. Αξιοποίησε το απλό Escape που καταγράφηκε. Εκκρεμούν η τεκμηρίωση σάρωσης, το IME και το ήδη χειρισμένο Escape.
+
+**2027-01-02 · Serial** · [Serial capture](../../work-log/2027-01-02-w4-serial-capture.md) · Verify exit and draft delivery of session 554647e0 before separate review. Acquisition only. W4 0/22 accepted, D13 pending.
