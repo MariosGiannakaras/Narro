@@ -825,7 +825,7 @@ Do **not** analyze/fix findings opportunistically while the capture campaign is 
   - [x] 2. Startup + Calendar exact-source CI [53137144692](https://github.com/MariosGiannakaras/Narro/actions/runs/53137144692) PASS 2/2; frontend 122/122, Rust 704/704, visual 27/27 and four mounted Calendar contracts PASS.
   - [x] 3. Focused startup + Calendar pre-physical review complete; [review ledger](work-log/2026-12-30-m11-phase3-review.md). Real cold upgrade/IME interaction still requires host evidence.
   - [x] 4. Revision 6 source dc39e0e / CI [53137144692](https://github.com/MariosGiannakaras/Narro/actions/runs/53137144692) PASS; Windows [53140415929](https://github.com/MariosGiannakaras/Narro/actions/runs/53140415929) PASS, [18402718268](https://github.com/MariosGiannakaras/Narro/actions/runs/53140415929/artifacts/18402718268); independent ZIP, manifest, receipt, 5/5 payload member verification PASS.
-  - [ ] 5. W4 · [Revision 6 host session](work-log/2027-01-02-w4-revision6.md) incomplete. Check normal Quit, recovery and upload verification, then reconcile both packets before further checks; 0/22 accepted, D13 PENDING.
+  - [ ] 5. W4 · [Revision 6 host session](work-log/2027-01-02-w4-revision6.md) reviewed and upload verified. Reuse both packets and run outstanding cases only; 0/22 accepted, D13 PENDING.
 
 ### User-directed visual revision
 
